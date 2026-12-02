@@ -161,3 +161,39 @@ def test_equal_capacity_match_on_the_real_weights(inputs: MK.Inputs) -> None:
         RN.run_book(w, cfg, flat=flat, accounts=acc)          # flat weights only go with regime A
     shifted = replace(cfg, regime="B")
     assert [x.events for x in RN.run_book(w, shifted, accounts=acc)] != [x.events for x in a1]
+
+
+# ------------------------------------------------------------------------------------------- regime P on the real data
+
+@need_data
+def test_liquidation_bonus_is_the_one_risk_params_publishes(inputs: MK.Inputs,
+                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    w = RN.build_world(inputs)
+    published = MK.risk_params_liq_bonus()
+    assert {t: round(c.liq_bonus * 1e4) for t, c in w.costs.items()} == {t: published[t] for t in MK.TOKENS}
+    # positive control: a file that says otherwise stops the world from being built
+    monkeypatch.setattr(MK, "risk_params_liq_bonus", lambda: {**published, "NVDAx": published["NVDAx"] + 1})
+    with pytest.raises(E.BacktestError):
+        RN.build_world(inputs, year_models=w.year_models)
+
+
+@need_data
+def test_regime_p_on_real_data_reconciles_and_a_matches_its_capacity(inputs: MK.Inputs) -> None:
+    w = RN.build_world(inputs)
+    cfg = E.SimConfig(regime="P", behaviour="max", p_miss=0.01, pool_mult=2.0, pool_ceiling=0.5)
+    acc = [("NVDAx", ("NVDAx",)), ("SPYx", ("SPYx",)), ("NVDAx+SPYx", ("NVDAx", "SPYx"))]
+    a1 = RN.run_book(w, cfg, accounts=acc)                   # Account.check ran after every step
+    a2 = RN.run_book(w, cfg, accounts=acc)
+    assert [x.events for x in a1] == [x.events for x in a2]
+    for x in a1:
+        interest = sum(e["amount"] for e in x.events if e["kind"] == "interest")
+        bad = sum(float(e.get("bad_debt") or 0.0) for e in x.events)
+        assert x.pool_cash + x.D == pytest.approx(interest - bad, abs=1e-4)
+    assert any(e["kind"] == "hedge" and e.get("check") == "predark" for e in a1[0].events)
+    pools = {id(x.pool): x.pool for x in a1 if getattr(x, "pool", None) is not None}
+    assert len(pools) == 2                                    # singles and pairs on their own pools
+    # A's match: zero relief gives the table match; a positive relief a higher flat weight
+    zero = {t: 0.0 for t in MK.TOKENS}
+    assert RN.flat_matched(w, zero) == RN.flat_by_class(w)
+    more = RN.flat_matched(w, {t: 0.02 for t in MK.TOKENS})
+    assert all(more[t] > RN.flat_by_class(w)[t] for t in MK.TOKENS)

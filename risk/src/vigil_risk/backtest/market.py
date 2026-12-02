@@ -18,8 +18,16 @@ from .. import calibrate as C
 from .. import exit_costs as EC
 from .. import sessions as S
 from ..fetch_yahoo import RISK_ROOT
-from .engine import (N_ROWS, ROW_EVENT, ROW_EVENT_WEEKEND, ROW_WEEKDAY, ROW_WEEKEND, AssetCosts, AssetPath,
-                     BacktestError)
+from .engine import (
+    N_ROWS,
+    ROW_EVENT,
+    ROW_EVENT_WEEKEND,
+    ROW_WEEKDAY,
+    ROW_WEEKEND,
+    AssetCosts,
+    AssetPath,
+    BacktestError,
+)
 
 log = logging.getLogger("vigil_risk.backtest.market")
 
@@ -124,6 +132,14 @@ def asset_costs(token: str, res: C.AssetResult, model: C.Model, basis: pl.DataFr
                       mm_short=res.mm_short, token_curve=tok, perp_curves=perp, basis_knots=knots), rule
 
 
+def risk_params_liq_bonus(path: Path | None = None) -> dict[str, int]:
+    """liq_bonus_bps per listed token, read from risk/out/risk-params.json (read only)."""
+    import json
+    doc = json.loads((path or OUT / "risk-params.json").read_text())
+    return {a["token"]: int(a["liq_bonus_bps"]) for a in doc["hashed"]["assets"]
+            if a.get("liq_bonus_bps") is not None}
+
+
 # ===================================================================================================== calendar
 
 def _hours(a: datetime, b: datetime) -> float:
@@ -191,13 +207,13 @@ def basis_uniforms(seed: int, token: str, n: int) -> np.ndarray:
 
 
 def make_path(token: str, grid: Grid, W: np.ndarray, WH: np.ndarray, HM: np.ndarray, costs: AssetCosts,
-              seed: int, sl: slice | None = None) -> AssetPath:
+              seed: int, sl: slice | None = None, HMM: np.ndarray | None = None) -> AssetPath:
     f = grid.frame
     idx = np.arange(f.height) if sl is None else np.arange(f.height)[sl]
     u = basis_uniforms(seed, token, f.height)
     return AssetPath(token, tuple(f["date"].to_list()[i] for i in idx), f["gap"].to_numpy()[idx],
                      f["ret_oc"].to_numpy()[idx], grid.dark_row[idx], grid.days[idx], grid.dark_hrs[idx],
-                     W[idx], WH[idx], HM[idx], u[idx], costs)
+                     W[idx], WH[idx], HM[idx], u[idx], costs, HMM=None if HMM is None else HMM[idx])
 
 
 def align(paths: list[AssetPath]) -> list[AssetPath]:
@@ -207,8 +223,10 @@ def align(paths: list[AssetPath]) -> list[AssetPath]:
     for p in paths:
         pos = {d: i for i, d in enumerate(p.dates)}
         idx = np.array([pos[d] for d in common])
+        assert p.HMM is not None
         out.append(AssetPath(p.token, tuple(common), p.gap[idx], p.ret_oc[idx], p.dark_row[idx], p.days[idx],
-                             p.dark_hours[idx], p.W[idx], p.WH[idx], p.HM[idx], p.basis_u[idx], p.costs))
+                             p.dark_hours[idx], p.W[idx], p.WH[idx], p.HM[idx], p.basis_u[idx], p.costs,
+                             HMM=p.HMM[idx]))
     # a gap that skips a missing day would be wrong: the grids come from one calendar, so they must coincide
     if any(len(p.dates) != len(paths[0].dates) for p in paths) or len(common) != len(paths[0].dates):
         raise BacktestError("pair paths do not share one calendar")

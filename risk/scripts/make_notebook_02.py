@@ -213,6 +213,8 @@ ABS_PATH = re.compile(r"(/Users/|/home/|/private/|/var/folders/|/tmp/|C:\\\\)")
 def write(out: Path) -> None:
     nb = nbf.v4.new_notebook()
     nb["cells"] = [nbf.v4.new_markdown_cell(s) if k == "md" else nbf.v4.new_code_cell(s) for k, s in CELLS]
+    for i, cell in enumerate(nb["cells"]):
+        cell["id"] = f"cell-{i:02d}"                    # nbformat draws random ids: fixed so two runs are identical
     nb["metadata"]["kernelspec"] = {"name": "python3", "display_name": "Python 3 (risk/.venv)", "language": "python"}
     out.parent.mkdir(exist_ok=True)
     nbf.write(nb, out)
