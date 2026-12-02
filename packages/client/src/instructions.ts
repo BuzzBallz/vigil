@@ -357,3 +357,74 @@ export const repayInstruction = (
     [],
     lists,
   );
+
+export interface RebalanceHedgeAccounts {
+  readonly caller: Address;
+  readonly pool: Address;
+  readonly marginAccount: Address;
+  readonly asset: Address;
+  readonly mint: Address;
+  readonly hedgeAuthority: Address;
+  readonly hedgeTrader: Address;
+  readonly hedgePhusd: Address;
+  /** `asset.perp.orderbook` and `asset.perp.splineCollection`. */
+  readonly orderbook: Address;
+  readonly splineCollection: Address;
+  /** The caller's USDC account: it receives the keeper fee. */
+  readonly callerUsdc: Address;
+  readonly cash: CashPathAccounts;
+  readonly calendar: Address;
+  readonly hawkeyeProgram: Address;
+}
+
+/** Anyone: bring the hedge of one position to its target (the fee goes to `callerUsdc`). */
+export function rebalanceHedgeInstruction(
+  accounts: RebalanceHedgeAccounts,
+  positions: ViewCollateralAccounts["positions"],
+  lists: TraderLists,
+): Instruction {
+  const { cash } = accounts;
+  return {
+    programAddress: address(PROGRAM_ID),
+    accounts: [
+      meta(accounts.caller, AccountRole.WRITABLE_SIGNER),
+      meta(accounts.pool, AccountRole.WRITABLE),
+      meta(accounts.marginAccount, AccountRole.WRITABLE),
+      meta(accounts.asset, AccountRole.READONLY),
+      meta(accounts.mint, AccountRole.READONLY),
+      meta(accounts.hedgeAuthority, AccountRole.READONLY),
+      meta(accounts.hedgeTrader, AccountRole.WRITABLE),
+      meta(accounts.hedgePhusd, AccountRole.WRITABLE),
+      meta(accounts.orderbook, AccountRole.WRITABLE),
+      meta(accounts.splineCollection, AccountRole.WRITABLE),
+      meta(accounts.callerUsdc, AccountRole.WRITABLE),
+      meta(cash.usdcMint, AccountRole.READONLY),
+      meta(cash.phusdMint, AccountRole.WRITABLE),
+      meta(cash.usdcVault, AccountRole.WRITABLE),
+      meta(cash.phusdTransit, AccountRole.WRITABLE),
+      meta(cash.tradePhusd, AccountRole.WRITABLE),
+      meta(cash.tradeTrader, AccountRole.WRITABLE),
+      meta(cash.emberProgram, AccountRole.READONLY),
+      meta(cash.emberState, AccountRole.READONLY),
+      meta(cash.emberVault, AccountRole.WRITABLE),
+      meta(cash.phoenixProgram, AccountRole.READONLY),
+      meta(cash.phoenixLogAuthority, AccountRole.READONLY),
+      meta(cash.phoenixGlobalConfig, AccountRole.WRITABLE),
+      meta(cash.phoenixGlobalVault, AccountRole.WRITABLE),
+      meta(cash.perpAssetMap, AccountRole.WRITABLE),
+      meta(cash.withdrawQueue, AccountRole.WRITABLE),
+      meta(cash.tokenProgram, AccountRole.READONLY),
+      meta(accounts.calendar, AccountRole.READONLY),
+      meta(accounts.hawkeyeProgram, AccountRole.READONLY),
+      meta(SYSTEM_PROGRAM_ID, AccountRole.READONLY),
+      ...positions.flatMap((position) => [
+        meta(position.asset, AccountRole.READONLY),
+        meta(position.mint, AccountRole.READONLY),
+      ]),
+      ...[...lists.globalTraderIndex, ...lists.activeTraderBuffer].map((key) =>
+        meta(key, AccountRole.WRITABLE),
+      ),
+    ],
+    data: INSTRUCTION_DISCRIMINATORS.rebalance_hedge,
+  };
+}

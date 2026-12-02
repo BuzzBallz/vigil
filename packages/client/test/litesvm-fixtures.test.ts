@@ -16,8 +16,10 @@ import {
 } from "../src/accounts.ts";
 import { HEADER_ONLY_TRADER_LISTS, cashAccounts } from "../src/cash.ts";
 import { PROGRAM_ID } from "../src/generated.ts";
+import { deriveHedgePhusd } from "../src/pda.ts";
 import {
   borrowInstruction,
+  rebalanceHedgeInstruction,
   repayInstruction,
   setComputeUnitLimit,
   viewCollateralInstruction,
@@ -258,5 +260,44 @@ describe("LiteSVM fixtures: borrower calls", () => {
     expect(derived).toEqual(accounts);
     expect(HEADER_ONLY_TRADER_LISTS).toEqual(lists);
     expect(k).toHaveLength(29);
+  });
+
+  it("builds rebalance_hedge", async () => {
+    const call = instructionOf("rebalance_hedge");
+    const k = pubkeys(call);
+    const at = (index: number): Address => {
+      const found = k[index];
+      if (!found) throw new Error(`fixture lacks account ${String(index)}`);
+      return found;
+    };
+    const borrow = split(instructionOf("borrow"));
+    const asset = decodeAsset(snapshotAccount("after rebalance_hedge", "asset"));
+    expect(asset.perp.orderbook).toBe(at(8));
+    expect(asset.perp.splineCollection).toBe(at(9));
+    const hedgePhusd = await deriveHedgePhusd(address(PROGRAM_ID), at(2));
+    expect(hedgePhusd.address).toBe(at(7));
+    expectSameCall(
+      rebalanceHedgeInstruction(
+        {
+          caller: at(0),
+          pool: at(1),
+          marginAccount: at(2),
+          asset: at(3),
+          mint: at(4),
+          hedgeAuthority: at(5),
+          hedgeTrader: at(6),
+          hedgePhusd: at(7),
+          orderbook: at(8),
+          splineCollection: at(9),
+          callerUsdc: at(10),
+          cash: borrow.accounts.cash,
+          calendar: at(27),
+          hawkeyeProgram: at(28),
+        },
+        borrow.positions,
+        borrow.lists,
+      ),
+      call,
+    );
   });
 });
