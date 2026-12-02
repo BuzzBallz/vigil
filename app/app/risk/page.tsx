@@ -81,7 +81,9 @@ export default async function Risk(): Promise<ReactNode> {
                 <tr key={`${asset.perp}-${asset.mint}`}>
                   <td>{asset.perp}</td>
                   <td>{shortAddress(asset.mint)}</td>
-                  <td title={asset.listing_reason}>{asset.listed ? "listed" : "not listed"}</td>
+                  <td title={asset.listing_reason}>
+                    {asset.listed === "true" ? "listed" : "not listed"}
+                  </td>
                   <td>{bps(row("OPEN"))}</td>
                   <td>{bps(row("WEEKEND"))}</td>
                   <td>{listed === null ? "not on chain" : listed.capRaw.toString()}</td>
