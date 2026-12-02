@@ -4,13 +4,14 @@ import pino from "pino";
 
 import { connect } from "./chain.ts";
 import { readConfig } from "./config.ts";
-import { describeError } from "./errors.ts";
+import { describeError, secretsOf } from "./errors.ts";
 import { readState, writeState } from "./state.ts";
 import type { KeeperState } from "./state.ts";
 import { tick } from "./tick.ts";
 
 const log = pino({ name: "vigil-keeper", level: process.env["LOG_LEVEL"] ?? "info" });
 const config = readConfig(process.env);
+const secrets = secretsOf(config.rpcUrl);
 const chain = connect(config.rpcUrl, config.caller);
 
 let state: KeeperState | null = await readState(config.stateFile);
@@ -36,7 +37,7 @@ while (!stop.signal.aborted) {
     state = await tick(chain, log, state, config.accrueIntervalS);
     await writeState(config.stateFile, state);
   } catch (error: unknown) {
-    log.error({ error: describeError(error, [config.rpcUrl]) }, "tick failed");
+    log.error({ error: describeError(error, secrets) }, "tick failed");
   }
   // An abort wakes the sleep early; the loop condition then ends the process.
   await sleep(config.tickMs, undefined, { signal: stop.signal }).catch(() => undefined);
