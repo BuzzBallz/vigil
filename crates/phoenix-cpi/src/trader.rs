@@ -84,7 +84,8 @@ pub enum TraderHeaderError {
 /// entry  0..8   asset key   u64; low 32 bits = perp asset id when below 0xFF00_0000
 ///                           (higher values: spot collateral, locked deposit)
 ///        8..16  base lots   i64; negative = short
-///       16..40  virtual quote lots, funding snapshot, sequence, funding (not read)
+///       16..24  virtual quote lots i64 (read by `trader_position`)
+///       24..40  funding snapshot, sequence, funding (not read)
 /// ```
 pub const TRADER_POSITION_MAP_OFFSET: usize = TRADER_HEADER_LEN;
 /// First position entry.
@@ -98,6 +99,13 @@ pub const TRADER_POSITION_ASSET_BOUND: u32 = 0xFF00_0000;
 /// has none. Reads only the active entries (`len`); the header is checked
 /// as in [`decode_trader_header`]. The caller checks the owner.
 pub fn trader_base_lots(data: &[u8], asset_id: u32) -> Result<i64, TraderHeaderError> {
+    trader_position(data, asset_id).map(|(base, _)| base)
+}
+
+/// `(base lots, virtual quote lots)` of the trader's position on perp
+/// `asset_id` (entry bytes 8..16 and 16..24, both i64); `(0, 0)` when it has
+/// none. Same checks as [`trader_base_lots`].
+pub fn trader_position(data: &[u8], asset_id: u32) -> Result<(i64, i64), TraderHeaderError> {
     decode_trader_header(data)?;
     let map = data
         .get(TRADER_POSITION_MAP_OFFSET..TRADER_POSITION_ENTRIES_START)
@@ -121,10 +129,13 @@ pub fn trader_base_lots(data: &[u8], asset_id: u32) -> Result<i64, TraderHeaderE
         // Truncation to the low 32 bits is the SDK's own reading of the key.
         let key = u64::from_le_bytes(read_array(entry, 0)) as u32;
         if key < TRADER_POSITION_ASSET_BOUND && key == asset_id {
-            return Ok(i64::from_le_bytes(read_array(entry, 8)));
+            return Ok((
+                i64::from_le_bytes(read_array(entry, 8)),
+                i64::from_le_bytes(read_array(entry, 16)),
+            ));
         }
     }
-    Ok(0)
+    Ok((0, 0))
 }
 
 /// The header fields Vigil reads.

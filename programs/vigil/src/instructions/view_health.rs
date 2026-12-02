@@ -130,6 +130,7 @@ pub fn handle_view_health<'info>(
         debt,
         what_if,
         Some(&mut out),
+        None,
     )?;
 
     let count = (out.len() - VIEW_HEALTH_HEADER_LEN) / VIEW_HEALTH_POSITION_LEN;

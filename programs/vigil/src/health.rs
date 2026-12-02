@@ -55,7 +55,10 @@
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::program::{get_return_data, invoke};
 use anchor_lang::AccountDeserialize;
-use phoenix_cpi::{decode_perp_entry, decode_view_margin, trader_base_lots, PerpAssetMapError};
+use phoenix_cpi::{
+    decode_perp_entry, decode_view_margin, trader_base_lots, PerpAssetMapError, PerpPriceEntry,
+    ViewMargin,
+};
 use phoenix_cpi::{HAWKEYE_PROGRAM_ID, PHOENIX_PROGRAM_ID};
 
 use crate::constants::{MARGIN_LAYOUT_VERSION, MAX_COLLATERAL_POSITIONS};
@@ -78,6 +81,12 @@ pub struct Health {
     /// Debt, USDC atoms (micro-USD), rounded up.
     pub debt: u64,
     pub flags: u16,
+    /// Initial credit of every position, frozen or not (the hedge's measure:
+    /// a borrowing freeze is about new credit, not about how much risk a
+    /// hedge must cover).
+    pub credit_init_all: u64,
+    /// Phoenix's withdrawable collateral of the hedge account (0 when not linked).
+    pub withdrawable: u64,
 }
 
 impl Health {
@@ -99,6 +108,10 @@ impl Health {
     /// it nor the pool freezes borrowing.
     pub fn add(&mut self, position: &PositionValue) -> core::result::Result<(), VigilError> {
         let frozen = (position.flags | self.flags) & flag::BORROWING_FROZEN != 0;
+        self.credit_init_all = self
+            .credit_init_all
+            .checked_add(position.credit_init)
+            .ok_or(VigilError::MathOverflow)?;
         if !frozen {
             self.credit_init = self
                 .credit_init
@@ -131,6 +144,45 @@ impl Health {
     /// `C_maint + E ≥ D`.
     pub fn healthy(&self) -> bool {
         self.margin(self.credit_maint) >= 0
+    }
+
+    /// `C_init + E − D` with frozen collateral counted: the initial
+    /// condition a hedge restores.
+    pub fn hedge_excess(&self) -> i128 {
+        self.margin(self.credit_init_all)
+    }
+}
+
+/// One position, as `rebalance_hedge` needs it, captured while health is
+/// evaluated ([`evaluate`]'s `focus`).
+#[derive(Clone, Copy, Debug)]
+pub struct FocusPosition {
+    pub assessed: Assessed,
+    pub hedged: HedgedPosition,
+    /// The short given to this position, base lots.
+    pub short_lots: u64,
+    pub entry: PerpPriceEntry,
+}
+
+/// Inputs (`mint`, `perp_index`) and what [`evaluate`] found about them.
+#[derive(Clone, Copy, Debug)]
+pub struct Focus {
+    pub mint: Pubkey,
+    pub perp_index: u32,
+    /// Mint of the first position on the perp: the one its short is given to.
+    pub perp_owner: Option<Pubkey>,
+    /// The position of `mint`, when the account holds one.
+    pub position: Option<FocusPosition>,
+}
+
+impl Focus {
+    pub fn new(mint: Pubkey, perp_index: u32) -> Self {
+        Self {
+            mint,
+            perp_index,
+            perp_owner: None,
+            position: None,
+        }
     }
 }
 
@@ -256,11 +308,11 @@ pub fn position_count(margin: &MarginAccount) -> usize {
         .count()
 }
 
-/// Phoenix's equity of the hedge account, by CPI to Hawkeye `ViewMargin`.
-fn hedge_equity<'info>(
+/// Phoenix's margin view of the hedge account, by CPI to Hawkeye `ViewMargin`.
+pub fn hedge_view<'info>(
     accounts: &HealthAccountInfos<'_, 'info>,
     index: &TraderIndexAccounts<'_, 'info>,
-) -> Result<i64> {
+) -> Result<ViewMargin> {
     let instruction = phoenix_cpi::hawkeye::view_margin(
         accounts.perp_asset_map.key,
         accounts.hedge_trader.key,
@@ -280,9 +332,7 @@ fn hedge_equity<'info>(
         HAWKEYE_PROGRAM_ID,
         VigilError::HedgeEquityUnavailable
     );
-    decode_view_margin(&data)
-        .map(|view| view.effective_collateral)
-        .map_err(|_| error!(VigilError::HedgeEquityUnavailable))
+    decode_view_margin(&data).map_err(|_| error!(VigilError::HedgeEquityUnavailable))
 }
 
 /// `C_init`, `C_maint`, `E` of `margin`, with `debt` as `D`, now (or under
@@ -294,7 +344,9 @@ fn hedge_equity<'info>(
 /// map is the pool's and Phoenix's; each `(asset, mint)` pair is the
 /// position's, in slot order, and no pair is left over; when linked, the
 /// hedge account is the one `link_phoenix` recorded and is Phoenix's, and
-/// the GTI and ATB lists pass `phoenix::locate_trader_index`.
+/// the GTI and ATB lists pass `phoenix::locate_trader_index`. With `focus`,
+/// the position of `focus.mint` and the owner of its perp are captured.
+#[allow(clippy::too_many_arguments)]
 pub fn evaluate(
     pool: &Pool,
     pool_key: &Pubkey,
@@ -303,6 +355,7 @@ pub fn evaluate(
     debt: u64,
     what_if: Option<WhatIf>,
     mut out: Option<&mut Vec<u8>>,
+    mut focus: Option<&mut Focus>,
 ) -> Result<(Health, Option<SessionState>)> {
     require!(
         margin.layout_version == MARGIN_LAYOUT_VERSION,
@@ -331,7 +384,7 @@ pub fn evaluate(
         .ok_or(VigilError::ValuationAccountsMismatch)?;
 
     // E first, before any account data is borrowed for the loop below.
-    let equity = if margin.linked {
+    let view = if margin.linked {
         require_keys_eq!(
             *accounts.hedge_trader.key,
             margin.hedge_trader,
@@ -339,11 +392,12 @@ pub fn evaluate(
         );
         read_trader(accounts.hedge_trader)?;
         let index = TraderIndexAccounts::from_remaining(&accounts.remaining[2 * count..], false)?;
-        hedge_equity(accounts, &index)?
+        hedge_view(accounts, &index)?
     } else {
-        0
+        ViewMargin::default()
     };
-    let mut health = Health::new(equity, debt, pool.borrowing_paused);
+    let mut health = Health::new(view.effective_collateral, debt, pool.borrowing_paused);
+    health.withdrawable = view.withdrawable_collateral;
     if !margin.linked {
         health.flags |= flag::NOT_LINKED;
     }
@@ -420,6 +474,19 @@ pub fn evaluate(
         let hedged = apply_hedge(&assessed, &asset, short_lots, entry.tick_size)
             .map_err(|code| error!(code))?;
         health.add(&hedged.value).map_err(|code| error!(code))?;
+        if let Some(f) = focus.as_deref_mut() {
+            if asset.perp.perp_asset_index == f.perp_index && f.perp_owner.is_none() {
+                f.perp_owner = Some(position.mint);
+            }
+            if position.mint == f.mint {
+                f.position = Some(FocusPosition {
+                    assessed,
+                    hedged,
+                    short_lots,
+                    entry,
+                });
+            }
+        }
         if let Some(buffer) = out.as_deref_mut() {
             let v = &hedged.value;
             buffer.extend_from_slice(position.mint.as_ref());

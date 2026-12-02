@@ -1072,6 +1072,17 @@ fn trader_position_decoder_matches_the_sdk() {
             base
         );
     }
+    // Virtual quote lots, field for field against the SDK's decoder.
+    for (id, p) in sdk.positions() {
+        let (base, quote) = trader::trader_position(&account, id as u32).unwrap();
+        assert_eq!(i128::from(base), p.base_lot_position().as_i128());
+        assert_eq!(
+            i128::from(quote),
+            i128::from(p.virtual_quote_lot_position().as_inner())
+        );
+        assert_eq!(quote, base * 3, "the entry's own bytes");
+    }
+    assert_eq!(trader::trader_position(&account, 7), Ok((0, 0)));
     // Keys the SDK does not list as positions, and slots past `len`, read as flat.
     for absent in [1u32, 3, 7, 0xFFFE_0003, 0xFFFF_0001] {
         assert_eq!(

@@ -24,8 +24,7 @@ use anchor_lang::Discriminator;
 use anchor_lang_idl::types::{Idl, IdlInstructionAccountItem};
 use solana_instruction::Instruction;
 use vigil::error::VigilError;
-use vigil::OrderSide;
-use vigil_tests::client::{self, error_code, HedgeOrderArgs};
+use vigil_tests::client::{self, error_code};
 use vigil_tests::harness::{repo_root, World};
 
 const UPDATE_ENV: &str = "VIGIL_UPDATE_IDL";
@@ -101,7 +100,6 @@ fn committed_idl_matches_the_program() {
     let mut world = World::with_vigil();
     let admin = world.add_signer("idl-admin", 1_000_000_000);
     let user = world.add_signer("idl-user", 1_000_000_000);
-    let btc = world.market("BTC");
     let mint = solana_pubkey::Pubkey::new_from_array([9; 32]);
     let list_params = vigil::ListAssetParams {
         class: vigil::state::AssetClass::Stock,
@@ -121,13 +119,6 @@ fn committed_idl_matches_the_program() {
         last_day: 1,
         closures: Vec::new(),
         early_closes: Vec::new(),
-    };
-    let order = HedgeOrderArgs {
-        side: OrderSide::Ask,
-        base_lots: 1,
-        limit_price_ticks: 1,
-        min_base_lots_to_fill: 0,
-        reduce_only: false,
     };
     // (IDL name, discriminator from the program crate, client instruction,
     //  number of trailing remaining accounts the client appends)
@@ -149,24 +140,6 @@ fn committed_idl_matches_the_program() {
             vigil::instruction::LinkPhoenix::DISCRIMINATOR,
             client::link_phoenix(&world, &user),
             0,
-        ),
-        (
-            "move_to_hedge",
-            vigil::instruction::MoveToHedge::DISCRIMINATOR,
-            client::move_to_hedge(&world, &admin, &user, 1),
-            2,
-        ),
-        (
-            "move_from_hedge",
-            vigil::instruction::MoveFromHedge::DISCRIMINATOR,
-            client::move_from_hedge(&world, &admin, &user, 1),
-            2,
-        ),
-        (
-            "hedge_order",
-            vigil::instruction::HedgeOrder::DISCRIMINATOR,
-            client::hedge_order(&world, &admin, &user, btc, order),
-            2,
         ),
         (
             "revoke_delegate",
@@ -215,6 +188,7 @@ fn committed_idl_matches_the_program() {
                 vigil::WeightTable::default(),
                 1,
                 [0; 32],
+                vigil::HedgeParams::default(),
             ),
             0,
         ),
@@ -358,6 +332,31 @@ fn committed_idl_matches_the_program() {
             client::view_health(&world, &user, &[mint], Some(3)),
             4,
         ),
+        // Hedging (P10, P12). Remaining as `borrow`.
+        (
+            "rebalance_hedge",
+            vigil::instruction::RebalanceHedge::DISCRIMINATOR,
+            client::rebalance_hedge_with(
+                &world,
+                &admin,
+                &mint,
+                &user,
+                &mint,
+                &vigil::state::PerpLink {
+                    perp_asset_index: 0,
+                    orderbook: mint,
+                    spline_collection: mint,
+                },
+                &[mint],
+            ),
+            4,
+        ),
+        (
+            "set_hedge_floor",
+            vigil::instruction::SetHedgeFloor::DISCRIMINATOR,
+            client::set_hedge_floor(&world, &user, &mint, 1),
+            0,
+        ),
     ];
     let mut idl_names: Vec<&str> = idl.instructions.iter().map(|ix| ix.name.as_str()).collect();
     let mut code_names: Vec<&str> = expected.iter().map(|(name, ..)| *name).collect();
@@ -416,7 +415,10 @@ fn committed_idl_matches_the_program() {
     );
     assert_eq!(
         (last.name.as_str(), last.code),
-        ("NoDebt", error_code(VigilError::NoDebt))
+        (
+            "InvalidHedgeFloor",
+            error_code(VigilError::InvalidHedgeFloor)
+        )
     );
     for (i, error) in idl.errors.iter().enumerate() {
         assert_eq!(error.code, 6000 + i as u32, "{}: code", error.name);
@@ -474,6 +476,15 @@ fn committed_idl_matches_the_program() {
             "HedgeEquityUnavailable",
             error_code(VigilError::HedgeEquityUnavailable),
         ),
+        ("NoDebt", error_code(VigilError::NoDebt)),
+        (
+            "NothingToRebalance",
+            error_code(VigilError::NothingToRebalance),
+        ),
+        (
+            "HedgePriceUnreliable",
+            error_code(VigilError::HedgePriceUnreliable),
+        ),
     ] {
         let error = idl
             .errors
@@ -501,13 +512,12 @@ fn committed_idl_matches_the_program() {
             "DelegateRevoked",
             "EventWindowsPruned",
             "EventWindowsSet",
-            "HedgeOrderPlaced",
+            "HedgeFloorSet",
+            "HedgeRebalanced",
             "LendingParamsSet",
             "Lent",
             "MarginAccountMigrated",
             "MarginAccountOpened",
-            "MovedFromHedge",
-            "MovedToHedge",
             "MultiplierRefreshed",
             "OwnerAllowed",
             "OwnerRevoked",

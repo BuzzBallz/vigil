@@ -200,6 +200,23 @@ pub enum VigilError {
     InvalidSessionOverride,
     #[msg("The margin account owes nothing")]
     NoDebt,
+    // Added with the hedging slice (P10, P12), 2026-12-02. Append only.
+    #[msg("Hedge parameters out of bounds")]
+    InvalidHedgeParams,
+    #[msg("The asset has no hedge margin configured")]
+    HedgeNotConfigured,
+    #[msg("Nothing to rebalance: hedge at target and margin within tolerance")]
+    NothingToRebalance,
+    #[msg("No new hedge while the price is stale or the band is saturated")]
+    HedgePriceUnreliable,
+    #[msg("The hedge order filled nothing")]
+    HedgeNotFilled,
+    #[msg("An earlier collateral position holds the hedge of this perp")]
+    HedgePerpShared,
+    #[msg("Shrinking the hedge now would leave the account below its initial level")]
+    HedgeShrinkUnsafe,
+    #[msg("Hedge floor must be at most 10,000 bps, on a position the account holds")]
+    InvalidHedgeFloor,
 }
 
 impl From<crate::sessions::SessionError> for VigilError {

@@ -1,13 +1,15 @@
 //! `migrate_margin_account`: bring a version 1 `MarginAccount` (the G0
-//! layout, `MARGIN_ACCOUNT_V1_LEN` bytes) or a version 2 one (collateral
-//! side, `MARGIN_ACCOUNT_V2_LEN` bytes) to the current layout (version 3,
-//! lender pool: `debt_shares` appended).
+//! layout, `MARGIN_ACCOUNT_V1_LEN` bytes), a version 2 one (collateral
+//! side, `MARGIN_ACCOUNT_V2_LEN` bytes) or a version 3 one (lender pool,
+//! `MARGIN_ACCOUNT_V3_LEN` bytes) to the current layout (version 4, hedging
+//! slice: `hedge_floor_bps` appended).
 //!
 //! Older accounts cannot be loaded by any instruction that takes an
 //! `Account<MarginAccount>` (the newer fields would read past the end), so
 //! this one takes the account unchecked, verifies it by hand, reallocates it,
 //! keeps every byte it had, zeroes what was added (empty positions for a
-//! version 1 account, no debt for both) and writes `layout_version`. Anyone
+//! version 1 account, no debt for versions 1 and 2, no carry floor for all)
+//! and writes `layout_version`. Anyone
 //! may pay for it: the result depends only on the account itself.
 
 use anchor_lang::prelude::*;
@@ -15,7 +17,8 @@ use anchor_lang::system_program::{self, Transfer};
 use anchor_lang::Discriminator;
 
 use crate::constants::{
-    MARGIN_ACCOUNT_V1_LEN, MARGIN_ACCOUNT_V2_LEN, MARGIN_LAYOUT_VERSION, MARGIN_SEED, POOL_SEED,
+    MARGIN_ACCOUNT_V1_LEN, MARGIN_ACCOUNT_V2_LEN, MARGIN_ACCOUNT_V3_LEN, MARGIN_LAYOUT_VERSION,
+    MARGIN_SEED, POOL_SEED,
 };
 use crate::error::VigilError;
 use crate::events::MarginAccountMigrated;
@@ -48,9 +51,9 @@ pub struct MigrateMarginAccount<'info> {
 /// Length of a current `MarginAccount`, discriminator included.
 pub const MARGIN_ACCOUNT_LEN: usize = 8 + MarginAccount::INIT_SPACE;
 
-/// Check that `data` is a version 1 or version 2 margin account of `pool`
-/// and `owner`, and return its length. A version 2 account is recognised by
-/// its length and its `layout_version` byte (2).
+/// Check that `data` is a version 1, 2 or 3 margin account of `pool` and
+/// `owner`, and return its length. A version 2 or 3 account is recognised by
+/// its length and its `layout_version` byte (2 or 3).
 pub fn check_old_margin_account(
     data: &[u8],
     pool: &Pubkey,
@@ -60,7 +63,8 @@ pub fn check_old_margin_account(
         return Err(VigilError::MarginAlreadyMigrated);
     }
     let known_layout = data.len() == MARGIN_ACCOUNT_V1_LEN
-        || (data.len() == MARGIN_ACCOUNT_V2_LEN && data.get(MARGIN_ACCOUNT_V1_LEN) == Some(&2));
+        || (data.len() == MARGIN_ACCOUNT_V2_LEN && data.get(MARGIN_ACCOUNT_V1_LEN) == Some(&2))
+        || (data.len() == MARGIN_ACCOUNT_V3_LEN && data.get(MARGIN_ACCOUNT_V1_LEN) == Some(&3));
     if !known_layout
         || data.get(..8) != Some(MarginAccount::DISCRIMINATOR)
         || data.get(8..40) != Some(pool.as_ref())
@@ -94,8 +98,8 @@ pub fn handle_migrate_margin_account(ctx: Context<MigrateMarginAccount>) -> Resu
             shortfall,
         )?;
     }
-    // `resize` zero-fills the added bytes: empty positions, no debt. They are
-    // zeroed again here so the result never depends on that.
+    // `resize` zero-fills the added bytes: empty positions, no debt, no
+    // floor. They are zeroed again here so the result never depends on that.
     margin.resize(MARGIN_ACCOUNT_LEN)?;
     {
         let mut data = margin.try_borrow_mut_data()?;
@@ -155,9 +159,10 @@ mod tests {
         v1.serialize(&mut bytes).unwrap();
         assert_eq!(bytes.len(), MARGIN_ACCOUNT_V1_LEN);
         // Version 2 = version 1 + layout byte + 8 positions; version 3 adds
-        // `debt_shares: u128`.
+        // `debt_shares: u128`; version 4 `hedge_floor_bps: [u16; 8]`.
         assert_eq!(MARGIN_ACCOUNT_V2_LEN, MARGIN_ACCOUNT_V1_LEN + 1 + 8 * 40);
-        assert_eq!(MARGIN_ACCOUNT_LEN, MARGIN_ACCOUNT_V2_LEN + 16);
+        assert_eq!(MARGIN_ACCOUNT_V3_LEN, MARGIN_ACCOUNT_V2_LEN + 16);
+        assert_eq!(MARGIN_ACCOUNT_LEN, MARGIN_ACCOUNT_V3_LEN + 16);
         let (pool, owner) = (v1.pool, v1.owner);
         assert_eq!(
             check_old_margin_account(&bytes, &pool, &owner),
@@ -196,7 +201,7 @@ mod tests {
             check_old_margin_account(&v2, &owner, &pool),
             Err(VigilError::MarginAccountInvalid)
         );
-        for version in [0u8, 1, 3] {
+        for version in [0u8, 1, 3, 4] {
             let mut wrong = v2.clone();
             wrong[MARGIN_ACCOUNT_V1_LEN] = version;
             assert_eq!(
@@ -209,5 +214,27 @@ mod tests {
             check_old_margin_account(&v2[..MARGIN_ACCOUNT_V2_LEN - 1], &pool, &owner),
             Err(VigilError::MarginAccountInvalid)
         );
+
+        // Version 3: recognised by its length and its layout byte.
+        let mut v3 = v2.clone();
+        v3[MARGIN_ACCOUNT_V1_LEN] = 3;
+        v3.resize(MARGIN_ACCOUNT_V3_LEN, 9);
+        assert_eq!(
+            check_old_margin_account(&v3, &pool, &owner),
+            Ok(MARGIN_ACCOUNT_V3_LEN)
+        );
+        assert_eq!(
+            check_old_margin_account(&v3, &owner, &pool),
+            Err(VigilError::MarginAccountInvalid)
+        );
+        for version in [0u8, 1, 2, 4] {
+            let mut wrong = v3.clone();
+            wrong[MARGIN_ACCOUNT_V1_LEN] = version;
+            assert_eq!(
+                check_old_margin_account(&wrong, &pool, &owner),
+                Err(VigilError::MarginAccountInvalid),
+                "a {MARGIN_ACCOUNT_V3_LEN}-byte account with layout byte {version}"
+            );
+        }
     }
 }

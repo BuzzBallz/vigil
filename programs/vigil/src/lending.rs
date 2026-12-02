@@ -559,6 +559,28 @@ impl Pool {
         )
     }
 
+    /// The most new debt [`Pool::add_debt`] accepts for `margin` at `now`,
+    /// atoms, from below: 0 while paused, else the least of the cash and the
+    /// two caps' headroom, less `ceil(index) + 1` atoms for the rounding of
+    /// shares (an issue rounds the shares up, a debt rounds up again: at most
+    /// `ceil(index)` atoms over the amount, plus the old debt's own rounding).
+    /// Writes nothing.
+    pub fn debt_headroom(&self, margin: &MarginAccount, now: i64) -> PoolResult<u64> {
+        if self.borrowing_paused {
+            return Ok(0);
+        }
+        let mut ledger = self.ledger;
+        accrue(&mut ledger, &self.lending, now)?;
+        let account = ledger.debt_of(margin.debt_shares)?;
+        let total = ledger.debt_of(ledger.total_debt_shares)?;
+        let room = |cap: u64, used: u128| u128::from(cap).saturating_sub(used);
+        let headroom = u128::from(ledger.cash)
+            .min(room(self.lending.max_debt_per_account, account))
+            .min(room(self.lending.max_total_debt, total))
+            .saturating_sub(ledger.borrow_index.div_ceil(WAD).saturating_add(1));
+        to_u64(headroom)
+    }
+
     /// Debt of `margin` at `now`, atoms, rounded up, without writing the
     /// accrual (the books are accrued on a copy).
     pub fn debt_of(&self, margin: &MarginAccount, now: i64) -> PoolResult<u128> {

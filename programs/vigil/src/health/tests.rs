@@ -70,6 +70,7 @@ fn asset() -> Asset {
         deviation_limit_bps: 100,
         band_margin_bps: 50,
         corporate_action_threshold_bps: 100,
+        hedge: crate::state::HedgeParams::default(),
     }
 }
 
@@ -263,6 +264,7 @@ fn more_debt_never_raises_health() {
             equity,
             debt,
             flags: 0,
+            ..Health::default()
         };
         let (h1, h2) = (at(d1), at(d2));
         assert!(h2.initial_excess() <= h1.initial_excess());
@@ -279,6 +281,7 @@ fn more_debt_never_raises_health() {
         equity: -20,
         debt: 80,
         flags: 0,
+        ..Health::default()
     };
     assert!(edge.initial_ok());
     assert!(!Health { debt: 81, ..edge }.initial_ok());
@@ -426,6 +429,7 @@ fn negative_equity_lowers_health_by_its_size() {
         equity: 0,
         debt: 900,
         flags: 0,
+        ..Health::default()
     };
     assert_eq!(base.initial_excess(), 100);
     let under = Health {
@@ -441,6 +445,7 @@ fn negative_equity_lowers_health_by_its_size() {
         equity: i64::MIN,
         debt: u64::MAX,
         flags: 0,
+        ..Health::default()
     };
     assert!(!extreme.initial_ok());
 }

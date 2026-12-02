@@ -137,23 +137,96 @@ pub fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn newest_source_mtime(dir: &Path) -> Option<SystemTime> {
-    let mut newest = None;
+/// The files under `dir` that are compiled only under `cfg(test)`: the file
+/// (`NAME.rs`, or the directory `NAME/`) of every out-of-line module declared
+/// right after a `#[cfg(test)]` line (`#[cfg(test)]` then `mod NAME;`),
+/// looked up where rustc looks for it (next to a `lib.rs`, `main.rs` or
+/// `mod.rs`, else in the directory named after the declaring file).
+pub fn cfg_test_only_paths(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&current) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let module_dir = match path.file_name().and_then(|n| n.to_str()) {
+                Some("lib.rs" | "main.rs" | "mod.rs") => path.parent().map(Path::to_path_buf),
+                _ => path.parent().zip(path.file_stem()).map(|(p, s)| p.join(s)),
+            };
+            let Some(module_dir) = module_dir else {
+                continue;
+            };
+            let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+            while let Some(line) = lines.next() {
+                if line != "#[cfg(test)]" {
+                    continue;
+                }
+                let Some(next) = lines.clone().next() else {
+                    break;
+                };
+                let declared = next
+                    .trim_start_matches("pub(crate) ")
+                    .trim_start_matches("pub ")
+                    .strip_prefix("mod ")
+                    .and_then(|rest| rest.strip_suffix(';'));
+                if let Some(name) = declared {
+                    out.push(module_dir.join(format!("{name}.rs")));
+                    out.push(module_dir.join(name));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn newest_source_mtime(dir: &Path, excluded: &[PathBuf]) -> Option<(SystemTime, PathBuf)> {
+    let mut newest: Option<(SystemTime, PathBuf)> = None;
     let entries = std::fs::read_dir(dir).ok()?;
     for entry in entries.flatten() {
         let path = entry.path();
+        if excluded.iter().any(|e| path.starts_with(e)) {
+            continue;
+        }
         let candidate = if path.is_dir() {
-            newest_source_mtime(&path)
+            newest_source_mtime(&path, excluded)
         } else {
-            entry.metadata().ok().and_then(|m| m.modified().ok())
+            entry
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .map(|t| (t, path))
         };
-        if let Some(time) = candidate {
-            if newest.is_none_or(|current| time > current) {
-                newest = Some(time);
+        if let Some((time, file)) = candidate {
+            if newest.as_ref().is_none_or(|(current, _)| time > *current) {
+                newest = Some((time, file));
             }
         }
     }
     newest
+}
+
+/// The newest file under `roots` that is part of the build and newer than
+/// `artifact_time`, if any. Files compiled only under `cfg(test)`
+/// ([`cfg_test_only_paths`]) are ignored: the SBF artifact never contains them.
+pub fn source_newer_than(artifact_time: SystemTime, roots: &[PathBuf]) -> Option<PathBuf> {
+    roots.iter().find_map(|root| {
+        let excluded = cfg_test_only_paths(root);
+        newest_source_mtime(root, &excluded)
+            .filter(|(time, _)| *time > artifact_time)
+            .map(|(_, file)| file)
+    })
 }
 
 /// The Vigil program artifact, refused if absent or older than its sources.
@@ -172,15 +245,17 @@ pub fn vigil_program() -> SdkLocalnetProgram {
             )
         });
     let root = repo_root();
-    for sources in ["programs/vigil/src", "crates/phoenix-cpi/src"] {
-        if let Some(src_time) = newest_source_mtime(&root.join(sources)) {
-            assert!(
-                so_time >= src_time,
-                "{} is older than {sources}: rebuild with \
-                 cargo build-sbf --manifest-path programs/vigil/Cargo.toml",
-                path.display()
-            );
-        }
+    let roots = [
+        root.join("programs/vigil/src"),
+        root.join("crates/phoenix-cpi/src"),
+    ];
+    if let Some(newer) = source_newer_than(so_time, &roots) {
+        panic!(
+            "{} is older than {}: rebuild with \
+             cargo build-sbf --manifest-path programs/vigil/Cargo.toml",
+            path.display(),
+            newer.display()
+        );
     }
     SdkLocalnetProgram::new(vigil::ID, path)
 }
@@ -497,11 +572,30 @@ impl World {
     // The error type is LiteSVM's own; boxing it here would only move the
     // allocation into every call site of a test helper.
     #[allow(clippy::result_large_err)]
+    ///
+    /// `rebalance_hedge` needs more than the default 200,000 compute units
+    /// (a deposit, an order and up to three Hawkeye views): as any client
+    /// must, a transaction that carries one and no compute-budget
+    /// instruction gets `SetComputeUnitLimit(1,400,000)` appended **after**
+    /// the others, so instruction indices (and error indices) do not move.
     pub fn send(
         &mut self,
-        instructions: Vec<Instruction>,
+        mut instructions: Vec<Instruction>,
         fee_payer_seed: &str,
     ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
+        use anchor_lang::Discriminator;
+        let rebalance = instructions.iter().any(|ix| {
+            ix.program_id == vigil::ID
+                && ix
+                    .data
+                    .starts_with(vigil::instruction::RebalanceHedge::DISCRIMINATOR)
+        });
+        let budgeted = instructions
+            .iter()
+            .any(|ix| ix.program_id == COMPUTE_BUDGET_PROGRAM_ID);
+        if rebalance && !budgeted {
+            instructions.push(compute_unit_limit(1_400_000));
+        }
         self.ctx
             .try_send_instructions_with_metadata(instructions, fee_payer_seed)
     }

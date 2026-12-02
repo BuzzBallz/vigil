@@ -115,6 +115,7 @@ impl<'info> OwnerCash<'info> {
             debt,
             None,
             None,
+            None,
         )?;
         require!(health.initial_ok(), VigilError::InitialHealthViolated);
         Ok(())
@@ -158,11 +159,14 @@ pub fn handle_borrow<'info>(ctx: Context<'info, OwnerCash<'info>>, amount: u64) 
         &accounts.pool,
         &accounts.margin_account,
     );
-    fund_trade_account(
+    let side = accounts
+        .cash
+        .trade_side(accounts.trade_authority.as_ref(), &signers);
+    fund_phoenix(
         &accounts.cash,
         &accounts.pool.to_account_info(),
-        accounts.trade_authority.as_ref(),
         &signers,
+        &side,
         &index,
         amount,
     )?;
@@ -257,11 +261,14 @@ pub fn handle_repay<'info>(
                 &accounts.pool,
                 &accounts.margin_account,
             );
-            let received = pull_from_trade(
+            let side = accounts
+                .cash
+                .trade_side(accounts.trade_authority.as_ref(), &signers);
+            let received = pull_from_phoenix(
                 &accounts.cash,
                 &accounts.pool.to_account_info(),
-                accounts.trade_authority.as_ref(),
                 &signers,
+                &side,
                 index,
                 capped,
             )?;
@@ -323,14 +330,10 @@ pub fn handle_withdraw_from_trade<'info>(
         &accounts.margin_account,
     );
     let pool_info = accounts.pool.to_account_info();
-    let received = pull_from_trade(
-        &accounts.cash,
-        &pool_info,
-        accounts.trade_authority.as_ref(),
-        &signers,
-        &index,
-        amount,
-    )?;
+    let side = accounts
+        .cash
+        .trade_side(accounts.trade_authority.as_ref(), &signers);
+    let received = pull_from_phoenix(&accounts.cash, &pool_info, &signers, &side, &index, amount)?;
     // Straight on to the owner: the pool's books never held it.
     transfer(
         &accounts.cash.token_program,

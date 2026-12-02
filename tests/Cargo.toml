@@ -89,3 +89,15 @@ anchor-lang-idl = { version = "=0.1.4", features = ["build"] }
 [[test]]
 name = "health"
 path = "health.rs"
+
+[[test]]
+name = "harness_guard"
+path = "harness_guard.rs"
+
+[[test]]
+name = "hedge"
+path = "hedge.rs"
+
+[[test]]
+name = "risk_params"
+path = "risk_params.rs"

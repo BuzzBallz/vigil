@@ -254,7 +254,15 @@ impl Desk {
         );
         self.ok(
             "set_weight_table",
-            client::set_weight_table(&self.world, &admin, &address, weight_table(), 1, [3; 32]),
+            client::set_weight_table(
+                &self.world,
+                &admin,
+                &address,
+                weight_table(),
+                1,
+                [3; 32],
+                vigil::HedgeParams::default(),
+            ),
             ADMIN,
         );
     }

@@ -734,6 +734,7 @@ fn test_margin() -> MarginAccount {
         layout_version: crate::constants::MARGIN_LAYOUT_VERSION,
         positions: Default::default(),
         debt_shares: 0,
+        hedge_floor_bps: Default::default(),
     }
 }
 

@@ -1,19 +1,21 @@
-//! The cash path between the pool and a trading account, shared by
-//! `borrow`, `repay`, `withdraw_from_trade`, `move_to_hedge` and
-//! `move_from_hedge` (one account struct, two plain functions, so the five
-//! instructions cost one copy of the code).
+//! The cash path between the pool and one of a margin account's two Phoenix
+//! accounts, shared by `borrow`, `repay`, `withdraw_from_trade` (the trading
+//! account) and `rebalance_hedge` (the hedge account's direct deposit and
+//! margin return): one account struct, two plain functions, so the four
+//! instructions cost one copy of the code.
 //!
-//! **In** ([`fund_trade_account`]), three CPIs, because of who must own which
+//! **In** ([`fund_phoenix`]), three CPIs, because of who must own which
 //! token account (spec 8.1, fact 1):
 //! 1. Ember deposit signed by the pool PDA, the pool's USDC account into the
 //!    pool's PhUSD transit account (Ember refuses token accounts its signer
 //!    does not own, errors 6024 and 6025).
-//! 2. SPL transfer of that PhUSD to the trade authority's PhUSD account
-//!    (Phoenix refuses a source its trader authority does not own, error 269).
-//! 3. Phoenix `DepositFunds` signed by the trade authority PDA.
+//! 2. SPL transfer of that PhUSD to the authority's own PhUSD account
+//!    (`trade_phusd` or `hedge_phusd`: Phoenix refuses a source its trader
+//!    authority does not own, error 269).
+//! 3. Phoenix `DepositFunds` signed by the authority PDA (trade or hedge).
 //!
-//! **Out** ([`pull_from_trade`]), the mirror: Phoenix `WithdrawFunds` signed by
-//! the trade authority, SPL transfer to the pool's transit account, Ember
+//! **Out** ([`pull_from_phoenix`]), the mirror: Phoenix `WithdrawFunds` signed
+//! by the authority, SPL transfer to the pool's transit account, Ember
 //! withdraw into the pool's USDC account. It returns the USDC that reached
 //! the pool, never the amount asked: Phoenix keeps a withdrawal fee on
 //! mainnet ($0.50 on 2026-12-01), and a queued withdrawal pays nothing now
@@ -29,7 +31,7 @@ use phoenix_cpi::{
     PHOENIX_PROGRAM_ID,
 };
 
-use crate::constants::{POOL_SEED, TRADE_SEED};
+use crate::constants::{HEDGE_SEED, POOL_SEED, TRADE_SEED};
 use crate::error::VigilError;
 use crate::phoenix::{invoke_with_seeds, TraderIndexAccounts};
 use crate::state::{MarginAccount, Pool};
@@ -162,13 +164,14 @@ pub fn transfer<'info>(
     )
 }
 
-/// The signer seeds of the pool PDA and of the trade authority PDA.
+/// The signer seeds of the pool PDA and of the trade and hedge authority PDAs.
 pub struct Signers {
     usdc_mint: Pubkey,
     pool: Pubkey,
     owner: Pubkey,
     pool_bump: [u8; 1],
     trade_bump: [u8; 1],
+    hedge_bump: [u8; 1],
 }
 
 impl Signers {
@@ -179,6 +182,7 @@ impl Signers {
             owner: margin.owner,
             pool_bump: [pool.bump],
             trade_bump: [margin.trade_bump],
+            hedge_bump: [margin.hedge_bump],
         }
     }
 
@@ -194,24 +198,59 @@ impl Signers {
             &self.trade_bump,
         ]
     }
+
+    pub fn hedge(&self) -> [&[u8]; 4] {
+        [
+            HEDGE_SEED,
+            self.pool.as_ref(),
+            self.owner.as_ref(),
+            &self.hedge_bump,
+        ]
+    }
 }
 
-/// Pool USDC → Ember → PhUSD → the trading account, `amount` atoms. The pool's
-/// books are the caller's (`add_debt` first).
-pub fn fund_trade_account<'info>(
+/// One of the two Phoenix accounts of a margin account, with its authority
+/// PDA (and seeds) and the authority's PhUSD token account.
+pub struct PhoenixSide<'a, 'info> {
+    pub authority: &'a AccountInfo<'info>,
+    pub seeds: [&'a [u8]; 4],
+    pub phusd: AccountInfo<'info>,
+    pub trader: AccountInfo<'info>,
+}
+
+impl<'info> CashPath<'info> {
+    /// The trading account's side of the cash path.
+    pub fn trade_side<'a>(
+        &self,
+        authority: &'a AccountInfo<'info>,
+        signers: &'a Signers,
+    ) -> PhoenixSide<'a, 'info> {
+        PhoenixSide {
+            authority,
+            seeds: signers.trade(),
+            phusd: self.trade_phusd.to_account_info(),
+            trader: self.trade_trader.to_account_info(),
+        }
+    }
+}
+
+/// Pool USDC → Ember → PhUSD → the Phoenix account of `side`, `amount`
+/// atoms. The pool's books are the caller's (`add_debt` first).
+pub fn fund_phoenix<'info>(
     cash: &CashPath<'info>,
     pool: &AccountInfo<'info>,
-    trade_authority: &AccountInfo<'info>,
     signers: &Signers,
+    side: &PhoenixSide<'_, 'info>,
     index: &TraderIndexAccounts<'_, 'info>,
     amount: u64,
 ) -> Result<()> {
     let pool_seeds = signers.pool();
-    let trade_seeds = signers.trade();
+    let side_seeds = side.seeds;
+    let authority = side.authority;
     let transit = cash.phusd_transit.to_account_info();
-    let trade_phusd = cash.trade_phusd.to_account_info();
+    let phusd = side.phusd.clone();
     let transit_before = token::accessor::amount(&transit)?;
-    let trade_phusd_before = token::accessor::amount(&trade_phusd)?;
+    let phusd_before = token::accessor::amount(&phusd)?;
 
     // 1. USDC -> PhUSD, pool PDA as Ember's owner.
     let ember = phoenix_cpi::ix::ember_deposit(
@@ -242,22 +281,22 @@ pub fn fund_trade_account<'info>(
         .ok_or(VigilError::MathOverflow)?;
     require_eq!(minted, amount, VigilError::UnexpectedEmberAmount);
 
-    // 2. PhUSD to the trade authority's own token account.
+    // 2. PhUSD to the authority's own token account.
     transfer(
         &cash.token_program,
         &cash.phusd_mint.to_account_info(),
         &transit,
-        &trade_phusd,
+        &phusd,
         pool,
         &[&pool_seeds],
         amount,
     )?;
 
-    // 3. Deposit into the trading account, trade authority PDA as signer.
+    // 3. Deposit, the authority PDA as signer.
     let deposit = phoenix_cpi::ix::deposit_funds(
-        trade_authority.key,
-        trade_phusd.key,
-        cash.trade_trader.key,
+        authority.key,
+        phusd.key,
+        side.trader.key,
         cash.phoenix_global_vault.key,
         index.index(),
         None,
@@ -268,14 +307,14 @@ pub fn fund_trade_account<'info>(
         cash.phoenix_program.to_account_info(),
         cash.phoenix_log_authority.to_account_info(),
         cash.phoenix_global_config.to_account_info(),
-        trade_authority.clone(),
-        trade_phusd.clone(),
-        cash.trade_trader.to_account_info(),
+        authority.clone(),
+        phusd.clone(),
+        side.trader.clone(),
         cash.phoenix_global_vault.to_account_info(),
         cash.token_program.to_account_info(),
     ]);
     index.extend_infos(&mut infos);
-    invoke_with_seeds(&deposit, &infos, &[&trade_seeds])?;
+    invoke_with_seeds(&deposit, &infos, &[&side_seeds])?;
 
     require_eq!(
         token::accessor::amount(&transit)?,
@@ -283,40 +322,41 @@ pub fn fund_trade_account<'info>(
         VigilError::TransitBalanceNotRestored
     );
     require_eq!(
-        token::accessor::amount(&trade_phusd)?,
-        trade_phusd_before,
+        token::accessor::amount(&phusd)?,
+        phusd_before,
         VigilError::TransitBalanceNotRestored
     );
     Ok(())
 }
 
-/// The trading account → Phoenix withdraw → Ember → the pool's USDC
-/// account. Returns the USDC atoms that reached the pool's account (at most
-/// `amount`; less by Phoenix's withdrawal fee). The books are the caller's.
-pub fn pull_from_trade<'info>(
+/// The Phoenix account of `side` → Phoenix withdraw → Ember → the pool's
+/// USDC account. Returns the USDC atoms that reached the pool's account (at
+/// most `amount`; less by Phoenix's withdrawal fee). The books are the caller's.
+pub fn pull_from_phoenix<'info>(
     cash: &CashPath<'info>,
     pool: &AccountInfo<'info>,
-    trade_authority: &AccountInfo<'info>,
     signers: &Signers,
+    side: &PhoenixSide<'_, 'info>,
     index: &TraderIndexAccounts<'_, 'info>,
     amount: u64,
 ) -> Result<u64> {
     let pool_seeds = signers.pool();
-    let trade_seeds = signers.trade();
+    let side_seeds = side.seeds;
+    let authority = side.authority;
     let usdc_vault = cash.usdc_vault.to_account_info();
     let transit = cash.phusd_transit.to_account_info();
-    let trade_phusd = cash.trade_phusd.to_account_info();
+    let phusd = side.phusd.clone();
     let usdc_before = token::accessor::amount(&usdc_vault)?;
     let transit_before = token::accessor::amount(&transit)?;
-    let trade_phusd_before = token::accessor::amount(&trade_phusd)?;
+    let phusd_before = token::accessor::amount(&phusd)?;
 
-    // 1. Withdraw PhUSD from the trading account, trade authority PDA as signer.
+    // 1. Withdraw PhUSD, the authority PDA as signer.
     let withdraw = phoenix_cpi::ix::withdraw_funds(
-        trade_authority.key,
-        cash.trade_trader.key,
+        authority.key,
+        side.trader.key,
         cash.perp_asset_map.key,
         cash.phoenix_global_vault.key,
-        trade_phusd.key,
+        phusd.key,
         index.index(),
         cash.withdraw_queue.key,
         amount,
@@ -326,18 +366,18 @@ pub fn pull_from_trade<'info>(
         cash.phoenix_program.to_account_info(),
         cash.phoenix_log_authority.to_account_info(),
         cash.phoenix_global_config.to_account_info(),
-        trade_authority.clone(),
-        cash.trade_trader.to_account_info(),
+        authority.clone(),
+        side.trader.clone(),
         cash.perp_asset_map.to_account_info(),
         cash.phoenix_global_vault.to_account_info(),
-        trade_phusd.clone(),
+        phusd.clone(),
         cash.token_program.to_account_info(),
     ]);
     index.extend_infos(&mut infos);
     infos.push(cash.withdraw_queue.to_account_info());
-    invoke_with_seeds(&withdraw, &infos, &[&trade_seeds])?;
-    let received = token::accessor::amount(&trade_phusd)?
-        .checked_sub(trade_phusd_before)
+    invoke_with_seeds(&withdraw, &infos, &[&side_seeds])?;
+    let received = token::accessor::amount(&phusd)?
+        .checked_sub(phusd_before)
         .ok_or(VigilError::MathOverflow)?;
     // Zero means Phoenix queued the withdrawal instead of paying it: nothing
     // here can collect a queued payout, so refuse rather than strand it.
@@ -347,10 +387,10 @@ pub fn pull_from_trade<'info>(
     transfer(
         &cash.token_program,
         &cash.phusd_mint.to_account_info(),
-        &trade_phusd,
+        &phusd,
         &transit,
-        trade_authority,
-        &[&trade_seeds],
+        authority,
+        &[&side_seeds],
         received,
     )?;
 
@@ -388,43 +428,9 @@ pub fn pull_from_trade<'info>(
         VigilError::TransitBalanceNotRestored
     );
     require_eq!(
-        token::accessor::amount(&trade_phusd)?,
-        trade_phusd_before,
+        token::accessor::amount(&phusd)?,
+        phusd_before,
         VigilError::TransitBalanceNotRestored
     );
     Ok(usdc_received)
-}
-
-/// `TransferCollateral` between the two Phoenix accounts of one margin
-/// account, signed by the source's authority (`seeds`). No Ember round trip.
-pub fn transfer_collateral<'info>(
-    cash: &CashPath<'info>,
-    signer: &AccountInfo<'info>,
-    seeds: &[&[u8]],
-    source: &AccountInfo<'info>,
-    destination: &AccountInfo<'info>,
-    index: &TraderIndexAccounts<'_, 'info>,
-    amount: u64,
-) -> Result<()> {
-    let instruction = phoenix_cpi::ix::transfer_collateral(
-        signer.key,
-        source.key,
-        destination.key,
-        cash.perp_asset_map.key,
-        index.index(),
-        None,
-        amount,
-    );
-    let mut infos = Vec::with_capacity(7usize.saturating_add(index.len()));
-    infos.extend_from_slice(&[
-        cash.phoenix_program.to_account_info(),
-        cash.phoenix_log_authority.to_account_info(),
-        cash.phoenix_global_config.to_account_info(),
-        signer.clone(),
-        source.clone(),
-        destination.clone(),
-        cash.perp_asset_map.to_account_info(),
-    ]);
-    index.extend_infos(&mut infos);
-    invoke_with_seeds(&instruction, &infos, &[seeds])
 }

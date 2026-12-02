@@ -63,7 +63,7 @@ use crate::registry::{
     credit_for_rows, exit_clock_rows, hedged_weight_for_rows, Level, Row, RowSet,
 };
 use crate::sessions::{Session, SessionError, SessionState};
-use crate::state::{Asset, ValuationKind};
+use crate::state::{Asset, ValuationKind, WeightTable};
 use crate::token_ext::{effective_multiplier, f64_bits_to_fixed_floor, parse_mint, ScaledUiAmount};
 
 /// Bits of a position's (and the view header's) `flags`.
@@ -529,11 +529,11 @@ pub fn check_perp_link(asset: &Asset, entry: &PerpPriceEntry) -> Result<(), Vigi
 
 /// Credit of `value` with `hedged` micro-USD of it hedged: `w_hedged` on
 /// `min(value, hedged)`, the brackets on the rest. Floors only.
-fn credit(asset: &Asset, rows: RowSet, value: u64, hedged: u64, level: Level) -> u64 {
+pub fn credit_of(table: &WeightTable, rows: RowSet, value: u64, hedged: u64, level: Level) -> u64 {
     let covered = value.min(hedged);
-    let w = hedged_weight_for_rows(&asset.weights, rows, level).min(BPS);
+    let w = hedged_weight_for_rows(table, rows, level).min(BPS);
     let hedged_credit = mul_div_floor(covered, u64::from(w), u64::from(BPS));
-    let rest = credit_for_rows(&asset.weights, rows, value - covered, level);
+    let rest = credit_for_rows(table, rows, value - covered, level);
     // Each part is at most its slice, so the sum is at most `value`.
     hedged_credit.saturating_add(rest)
 }
@@ -568,15 +568,15 @@ impl Assessed {
             price_maint: self.price_maint,
             value_init: self.value_init,
             value: self.value,
-            credit_init: credit(
-                asset,
+            credit_init: credit_of(
+                &asset.weights,
                 self.rows,
                 self.value_init,
                 hedged_init,
                 Level::Initial,
             ),
-            credit_maint: credit(
-                asset,
+            credit_maint: credit_of(
+                &asset.weights,
                 self.rows,
                 self.value,
                 hedged_maint,
@@ -1222,6 +1222,7 @@ mod tests {
             deviation_limit_bps: 100,
             band_margin_bps: 50,
             corporate_action_threshold_bps: 100,
+            hedge: crate::state::HedgeParams::default(),
         }
     }
 

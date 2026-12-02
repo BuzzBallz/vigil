@@ -14,8 +14,8 @@ use solana_pubkey::Pubkey;
 use vigil::constants::{MARGIN_ACCOUNT_V1_LEN, MARGIN_LAYOUT_VERSION, MAX_COLLATERAL_POSITIONS};
 use vigil::error::VigilError;
 use vigil::state::{
-    Allowed, Asset, AssetClass, AssetStatus, Calendar, MarginAccount, PerpLink, Pool, TimeWindow,
-    ValuationKind, WeightPair, WeightRow, WeightTable,
+    Allowed, Asset, AssetClass, AssetStatus, Calendar, HedgeParams, MarginAccount, PerpLink, Pool,
+    TimeWindow, ValuationKind, WeightPair, WeightRow, WeightTable,
 };
 use vigil::ListAssetParams;
 use vigil_tests::calendar_data::nyse_calendar;
@@ -1251,7 +1251,7 @@ fn weight_tables_are_validated_on_write_and_carry_the_risk_params_hash() {
     let hash_v1 = [0x11; 32];
     let hash_v2 = [0x22; 32];
     let set = |d: &Desk, mint: &Pubkey, table: WeightTable, v: u32, h: [u8; 32]| {
-        client::set_weight_table(&d.world, &admin, mint, table, v, h)
+        client::set_weight_table(&d.world, &admin, mint, table, v, h, HedgeParams::default())
     };
 
     // One on-chain refusal per invariant (the pure function is unit-tested in full).
@@ -1316,6 +1316,7 @@ fn weight_tables_are_validated_on_write_and_carry_the_risk_params_hash() {
             weight_table(),
             1,
             hash_v1,
+            HedgeParams::default(),
         )],
         USER,
     );
@@ -1619,9 +1620,13 @@ fn account_sizes_are_the_ones_the_interface_documents() {
             // `debt_shares` (layout version 3). tests/pool.rs pins the rest.
             // 468 before the health slice: `LendingParams` gained
             // `max_utilisation_bps` (u16), the borrowing ceiling.
+            // 526 and 508 before the hedging slice: `MarginAccount` gained
+            // `hedge_floor_bps` (layout version 4), `Asset` gained `hedge`
+            // (`HedgeParams`, 26 bytes; a 508-byte asset still loads, see
+            // tests/hedge.rs).
             ("Pool", 470),
-            ("MarginAccount", 526),
-            ("Asset", 508),
+            ("MarginAccount", 542),
+            ("Asset", 534),
             ("Calendar", 311),
             ("Allowed", 73),
         ]

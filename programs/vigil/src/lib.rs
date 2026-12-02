@@ -1,11 +1,12 @@
 //! Vigil: stock tokens as margin on Phoenix perps.
 //!
 //! Gate G0 proved that a program of ours, compiled to SBF, can own Phoenix
-//! trader accounts through PDAs and operate them by CPI. Borrowing is now
-//! the owner's, gated by the health engine (P07, P08: `health`, `borrow`,
-//! `repay`, `withdraw_from_trade`, `view_health`); the hedge instructions
-//! (`move_to_hedge`, `move_from_hedge`, `hedge_order`, `revoke_delegate`)
-//! stay admin scaffolding until the de-risking slices (P09, P10).
+//! trader accounts through PDAs and operate them by CPI. Borrowing is the
+//! owner's, gated by the health engine (P07, P08: `health`, `borrow`,
+//! `repay`, `withdraw_from_trade`, `view_health`). The hedge is
+//! `rebalance_hedge`, permissionless, with the owner's carry floor
+//! (`set_hedge_floor`) (P10, P12: `hedge`); `revoke_delegate` stays admin
+//! scaffolding until `sweep` (P09).
 //!
 //! PDAs:
 //! - pool            `["pool", usdc_mint]`
@@ -32,6 +33,10 @@
 //! in the margin account (`lending` holds the rules and the seams of the
 //! borrowing slice):
 //! - lender position `["lender", pool, owner]`
+//!
+//! Hedging (P10, P12):
+//! - hedge PhUSD      `["hedge_phusd", margin_account]`: token account of the
+//!   hedge authority, for the hedge account's direct deposit.
 
 use anchor_lang::prelude::*;
 
@@ -39,6 +44,7 @@ pub mod constants;
 pub mod error;
 pub mod events;
 pub mod health;
+pub mod hedge;
 pub mod instructions;
 pub mod lending;
 pub mod phoenix;
@@ -49,7 +55,7 @@ pub mod token_ext;
 pub mod valuation;
 
 pub use instructions::*;
-pub use state::{AssetStatus, LendingParams, TimeWindow, WeightTable};
+pub use state::{AssetStatus, HedgeParams, LendingParams, TimeWindow, WeightTable};
 
 // Public key of target/deploy/vigil-keypair.json, the keypair `cargo build-sbf`
 // generated for this spike. Replace it together with the keypair before any
@@ -77,42 +83,6 @@ pub mod vigil {
     /// authority of the trading account. One-shot.
     pub fn link_phoenix(ctx: Context<LinkPhoenix>) -> Result<()> {
         instructions::link_phoenix::handle_link_phoenix(ctx)
-    }
-
-    /// Admin scaffolding: `amount` of new debt from the pool to the hedge
-    /// account (pool -> Ember -> trading account -> TransferCollateral).
-    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
-    pub fn move_to_hedge<'info>(ctx: Context<'info, AdminHedge<'info>>, amount: u64) -> Result<()> {
-        instructions::hedge_funding::handle_move_to_hedge(ctx, amount)
-    }
-
-    /// Admin scaffolding: hedge -> trading account, then up to the debt back
-    /// to the pool as a repayment. Remaining accounts: GTI list then ATB list.
-    pub fn move_from_hedge<'info>(
-        ctx: Context<'info, AdminHedge<'info>>,
-        amount: u64,
-    ) -> Result<()> {
-        instructions::hedge_funding::handle_move_from_hedge(ctx, amount)
-    }
-
-    /// Admin: an IOC order on the hedge account with a mandatory limit price.
-    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
-    pub fn hedge_order<'info>(
-        ctx: Context<'info, HedgeOrder<'info>>,
-        side: OrderSide,
-        base_lots: u64,
-        limit_price_ticks: u64,
-        min_base_lots_to_fill: u64,
-        reduce_only: bool,
-    ) -> Result<()> {
-        instructions::hedge_order::handle_hedge_order(
-            ctx,
-            side,
-            base_lots,
-            limit_price_ticks,
-            min_base_lots_to_fill,
-            reduce_only,
-        )
     }
 
     /// Admin: remove the owner as position authority of the trading account.
@@ -162,18 +132,21 @@ pub mod vigil {
         instructions::asset_admin::handle_set_asset_config(ctx, status, cap_raw)
     }
 
-    /// Admin: an asset's weight table, under a published risk-parameters version and hash.
+    /// Admin: an asset's weight table and hedge parameters, under a
+    /// published risk-parameters version and hash.
     pub fn set_weight_table(
         ctx: Context<AdminAsset>,
         table: WeightTable,
         risk_params_version: u32,
         risk_params_hash: [u8; 32],
+        hedge: HedgeParams,
     ) -> Result<()> {
         instructions::asset_admin::handle_set_weight_table(
             ctx,
             table,
             risk_params_version,
             risk_params_hash,
+            hedge,
         )
     }
 
@@ -361,5 +334,21 @@ pub mod vigil {
         session_override: Option<u8>,
     ) -> Result<()> {
         instructions::view_health::handle_view_health(ctx, session_override)
+    }
+
+    // -- Hedging (P10, P12) ------------------------------------------------------
+
+    /// Anyone: bring the hedge of the position of `asset` to its target (the
+    /// smallest short that restores the initial condition, or the owner's
+    /// floor) and the hedge account's margin to what it needs. Remaining
+    /// accounts: `(asset, mint)` pairs of the non-empty positions, then GTI
+    /// list then ATB list.
+    pub fn rebalance_hedge<'info>(ctx: Context<'info, RebalanceHedge<'info>>) -> Result<()> {
+        instructions::rebalance_hedge::handle_rebalance_hedge(ctx)
+    }
+
+    /// Owner: the carry floor of the position of `asset`, bps of its value.
+    pub fn set_hedge_floor(ctx: Context<SetHedgeFloor>, floor_bps: u16) -> Result<()> {
+        instructions::rebalance_hedge::handle_set_hedge_floor(ctx, floor_bps)
     }
 }

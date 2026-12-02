@@ -1,7 +1,9 @@
 //! Health engine and borrowing (P07, P08) on LiteSVM against the mainnet
 //! Phoenix binaries: `borrow`, `repay`, `withdraw_from_trade`, the health
 //! check of `withdraw_collateral`, `view_health` and its session override,
-//! and the hedge scaffolding now booked as debt.
+//! and hedge margin booked as debt (since the hedging slice the short and
+//! its margin come from `rebalance_hedge` with the owner's carry floor; the
+//! admin's `move_to_hedge` and `hedge_order` are gone).
 //!
 //! The collateral is the real mainnet `TSLAx` mint (Token-2022, multiplier
 //! exactly 1.0 at the test's instant) listed on the fixture exchange's `SOL`
@@ -19,8 +21,8 @@ use vigil::error::VigilError;
 use vigil::lending;
 use vigil::state::{AssetStatus, LendingParams, TimeWindow};
 use vigil::valuation::flag;
-use vigil::{OrderSide, RepaySource};
-use vigil_tests::client::{self, asset_address, error_code, HedgeOrderArgs};
+use vigil::RepaySource;
+use vigil_tests::client::{self, asset_address, error_code};
 use vigil_tests::desk::{synthetic_mint, utc, Desk, HealthView, SEEDS, T0, USDC};
 use vigil_tests::harness::{assert_custom_error, compute_unit_limit, program_compute_units};
 use vigil_tests::mints::MintFixture;
@@ -86,17 +88,12 @@ fn sdk_base_lots(d: &Desk, trader: &Pubkey, asset_id: u64) -> i128 {
         .unwrap_or(0)
 }
 
-fn hedge(d: &mut Desk, side: OrderSide, lots: u64, limit_usd: f64, reduce_only: bool) {
-    let market = d.world.market("SOL");
-    let args = HedgeOrderArgs {
-        side,
-        base_lots: lots,
-        limit_price_ticks: d.world.price_ticks("SOL", limit_usd),
-        min_base_lots_to_fill: lots,
-        reduce_only,
-    };
-    let ix = client::hedge_order(&d.world, &d.admin, &d.user, market, args);
-    d.ok("hedge_order", ix, SEEDS.admin);
+/// A short of `floor_bps` of the TSLAx position (100 TSLAx at $150: 1,000
+/// bps is 1,000 lots), opened by `rebalance_hedge` sent by the keeper after
+/// the owner sets the carry floor; the margin arrives by direct deposit.
+fn hedge_by_floor(d: &mut Desk, mint: &Pubkey, floor_bps: u16) {
+    d.ok("set_hedge_floor", d.floor_ix(mint, floor_bps), SEEDS.user);
+    d.ok("rebalance_hedge", d.rebalance_ix(mint), SEEDS.keeper);
 }
 
 /// The four figures and the flags, for before/after comparisons.
@@ -182,38 +179,20 @@ fn scenario_collateral_borrow_delegate_trade_and_hedge_move_the_four_figures() {
         "the trading account is never counted"
     );
 
-    // Hedge margin is pool money: D and E rise by the same amount, C does not move.
-    d.set_deposit_cooldown(0); // mainnet's value (the fixture's 150 slots block the transfer)
+    // Hedge margin is pool money: D and E rise by the same amount (less the
+    // trade's costs on E), the trading account is not touched. A 10% carry
+    // floor: a 10 SOL short (1,000 lots), its margin 15% of $1,500 (the OPEN
+    // row's `hedge_margin`), deposited directly into the hedge account, on
+    // the fixture's own 150-slot deposit cooldown.
     let trade_before = d.collateral(&d.keys.trade_trader);
-    d.ok(
-        "move_to_hedge",
-        client::move_to_hedge(&d.world, &d.admin, &d.user, 1_000 * USDC),
-        SEEDS.admin,
-    );
-    assert_eq!(d.collateral(&d.keys.hedge_trader), 1_000 * USDC as i64);
+    hedge_by_floor(&mut d, &tsla.address, 1_000);
     assert_eq!(
         d.collateral(&d.keys.trade_trader),
         trade_before,
-        "the trading account ends where it started"
+        "the trading account is not touched"
     );
-    let v = d.health();
-    assert_eq!(
-        figures(&v),
-        (
-            12_000 * USDC,
-            12_750 * USDC,
-            1_000 * USDC as i64,
-            5_000 * USDC
-        )
-    );
-    assert_eq!(v.equity, {
-        let hedge_trader = d.keys.hedge_trader;
-        hawkeye_equity(&mut d, &hedge_trader)
-    });
-
-    // A 10 SOL short in the hedge account: H = 1,000 lots × 150,000 ticks × 10.
-    hedge(&mut d, OrderSide::Ask, 1_000, 149.0, false);
     assert_eq!(sdk_base_lots(&d, &d.keys.hedge_trader, sol), -1_000);
+    let margin = 225 * USDC;
     let h = 1_000 * SOL_TICKS * SOL_TICK_SIZE;
     assert_eq!(h, 1_500 * USDC);
     let v = d.health();
@@ -226,17 +205,21 @@ fn scenario_collateral_borrow_delegate_trade_and_hedge_move_the_four_figures() {
         (v.credit_init, v.credit_maint),
         (12_225 * USDC, 12_945 * USDC)
     );
-    // E is Phoenix's own figure: below 1,000 by the fee and the fill below the mark.
+    // E is Phoenix's own figure: below the margin by the fee and the fill
+    // below the mark (10 SOL at $149.50 against a $150 mark: $5, fee $0.52).
     let e = {
         let hedge_trader = d.keys.hedge_trader;
         hawkeye_equity(&mut d, &hedge_trader)
     };
     assert_eq!(v.equity, e);
-    assert!(e < 1_000 * USDC as i64 && e > 990 * USDC as i64, "E {e}");
-    assert_eq!(v.debt, 5_000 * USDC);
+    assert!(
+        e < margin as i64 && e > (margin - 10 * USDC) as i64,
+        "E {e}"
+    );
+    assert_eq!(v.debt, 4_000 * USDC + margin);
     assert_eq!(
         v.initial_excess,
-        (12_225 * USDC) as i64 + e - (5_000 * USDC) as i64
+        (12_225 * USDC) as i64 + e - (4_000 * USDC + margin) as i64
     );
     assert_eq!(v.flags, 0);
 
@@ -341,16 +324,16 @@ fn the_borrowing_ceiling_binds_borrow_but_not_the_hedge() {
         VigilError::UtilisationCeilingExceeded,
     );
 
-    // The hedge instruction may draw beyond it.
-    d.set_deposit_cooldown(0);
-    d.ok(
-        "move_to_hedge beyond the ceiling",
-        client::move_to_hedge(&d.world, &d.admin, &d.user, 2_000 * USDC),
-        SEEDS.admin,
-    );
+    // The hedge instruction may draw beyond it: an 8% carry floor on
+    // $150,000 is an 80 SOL short (8,000 lots, $12,000), whose margin (15%,
+    // $1,800) takes the utilisation to 68%.
+    let tsla = d.held[0];
+    hedge_by_floor(&mut d, &tsla, 800);
+    assert_eq!(d.margin_state().hedge_floor_bps[0], 800);
+    assert_eq!(d.health().debt, 6_800 * USDC);
     assert_eq!(
         d.pool_state().ledger.utilisation().unwrap(),
-        lending::WAD * 7 / 10
+        lending::WAD * 68 / 100
     );
 
     // The admin raises the ceiling through the lending-parameters setter.
@@ -374,7 +357,7 @@ fn the_borrowing_ceiling_binds_borrow_but_not_the_hedge() {
         client::set_lending_params(&d.world, &admin, params),
         SEEDS.admin,
     );
-    d.ok("borrow up to 80%", d.borrow_ix(1_000 * USDC), SEEDS.user);
+    d.ok("borrow up to 80%", d.borrow_ix(1_200 * USDC), SEEDS.user);
     d.refuse(
         "above 80%",
         d.borrow_ix(1),
@@ -1057,18 +1040,35 @@ fn interest_accrues_on_real_debt_over_warped_time_and_the_reserve_grows() {
 // Hedge relief: only a short, only in the hedge account, never counted twice
 // ---------------------------------------------------------------------------
 
+/// Byte offset of the hedge account's position entry on perp `asset_id`.
+fn position_entry(d: &Desk, asset_id: u64) -> usize {
+    let data = d.world.account_data(&d.keys.hedge_trader);
+    let len = u64::from_le_bytes(data[224..232].try_into().unwrap()) as usize;
+    (0..len)
+        .map(|i| phoenix_cpi::TRADER_POSITION_ENTRIES_START + 40 * i)
+        .find(|&at| u64::from_le_bytes(data[at..at + 8].try_into().unwrap()) == asset_id)
+        .expect("a position on the perp")
+}
+
+/// Since the hedging slice no instruction can open a long in the hedge
+/// account (`rebalance_hedge` only sells to grow and buys reduce-only), so
+/// the long is produced with `set_account`: the short `rebalance_hedge`
+/// opened, its signs flipped (base and virtual quote lots).
 #[test]
 fn a_long_in_the_hedge_account_gives_no_relief() {
-    let (mut d, _) = desk(100_000 * USDC, 100);
-    d.set_deposit_cooldown(0);
-    d.ok(
-        "move_to_hedge",
-        client::move_to_hedge(&d.world, &d.admin, &d.user, 1_000 * USDC),
-        SEEDS.admin,
-    );
+    let (mut d, tsla) = desk(100_000 * USDC, 100);
     let before = d.health();
-    hedge(&mut d, OrderSide::Bid, 1_000, 151.0, false);
+    hedge_by_floor(&mut d, &tsla.address, 1_000);
     let sol = u64::from(d.entry_index("SOL"));
+    assert_eq!(sdk_base_lots(&d, &d.keys.hedge_trader, sol), -1_000);
+    let short = d.world.account(&d.keys.hedge_trader).unwrap();
+    let at = position_entry(&d, sol);
+    let mut long = short.clone();
+    for field in [at + 8, at + 16] {
+        let v = i64::from_le_bytes(long.data[field..field + 8].try_into().unwrap());
+        long.data[field..field + 8].copy_from_slice(&(-v).to_le_bytes());
+    }
+    d.world.set_account(d.keys.hedge_trader, long);
     assert_eq!(sdk_base_lots(&d, &d.keys.hedge_trader, sol), 1_000);
     let v = d.health();
     assert_eq!(
@@ -1079,9 +1079,8 @@ fn a_long_in_the_hedge_account_gives_no_relief() {
         (v.credit_init, v.credit_maint),
         (before.credit_init, before.credit_maint)
     );
-    // Positive control: closing the long and opening a short gives relief.
-    hedge(&mut d, OrderSide::Ask, 2_000, 149.0, false);
-    assert_eq!(sdk_base_lots(&d, &d.keys.hedge_trader, sol), -1_000);
+    // Positive control: the short gives relief.
+    d.world.set_account(d.keys.hedge_trader, short);
     let v = d.health();
     assert_eq!(
         v.positions[0].hedged_init,
@@ -1099,13 +1098,8 @@ fn a_short_counts_once_for_the_first_position_on_its_perp_and_never_for_another_
     let btc_linked = synthetic_mint("SYN-BTC", 0x52, 6);
     d.list(&btc_linked, "BTC");
     d.deposit(&btc_linked, 1_000_000); // 1 unit at $100,000
-    d.set_deposit_cooldown(0);
-    d.ok(
-        "move_to_hedge",
-        client::move_to_hedge(&d.world, &d.admin, &d.user, 2_000 * USDC),
-        SEEDS.admin,
-    );
-    hedge(&mut d, OrderSide::Ask, 1_000, 149.0, false);
+    let tsla = d.held[0];
+    hedge_by_floor(&mut d, &tsla, 1_000);
     let v = d.health();
     let h = 1_000 * SOL_TICKS * SOL_TICK_SIZE;
     assert_eq!(v.positions.len(), 3);
@@ -1123,6 +1117,19 @@ fn a_short_counts_once_for_the_first_position_on_its_perp_and_never_for_another_
     );
     let total: u64 = v.positions.iter().map(|p| p.credit_init).sum();
     assert_eq!(v.credit_init, total);
+    // So the second SOL position cannot be hedged on its own: its short
+    // would count for the first.
+    d.ok(
+        "floor on the second",
+        d.floor_ix(&other.address, 1_000),
+        SEEDS.user,
+    );
+    d.refuse(
+        "rebalance the second position on SOL",
+        d.rebalance_ix(&other.address),
+        SEEDS.keeper,
+        VigilError::HedgePerpShared,
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1436,13 +1443,9 @@ fn compute_units_for_one_four_and_eight_positions() {
             d.deposit(&mint, 10_000_000);
         }
         assert_eq!(d.held.len(), n);
-        // A short in the hedge account, so that Hawkeye and the position read have work.
-        d.ok(
-            "move_to_hedge",
-            client::move_to_hedge(&d.world, &d.admin, &d.user, 1_000 * USDC),
-            SEEDS.admin,
-        );
-        hedge(&mut d, OrderSide::Ask, 500, 149.0, false);
+        // A short in the hedge account, so that Hawkeye and the position
+        // read have work: a 5% floor, 500 lots.
+        hedge_by_floor(&mut d, &tsla.address, 500);
         let mut row = vec![];
         let view = d.view_ix(None);
         row.push((
@@ -1487,16 +1490,7 @@ fn compute_units_for_one_four_and_eight_positions() {
             "repay (trading account)",
             send_cu(&mut d, "repay trade", r, SEEDS.user),
         ));
-        let m = client::move_to_hedge(&d.world, &d.admin, &d.user, 100 * USDC);
-        row.push((
-            "move_to_hedge",
-            send_cu(&mut d, "move_to_hedge", m, SEEDS.admin),
-        ));
-        let m = client::move_from_hedge(&d.world, &d.admin, &d.user, 100 * USDC);
-        row.push((
-            "move_from_hedge",
-            send_cu(&mut d, "move_from_hedge", m, SEEDS.admin),
-        ));
+        // `rebalance_hedge`'s own figures are in tests/hedge.rs.
         // Hawkeye alone, top level, on the same hedge account.
         let hawkeye = phoenix_cpi::hawkeye::view_margin(
             &d.world.perp_asset_map,

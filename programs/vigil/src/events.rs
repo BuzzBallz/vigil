@@ -27,32 +27,6 @@ pub struct PhoenixLinked {
     pub position_authority: Pubkey,
 }
 
-/// `move_to_hedge`: `amount` of new debt, now hedge-account collateral.
-#[event]
-pub struct MovedToHedge {
-    pub margin_account: Pubkey,
-    pub amount: u64,
-}
-
-/// `move_from_hedge`: `amount` moved hedge → trading; `repaid` of debt
-/// applied from what reached the pool (0 with no debt).
-#[event]
-pub struct MovedFromHedge {
-    pub margin_account: Pubkey,
-    pub amount: u64,
-    pub repaid: u64,
-}
-
-#[event]
-pub struct HedgeOrderPlaced {
-    pub margin_account: Pubkey,
-    pub orderbook: Pubkey,
-    pub is_ask: bool,
-    pub base_lots: u64,
-    pub limit_price_ticks: u64,
-    pub reduce_only: bool,
-}
-
 #[event]
 pub struct DelegateRevoked {
     pub margin_account: Pubkey,
@@ -284,4 +258,57 @@ pub struct WithdrawnFromTrade {
     pub requested: u64,
     /// USDC that reached the owner's account.
     pub received: u64,
+}
+
+// Hedging (P10, P12), 2026-12-02.
+
+/// `rebalance_hedge`: one position's hedge and the hedge account's margin,
+/// before and after. Figures after the trade are what Phoenix reports (the
+/// hedge account re-read, health recomputed), never what was asked.
+#[event]
+pub struct HedgeRebalanced {
+    pub margin_account: Pubkey,
+    pub asset: Pubkey,
+    /// Whoever sent the instruction (it is permissionless).
+    pub caller: Pubkey,
+    /// Short on the asset's perp, base lots: before, target, after.
+    pub lots_before: u64,
+    pub lots_target: u64,
+    pub lots_after: u64,
+    /// The order: base lots filled, quote lots exchanged all-in (Phoenix's
+    /// fee included), the average all-in price in micro-USD per share, the limit in ticks.
+    pub filled_lots: u64,
+    pub fill_quote_lots: u64,
+    pub avg_fill_price: u64,
+    pub limit_ticks: u64,
+    /// Hedged notional at the index, micro-USD, before and after.
+    pub hedged_before: u64,
+    pub hedged_after: u64,
+    /// Hedge account equity (`E`, the margin), micro-USD, before and after.
+    pub equity_before: i64,
+    pub equity_after: i64,
+    /// Debt, USDC atoms rounded up, before and after.
+    pub debt_before: u64,
+    pub debt_after: u64,
+    pub credit_init_before: u64,
+    pub credit_init_after: u64,
+    pub credit_maint_before: u64,
+    pub credit_maint_after: u64,
+    /// Margin drawn from the pool (debt), and USDC that came back to it (debt repaid).
+    pub margin_added: u64,
+    pub margin_returned: u64,
+    /// Paid to the caller and booked as debt.
+    pub fee: u64,
+    /// The position's valuation flags (`view_health` bits).
+    pub position_flags: u16,
+    /// `hedge_flag` bits.
+    pub flags: u8,
+}
+
+/// `set_hedge_floor`.
+#[event]
+pub struct HedgeFloorSet {
+    pub margin_account: Pubkey,
+    pub mint: Pubkey,
+    pub floor_bps: u16,
 }

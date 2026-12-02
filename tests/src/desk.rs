@@ -23,8 +23,8 @@ use solana_pubkey::Pubkey;
 use vigil::health::{VIEW_HEALTH_HEADER_LEN, VIEW_HEALTH_POSITION_LEN, VIEW_HEALTH_VERSION};
 use vigil::sessions::{days_from_civil, SECONDS_PER_DAY};
 use vigil::state::{
-    AssetClass, LendingParams, MarginAccount, PerpLink, Pool, ValuationKind, WeightPair, WeightRow,
-    WeightTable,
+    AssetClass, HedgeParams, LendingParams, MarginAccount, PerpLink, Pool, ValuationKind,
+    WeightPair, WeightRow, WeightTable,
 };
 use vigil::ListAssetParams;
 
@@ -74,6 +74,29 @@ pub fn weight_table() -> WeightTable {
     WeightTable {
         size_thresholds_usd: [100_000_000_000, 1_000_000_000_000],
         rows,
+    }
+}
+
+/// The hedge parameters of the tests: `hedge_margin` (initial / maintenance)
+/// 15% / 10% on the weekday rows, 20% / 19% on `WEEKEND` (a narrow band, so
+/// a 1% rally needs a top-up), 30% / 25% on `EVENT`; slippage cap 1%, no
+/// fee, liquidation bonus 1.5%.
+pub fn hedge_params() -> HedgeParams {
+    let cell = |initial, maintenance| WeightPair {
+        initial,
+        maintenance,
+    };
+    HedgeParams {
+        margin_bps: [
+            cell(1_500, 1_000),
+            cell(1_500, 1_000),
+            cell(1_500, 1_000),
+            cell(2_000, 1_900),
+            cell(3_000, 2_500),
+        ],
+        max_slippage_bps: 100,
+        rebalance_fee_bps: 0,
+        liq_bonus_bps: 150,
     }
 }
 
@@ -245,6 +268,8 @@ pub struct Seeds {
     pub user: &'static str,
     pub lender: &'static str,
     pub registrar: &'static str,
+    /// A third party that calls `rebalance_hedge` (a keeper).
+    pub keeper: &'static str,
 }
 
 pub const SEEDS: Seeds = Seeds {
@@ -252,6 +277,7 @@ pub const SEEDS: Seeds = Seeds {
     user: "desk-user",
     lender: "desk-lender",
     registrar: "desk-registrar",
+    keeper: "desk-keeper",
 };
 
 /// The desk.
@@ -261,11 +287,13 @@ pub struct Desk {
     pub user: Pubkey,
     pub lender: Pubkey,
     pub registrar: Pubkey,
+    pub keeper: Pubkey,
     pub pool: PoolKeys,
     pub keys: MarginKeys,
     /// The owner's and the lender's USDC accounts (associated token accounts).
     pub user_usdc: Pubkey,
     pub lender_usdc: Pubkey,
+    pub keeper_usdc: Pubkey,
     /// Deposited mints, in the margin account's slot order.
     pub held: Vec<Pubkey>,
     /// Forged prices (entry index → ticks), re-applied after every warp.
@@ -292,6 +320,7 @@ impl Desk {
         let user = world.add_signer(SEEDS.user, 100_000_000_000);
         let lender = world.add_signer(SEEDS.lender, 100_000_000_000);
         let registrar = world.add_signer(SEEDS.registrar, 100_000_000_000);
+        let keeper = world.add_signer(SEEDS.keeper, 100_000_000_000);
         world.set_vigil_upgrade_authority(Some(admin));
         let pool = PoolKeys::derive(&world.usdc_mint);
         let keys = MarginKeys::derive(&pool.pool, &user);
@@ -299,11 +328,13 @@ impl Desk {
         let mut d = Self {
             user_usdc: associated_token_address(&user, &usdc_mint),
             lender_usdc: associated_token_address(&lender, &usdc_mint),
+            keeper_usdc: associated_token_address(&keeper, &usdc_mint),
             world,
             admin,
             user,
             lender,
             registrar,
+            keeper,
             pool,
             keys,
             held: Vec::new(),
@@ -330,6 +361,11 @@ impl Desk {
             "set_lending_params",
             client::set_lending_params(&d.world, &admin, params),
             SEEDS.admin,
+        );
+        d.world.send_ok(
+            "keeper USDC account",
+            vec![create_ata_idempotent(&keeper, &keeper, &usdc_mint)],
+            SEEDS.keeper,
         );
         for (who, seed) in [(user, SEEDS.user), (lender, SEEDS.lender)] {
             d.ok(
@@ -517,6 +553,7 @@ impl Desk {
                 weight_table(),
                 1,
                 [3; 32],
+                hedge_params(),
             ),
             SEEDS.admin,
         );
@@ -573,6 +610,33 @@ impl Desk {
 
     pub fn withdraw_from_trade_ix(&self, amount: u64) -> Instruction {
         client::withdraw_from_trade(&self.world, &self.user, &self.user_usdc, &self.held, amount)
+    }
+
+    /// `rebalance_hedge` of the owner's position of `mint`, sent by the keeper.
+    pub fn rebalance_ix(&self, mint: &Pubkey) -> Instruction {
+        client::rebalance_hedge(
+            &self.world,
+            &self.keeper,
+            &self.keeper_usdc,
+            &self.user,
+            mint,
+            &self.held,
+        )
+    }
+
+    /// `set_hedge_floor` of the owner's position of `mint`.
+    pub fn floor_ix(&self, mint: &Pubkey, floor_bps: u16) -> Instruction {
+        client::set_hedge_floor(&self.world, &self.user, mint, floor_bps)
+    }
+
+    /// The short of the hedge account on perp entry `asset_id`, base lots
+    /// (positive), read with the SDK's decoder.
+    pub fn short_lots(&self, asset_id: u32) -> u64 {
+        self.world
+            .open_positions(&self.keys.hedge_trader)
+            .into_iter()
+            .find(|(id, _)| *id == u64::from(asset_id))
+            .map_or(0, |(_, base)| u64::try_from(-base.min(0)).expect("short"))
     }
 
     pub fn view_ix(&self, session_override: Option<u8>) -> Instruction {

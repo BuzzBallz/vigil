@@ -171,10 +171,11 @@ fn transfer_checked<'info>(
     .map_err(Into::into)
 }
 
-/// Create the escrow token account at its PDA, owned by `token_program`,
-/// with `authority` as token owner. Lamports already sent to the address
-/// (by anyone) do not block the creation.
-fn create_escrow<'info>(
+/// Create a token account at a Vigil PDA (`escrow_seeds`), owned by
+/// `token_program`, with `authority` as token owner: the escrows here, the
+/// hedge authority's PhUSD account in `rebalance_hedge`. Lamports already
+/// sent to the address (by anyone) do not block the creation.
+pub(crate) fn create_escrow<'info>(
     payer: &AccountInfo<'info>,
     escrow: &AccountInfo<'info>,
     mint: &AccountInfo<'info>,
@@ -401,6 +402,10 @@ pub fn handle_deposit_collateral(ctx: Context<DepositCollateral>, amount: u64) -
     }
 
     let margin = &mut ctx.accounts.margin_account;
+    if margin.positions[slot].mint != mint_key {
+        // A new position starts with no carry floor.
+        margin.hedge_floor_bps[slot] = 0;
+    }
     let position = &mut margin.positions[slot];
     position.mint = mint_key;
     position.amount = position
@@ -513,6 +518,9 @@ pub fn handle_withdraw_collateral<'info>(
         .checked_sub(amount)
         .ok_or(VigilError::MathOverflow)?;
     let margin = &mut ctx.accounts.margin_account;
+    if remaining == 0 {
+        margin.hedge_floor_bps[slot] = 0;
+    }
     margin.positions[slot] = if remaining == 0 {
         CollateralPosition::default()
     } else {
@@ -540,6 +548,7 @@ pub fn handle_withdraw_collateral<'info>(
             &accounts.margin_account,
             &infos,
             debt,
+            None,
             None,
             None,
         )?;
