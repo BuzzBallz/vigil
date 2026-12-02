@@ -82,18 +82,6 @@ describe("tick", () => {
     });
     expect(simulated).toEqual([]);
   });
-});
-
-describe("describeError", () => {
-  it("keeps the name and a code, and never the message", () => {
-    const url = "https://rpc.example/v2/PATHKEY123?api-key=QUERYKEY%2B1&BAREKEY";
-    const error = Object.assign(new TypeError(`fetch failed for ${url}`), { code: "ECONNRESET" });
-    const described = describeError(error);
-    expect(described).toEqual({ name: "TypeError", code: "ECONNRESET" });
-    expect(JSON.stringify(described)).not.toMatch(/PATHKEY123|QUERYKEY|BAREKEY|rpc\.example/);
-    expect(describeError(new Error("x"))).toEqual({ name: "Error" });
-    expect(describeError("plain")).toEqual({ name: "NonError" });
-  });
 
   it("simulates the hedge rebalances of the pool it found, and only then", async () => {
     const seen: string[] = [];
@@ -107,5 +95,17 @@ describe("describeError", () => {
     await tick(chain, log, null, 3_600);
     await tick({ ...chain, readPool: () => Promise.resolve(null) }, log, null, 3_600);
     expect(seen).toEqual([poolAddress]);
+  });
+});
+
+describe("describeError", () => {
+  it("keeps the name and a code, and never the message", () => {
+    const url = "https://rpc.example/v2/PATHKEY123?api-key=QUERYKEY%2B1&BAREKEY";
+    const error = Object.assign(new TypeError(`fetch failed for ${url}`), { code: "ECONNRESET" });
+    const described = describeError(error);
+    expect(described).toEqual({ name: "TypeError", code: "ECONNRESET" });
+    expect(JSON.stringify(described)).not.toMatch(/PATHKEY123|QUERYKEY|BAREKEY|rpc\.example/);
+    expect(describeError(new Error("x"))).toEqual({ name: "Error" });
+    expect(describeError("plain")).toEqual({ name: "NonError" });
   });
 });
