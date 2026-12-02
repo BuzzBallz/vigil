@@ -18,6 +18,13 @@
 //!    **Shrink**: a limit-priced IOC buy, reduce-only, then the margin is
 //!    re-read from Phoenix and adjusted. **Keep**: the margin alone is
 //!    adjusted (the top-up after a rally); nothing to adjust is an error.
+//!    The margin rules see the hedge account's equity less the initial
+//!    margin of the other positions' shorts (`Focus::other_margin`). When
+//!    this hedge ends at zero (target 0, no short left) and the account holds
+//!    no other position, everything Phoenix lets go comes back, with no
+//!    minimum (`hedge::release_all`); otherwise `hedge::margin_move` and its
+//!    1 USDC minimum. Every return is capped at the debt; the rest is the
+//!    owner's and stays in the hedge account.
 //! 4. **After.** The hedge account re-read, health recomputed; a shrink on an
 //!    unreliable price must leave the initial condition (frozen collateral
 //!    counted) standing.
@@ -32,7 +39,10 @@ use anchor_lang::prelude::*;
 use anchor_lang::AccountDeserialize;
 use anchor_spl::token;
 use phoenix_cpi::ix::{IocOrder, SelfTradeBehavior, Side};
-use phoenix_cpi::{decode_perp_entry, decode_trader_header, trader_position, HAWKEYE_PROGRAM_ID};
+use phoenix_cpi::{
+    decode_perp_entry, decode_trader_header, trader_perp_activity, trader_position,
+    HAWKEYE_PROGRAM_ID,
+};
 
 use crate::constants::{
     ASSET_SEED, BPS, HEDGE_PHUSD_SEED, HEDGE_SEED, MARGIN_LAYOUT_VERSION, MARGIN_SEED, POOL_SEED,
@@ -43,8 +53,8 @@ use crate::health::HealthAccountInfos;
 use crate::health::{clock_inputs, evaluate, hedge_view, position_count, Focus, Health};
 use crate::hedge::{
     cost_bps, floor_lots, hedge_configured, hedge_target, limit_ticks, lots_supported,
-    margin_for_rows, margin_move, rebalance_fee, required_margin, size_action, MarginMove,
-    SizeAction, TargetInput,
+    margin_for_rows, margin_move, own_equity, rebalance_fee, release_all, required_margin,
+    size_action, MarginMove, SizeAction, TargetInput,
 };
 use crate::instructions::asset_admin::TOKEN_2022_ID;
 // Glob: Anchor's derive for a struct that nests `CashPath` needs its
@@ -188,6 +198,17 @@ impl<'info> RebalanceHedge<'info> {
         let header =
             decode_trader_header(&data).map_err(|_| error!(VigilError::TraderDataInvalid))?;
         Ok((base, quote, header.quote_lot_collateral))
+    }
+
+    /// Positions of the hedge account on perps other than `asset_id`.
+    fn others_open(&self, asset_id: u32) -> Result<u32> {
+        let data = self.hedge_trader.try_borrow_data()?;
+        let (_, open) =
+            trader_perp_activity(&data).map_err(|_| error!(VigilError::TraderDataInvalid))?;
+        let (base, _) =
+            trader_position(&data, asset_id).map_err(|_| error!(VigilError::TraderDataInvalid))?;
+        open.checked_sub(u32::from(base != 0))
+            .ok_or_else(|| error!(VigilError::MathOverflow))
     }
 
     /// The hedge authority's side of the cash path, `hedge_phusd` created if missing.
@@ -439,6 +460,11 @@ pub fn handle_rebalance_hedge<'info>(ctx: Context<'info, RebalanceHedge<'info>>)
     let lot_value = pos.init_ticks.saturating_mul(tick_size);
     let lot_notional = pos.maint_ticks.saturating_mul(tick_size);
     let margin_bps = margin_for_rows(&hedge, pos.rows);
+    let asset_id = pos.entry.asset_id;
+    // The hedge account is shared: the other positions' shorts keep their
+    // initial margin, and this position's rules see only the rest.
+    let reserved = focus.other_margin;
+    let own_before = own_equity(before.equity, reserved);
 
     // 2. Target and permission.
     let base = i128::from(before.credit_init_all) - i128::from(pos.credit_init)
@@ -472,20 +498,20 @@ pub fn handle_rebalance_hedge<'info>(ctx: Context<'info, RebalanceHedge<'info>>)
         SizeAction::Grow(t) => {
             let mut t = t;
             let need = i128::from(required_margin(t, lot_notional, margin_bps.initial))
-                - i128::from(before.equity);
+                - i128::from(own_before);
             if need > 0 {
                 let need = u64::try_from(need).map_err(|_| error!(VigilError::MathOverflow))?;
                 let room = accounts.pool.debt_headroom(&accounts.margin_account, now)?;
                 let deposit = if room < need {
                     hflags |= hedge_flag::MARGIN_LIMITED;
                     t = t.min(lots_supported(
-                        i128::from(before.equity) + i128::from(room),
+                        i128::from(own_before) + i128::from(room),
                         lot_notional,
                         margin_bps.initial,
                     ));
                     require!(t > lots0, VigilError::InsufficientPoolCash);
                     let short = i128::from(required_margin(t, lot_notional, margin_bps.initial))
-                        - i128::from(before.equity);
+                        - i128::from(own_before);
                     u64::try_from(short.max(0)).map_err(|_| error!(VigilError::MathOverflow))?
                 } else {
                     need
@@ -499,13 +525,20 @@ pub fn handle_rebalance_hedge<'info>(ctx: Context<'info, RebalanceHedge<'info>>)
         }
         SizeAction::Shrink(t) => (false, lots0.checked_sub(t).ok_or(VigilError::MathOverflow)?),
         SizeAction::Keep => {
-            match margin_move(
-                lots0,
-                lot_notional,
-                margin_bps,
-                before.equity,
-                before.withdrawable,
-            ) {
+            // A target of 0 kept means no short on this perp (`size_action`).
+            let released = target.lots == 0 && accounts.others_open(asset_id)? == 0;
+            let wanted = if released {
+                release_all(own_before, before.withdrawable)
+            } else {
+                margin_move(
+                    lots0,
+                    lot_notional,
+                    margin_bps,
+                    own_before,
+                    before.withdrawable,
+                )
+            };
+            match wanted {
                 MarginMove::Add(wanted) => {
                     let room = accounts.pool.debt_headroom(&accounts.margin_account, now)?;
                     let amount = wanted.min(room);
@@ -529,7 +562,6 @@ pub fn handle_rebalance_hedge<'info>(ctx: Context<'info, RebalanceHedge<'info>>)
     let mut filled = 0u64;
     let mut fill_quote = 0u64;
     let mut limit = 0u64;
-    let asset_id = pos.entry.asset_id;
     if order_lots > 0 {
         limit = limit_ticks(pos.maint_ticks, hedge.max_slippage_bps, sell);
         let (base0, quote0, cash0) = accounts.hedge_state(asset_id)?;
@@ -546,15 +578,24 @@ pub fn handle_rebalance_hedge<'info>(ctx: Context<'info, RebalanceHedge<'info>>)
         fill_quote = u64::try_from(moved.unsigned_abs()).unwrap_or(u64::MAX);
         if !sell {
             // 4a. After a shrink, the margin follows what Phoenix now reports.
+            // A hedge that ended at zero in an account holding no other
+            // position returns everything Phoenix lets go, with no minimum.
             let lots1 = if base1 < 0 { base1.unsigned_abs() } else { 0 };
             let view = hedge_view(&accounts.health_infos(remaining), &index)?;
-            match margin_move(
-                lots1,
-                lot_notional,
-                margin_bps,
-                view.effective_collateral,
-                view.withdrawable_collateral,
-            ) {
+            let own_after = own_equity(view.effective_collateral, reserved);
+            let released = target.lots == 0 && lots1 == 0 && accounts.others_open(asset_id)? == 0;
+            let wanted = if released {
+                release_all(own_after, view.withdrawable_collateral)
+            } else {
+                margin_move(
+                    lots1,
+                    lot_notional,
+                    margin_bps,
+                    own_after,
+                    view.withdrawable_collateral,
+                )
+            };
+            match wanted {
                 MarginMove::Add(wanted) => {
                     let room = accounts.pool.debt_headroom(&accounts.margin_account, now)?;
                     let amount = wanted.min(room);

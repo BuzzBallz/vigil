@@ -1,5 +1,31 @@
 # Automatic hedge and carry floor (P10, P12): receipt, 2026-12-02
 
+> **Addendum, 2026-12-02 (evening): a released hedge returns all its margin.** Defect 1 of
+> `docs/operator.md`: the margin return only moved amounts of at least 1 USDC, so a small hedge
+> released to zero left its dust (0.681249 USDC in the operator tool's launch) in the hedge
+> account for good. Now [E]:
+> - When the hedge ends at zero (target 0, no short left on its perp) and the hedge account holds
+>   no position on another perp, `rebalance_hedge` returns everything Phoenix will release
+>   (`hedge::release_all`: `min(E, withdrawable)`), **no minimum**, at most the debt. What exceeds
+>   the debt stays in the hedge account as before (decision 5: it is the owner's money).
+> - Otherwise the band and its 1 USDC minimum stay (partial shrinks, top-ups), computed on the
+>   position's own equity: `E` less the initial margin of the other positions' shorts
+>   (`Focus::other_margin`, captured by `health::evaluate`). Before, a release with another hedge
+>   open returned up to Phoenix's withdrawable, taking margin the other short needed, and a grow
+>   counted the other's margin as its own; both now reserve it.
+> - `sweep`'s write-off condition (less than 1 USDC withdrawable in the hedge account) is
+>   unchanged: `MIN_MARGIN_RETURN` keeps its value.
+>
+> Proof: `tests/hedge.rs::a_small_hedge_fully_released_leaves_nothing_in_the_hedge_account_and_the_debt_takes_it_all`
+> (4 lots, margin 900,000; returned 855,800; hedge cash 0; debt 5,900,000 → 5,044,200, burned
+> shares to the atom), `releasing_one_of_two_hedges_keeps_the_margin_the_other_needs` (SOL
+> released: equity left exactly ETH's 210,000,000 initial margin), `a_partial_shrink_keeps_the_one_usdc_minimum`,
+> unit test `a_release_to_zero_returns_everything_phoenix_lets_go_with_no_minimum`. Mutation:
+> restoring the 1 USDC minimum in `release_all` fails the first test, the unit test and the tool's
+> launch (681,249 left); dropping the reservation fails the two-hedge test. The tool's launch now
+> ends with hedge cash 0, wallet USDC 119,933,660 (was 119,252,405), vault 38 atoms (reserve 36;
+> was 44 and 42). `cargo test --workspace` 292 passed; `vigil.so` 697,592 B (was 695,416).
+
 What was built: `rebalance_hedge`, permissionless, which brings one position's short on its linked
 perp to a target computed by the health engine (or the owner's floor) and the hedge account's
 margin to what that short needs, with the margin lent by the pool and deposited straight into the

@@ -1,5 +1,11 @@
 [workspace]
-members = ["crates/phoenix-cpi", "programs/vigil", "tests"]
+members = [
+    "crates/phoenix-cpi",
+    "programs/vigil",
+    "tests",
+    "tools/vigil-cli",
+    "tools/vigil-ix",
+]
 resolver = "2"
 
 [workspace.package]

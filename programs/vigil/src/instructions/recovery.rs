@@ -25,7 +25,10 @@
 //! - `Swept` with `market = None`: C again when at least `MIN_MARGIN_RETURN`
 //!   can still come back and debt is owed; otherwise the **write-off**: no
 //!   collateral left, the hedge account holds no position and less than
-//!   `MIN_MARGIN_RETURN` withdrawable, debt owed: `Pool::write_off_debt`
+//!   `MIN_MARGIN_RETURN` (1 USDC) withdrawable, debt owed (a hedge released
+//!   by `rebalance_hedge` leaves nothing withdrawable that the debt could
+//!   take; the threshold covers what becomes withdrawable later and what a
+//!   withdrawal fee would eat): `Pool::write_off_debt`
 //!   (reserve first, then lenders). Anything else is `NothingToSweep` or
 //!   `WriteOffNotAllowed`.
 //!

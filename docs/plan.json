@@ -1,0 +1,558 @@
+{
+  "version": 1,
+  "items": [
+  {
+    "id": "P01",
+    "title": "pool",
+    "lane": "A",
+    "gate": "G4",
+    "built": [
+      {"file":"programs/vigil/src/lending.rs"},
+      {"file":"programs/vigil/src/instructions/lender.rs"}
+    ],
+    "proven": [
+      {"file":"tests/pool.rs"},
+      {"file":"docs/pool.md"}
+    ]
+  },
+  {
+    "id": "P02",
+    "title": "registry",
+    "lane": "A",
+    "gate": "G3",
+    "built": [
+      {"file":"programs/vigil/src/registry.rs"}
+    ],
+    "proven": [
+      {"file":"tests/collateral.rs"},
+      {"file":"docs/collateral-side.md"}
+    ]
+  },
+  {
+    "id": "P03",
+    "title": "margin account and Phoenix link",
+    "lane": "A",
+    "gate": "G0",
+    "built": [
+      {"file":"programs/vigil/src/instructions/link_phoenix.rs"}
+    ],
+    "proven": [
+      {"file":"tests/g0_local.rs"},
+      {"file":"docs/g0-local.md"}
+    ]
+  },
+  {
+    "id": "P04",
+    "title": "escrow",
+    "lane": "A",
+    "gate": "G1",
+    "built": [
+      {"file":"programs/vigil/src/instructions/collateral.rs"},
+      {"file":"programs/vigil/src/token_ext.rs"}
+    ],
+    "proven": [
+      {"file":"tests/collateral.rs"},
+      {"file":"tests/scaled_ui.rs"}
+    ]
+  },
+  {
+    "id": "P05",
+    "title": "valuation",
+    "lane": "A",
+    "gate": "G2",
+    "built": [
+      {"file":"programs/vigil/src/valuation.rs"},
+      {"file":"crates/phoenix-cpi/src/perp_asset_map.rs"}
+    ],
+    "proven": [
+      {"file":"tests/valuation.rs"},
+      {"file":"docs/valuation.md"}
+    ]
+  },
+  {
+    "id": "P06",
+    "title": "sessions",
+    "lane": "A",
+    "gate": "G3",
+    "built": [
+      {"file":"programs/vigil/src/sessions.rs"}
+    ],
+    "proven": [
+      {"file":"tests/sessions_cross.rs"}
+    ]
+  },
+  {
+    "id": "P07",
+    "title": "health",
+    "lane": "A",
+    "gate": "G3",
+    "built": [
+      {"file":"programs/vigil/src/health.rs"}
+    ],
+    "proven": [
+      {"file":"tests/health.rs"},
+      {"file":"docs/health.md"}
+    ]
+  },
+  {
+    "id": "P08",
+    "title": "borrow and repay",
+    "lane": "A",
+    "gate": "G0",
+    "built": [
+      {"file":"programs/vigil/src/instructions/borrowing.rs"},
+      {"file":"programs/vigil/src/instructions/cash.rs"}
+    ],
+    "proven": [
+      {"file":"tests/health.rs"}
+    ]
+  },
+  {
+    "id": "P09",
+    "title": "sweep",
+    "lane": "A",
+    "gate": "G5",
+    "built": [
+      {"file":"programs/vigil/src/recovery.rs"}
+    ],
+    "proven": [
+      {"file":"tests/recovery.rs"},
+      {"file":"docs/recovery.md"}
+    ]
+  },
+  {
+    "id": "P10",
+    "title": "automatic hedge",
+    "lane": "A",
+    "gate": "G5",
+    "built": [
+      {"file":"programs/vigil/src/hedge.rs"},
+      {"file":"programs/vigil/src/instructions/rebalance_hedge.rs"}
+    ],
+    "proven": [
+      {"file":"tests/hedge.rs"},
+      {"file":"docs/hedge.md"}
+    ]
+  },
+  {
+    "id": "P11",
+    "title": "liquidation",
+    "lane": "A",
+    "gate": "G6",
+    "built": [
+      {"file":"programs/vigil/src/instructions/recovery.rs"}
+    ],
+    "proven": [
+      {"file":"tests/recovery.rs"}
+    ]
+  },
+  {
+    "id": "P12",
+    "title": "carry floor",
+    "lane": "A",
+    "gate": "G5",
+    "built": [
+      {"contains":"docs/contracts/vigil.idl.json","text":"set_hedge_floor"}
+    ],
+    "proven": [
+      {"file":"tests/hedge.rs"}
+    ]
+  },
+  {
+    "id": "P13",
+    "title": "tests",
+    "lane": "A",
+    "gate": "all",
+    "built": [
+      {"glob":"tests/*.rs","min":15}
+    ],
+    "proven": [
+      {"manual":"the full suite was run green on the commit being submitted","done":false}
+    ]
+  },
+  {
+    "id": "P14",
+    "title": "guarded mainnet deploy",
+    "lane": "A",
+    "gate": "G5",
+    "built": [
+      {"file":"scripts/mainnet/DEPLOY.md"},
+      {"file":"scripts/mainnet/GUARDED-LAUNCH.md"},
+      {"file":"tools/vigil-cli/Cargo.toml"}
+    ],
+    "proven": [
+      {"glob":"docs/receipts/deploy-*.json","min":1},
+      {"glob":"docs/receipts/*init-pool*.json","min":1}
+    ]
+  },
+  {
+    "id": "P15",
+    "title": "pinned Phoenix module",
+    "lane": "A",
+    "gate": "G0",
+    "built": [
+      {"file":"crates/phoenix-cpi/src/ix.rs"}
+    ],
+    "proven": [
+      {"file":"crates/phoenix-cpi/tests/pin_against_sdk.rs"}
+    ]
+  },
+  {
+    "id": "R01",
+    "title": "dataset",
+    "lane": "A",
+    "gate": "G8",
+    "built": [
+      {"file":"risk/src/vigil_risk/dataset.py"}
+    ],
+    "proven": [
+      {"file":"risk/notebooks/01_gap_risk_by_session.ipynb"}
+    ]
+  },
+  {
+    "id": "R02",
+    "title": "basis and funding through the weekend",
+    "lane": "A",
+    "gate": "G8",
+    "built": [
+      {"manual":"basis and funding extended through the weekend of 5 to 7 Dec","done":false}
+    ],
+    "proven": [
+      {"glob":"evidence/weekend-*/**","min":1}
+    ]
+  },
+  {
+    "id": "R03",
+    "title": "exit-cost curves outside the open session",
+    "lane": "A",
+    "gate": "G8",
+    "built": [
+      {"file":"risk/inputs/exit_costs.csv"}
+    ],
+    "proven": [
+      {"glob":"evidence/night-*/**","min":1},
+      {"glob":"evidence/weekend-*/**","min":1}
+    ]
+  },
+  {
+    "id": "R04",
+    "title": "calibration",
+    "lane": "A",
+    "gate": "G8",
+    "built": [
+      {"file":"risk/src/vigil_risk/calibrate.py"}
+    ],
+    "proven": [
+      {"file":"risk/out/risk-params.json"},
+      {"file":"docs/risk-calibration.md"}
+    ]
+  },
+  {
+    "id": "R05",
+    "title": "backtest",
+    "lane": "A",
+    "gate": "G8",
+    "built": [
+      {"glob":"risk/src/vigil_risk/backtest/*.py","min":3}
+    ],
+    "proven": [
+      {"file":"risk/notebooks/03_backtest.ipynb"},
+      {"file":"docs/backtest.md"}
+    ]
+  },
+  {
+    "id": "R06",
+    "title": "working paper",
+    "lane": "A",
+    "gate": "G8",
+    "built": [
+      {"glob":"paper/*.tex","min":1}
+    ],
+    "proven": [
+      {"glob":"paper/*.pdf","min":1}
+    ]
+  },
+  {
+    "id": "R07",
+    "title": "tier 2 classes",
+    "lane": "A",
+    "gate": "G8",
+    "built": [
+      {"manual":"decided: built or explicitly out of scope, stated in the README","done":false}
+    ],
+    "proven": [
+      {"manual":"decided: built or explicitly out of scope, stated in the README, and its parameters or its exclusion are published","done":false}
+    ]
+  },
+  {
+    "id": "X01",
+    "title": "G0 receipts",
+    "lane": "A",
+    "gate": "G0",
+    "built": [],
+    "proven": [
+      {"glob":"docs/receipts/g0-mainnet-trade-*.json","min":1},
+      {"glob":"docs/receipts/g0-mainnet-hedge-*.json","min":1}
+    ]
+  },
+  {
+    "id": "X02",
+    "title": "weekday boundary hedge and its release",
+    "lane": "A",
+    "gate": "G5",
+    "built": [],
+    "proven": [
+      {"glob":"docs/receipts/*rebalance-hedge*.json","min":2}
+    ]
+  },
+  {
+    "id": "X03",
+    "title": "weekend hedge and its release",
+    "lane": "A",
+    "gate": "G5",
+    "built": [],
+    "proven": [
+      {"manual":"a hedge placed before Friday 20:00 ET and released after Sunday 20:00 ET, both receipts committed","done":false}
+    ]
+  },
+  {
+    "id": "X04",
+    "title": "liquidation on mainnet",
+    "lane": "A",
+    "gate": "G6",
+    "built": [],
+    "proven": [
+      {"glob":"docs/receipts/*liquidate*.json","min":1}
+    ]
+  },
+  {
+    "id": "X05",
+    "title": "lender deposit and redemption",
+    "lane": "A",
+    "gate": "G4",
+    "built": [],
+    "proven": [
+      {"glob":"docs/receipts/*lend*.json","min":1},
+      {"glob":"docs/receipts/*redeem*.json","min":1}
+    ]
+  },
+  {
+    "id": "D02",
+    "title": "this check",
+    "lane": "A",
+    "gate": "G9",
+    "built": [
+      {"file":"scripts/completion-check.mjs"}
+    ],
+    "proven": [
+      {"file":"scripts/completion-check.test.mjs"}
+    ]
+  },
+  {
+    "id": "D03",
+    "title": "hardening pass",
+    "lane": "A",
+    "gate": "G9",
+    "built": [],
+    "proven": [
+      {"manual":"the hardening pass ran on the feature-complete tree and its findings are fixed or listed","done":false}
+    ]
+  },
+  {
+    "id": "D05",
+    "title": "demo audit",
+    "lane": "A",
+    "gate": "G9",
+    "built": [],
+    "proven": [
+      {"manual":"the demo path was audited adversarially at least six hours before recording","done":false}
+    ]
+  },
+  {
+    "id": "D07",
+    "title": "technical video",
+    "lane": "A",
+    "gate": "after G9",
+    "built": [],
+    "proven": [
+      {"manual":"recorded on the hardened tree","done":false}
+    ]
+  },
+  {
+    "id": "D08",
+    "title": "submission form",
+    "lane": "A",
+    "gate": "after G9",
+    "built": [],
+    "proven": [
+      {"manual":"submitted, with the links checked from a logged-out browser","done":false}
+    ]
+  },
+  {
+    "id": "F00",
+    "title": "app skeleton",
+    "lane": "B",
+    "gate": "G7",
+    "built": [
+      {"file":"app/package.json"}
+    ],
+    "proven": [
+      {"manual":"exercised end to end against the deployed program","done":false}
+    ]
+  },
+  {
+    "id": "F01",
+    "title": "borrower flow",
+    "lane": "B",
+    "gate": "G7",
+    "built": [
+      {"glob":"app/**/borrow/**","min":1}
+    ],
+    "proven": [
+      {"manual":"exercised end to end against the deployed program","done":false}
+    ]
+  },
+  {
+    "id": "F02",
+    "title": "buying-power clock",
+    "lane": "B",
+    "gate": "G7",
+    "built": [
+      {"glob":"app/**/clock/**","min":1}
+    ],
+    "proven": [
+      {"manual":"exercised end to end against the deployed program","done":false}
+    ]
+  },
+  {
+    "id": "F03",
+    "title": "lender page",
+    "lane": "B",
+    "gate": "G7",
+    "built": [
+      {"glob":"app/**/lend/**","min":1}
+    ],
+    "proven": [
+      {"manual":"exercised end to end against the deployed program","done":false}
+    ]
+  },
+  {
+    "id": "F04",
+    "title": "risk page",
+    "lane": "B",
+    "gate": "G7",
+    "built": [
+      {"glob":"app/**/risk/**","min":1}
+    ],
+    "proven": [
+      {"manual":"exercised end to end against the deployed program","done":false}
+    ]
+  },
+  {
+    "id": "F05",
+    "title": "judge mode",
+    "lane": "B",
+    "gate": "G7",
+    "built": [
+      {"glob":"app/**/judge/**","min":1}
+    ],
+    "proven": [
+      {"manual":"exercised end to end against the deployed program","done":false}
+    ]
+  },
+  {
+    "id": "F06",
+    "title": "brand",
+    "lane": "B",
+    "gate": "G7",
+    "built": [
+      {"glob":"app/public/brand/**","min":1}
+    ],
+    "proven": [
+      {"manual":"exercised end to end against the deployed program","done":false}
+    ]
+  },
+  {
+    "id": "F07",
+    "title": "TypeScript client",
+    "lane": "B",
+    "gate": "G7",
+    "built": [
+      {"file":"packages/client/package.json"}
+    ],
+    "proven": [
+      {"manual":"exercised end to end against the deployed program","done":false}
+    ]
+  },
+  {
+    "id": "K01",
+    "title": "keeper",
+    "lane": "B",
+    "gate": "G5",
+    "built": [
+      {"file":"keeper/package.json"}
+    ],
+    "proven": [
+      {"glob":"docs/receipts/*keeper*.json","min":1}
+    ]
+  },
+  {
+    "id": "K02",
+    "title": "liquidator bot",
+    "lane": "B",
+    "gate": "G6",
+    "built": [
+      {"glob":"keeper/liquidator/**","min":1}
+    ],
+    "proven": [
+      {"manual":"ran against a real unhealthy account","done":false}
+    ]
+  },
+  {
+    "id": "D01",
+    "title": "README",
+    "lane": "B",
+    "gate": "G9",
+    "built": [
+      {"file":"README.md"}
+    ],
+    "proven": [
+      {"manual":"two-sentence opening passed the blind read","done":false}
+    ]
+  },
+  {
+    "id": "D04",
+    "title": "blind read",
+    "lane": "B",
+    "gate": "G9",
+    "built": [],
+    "proven": [
+      {"manual":"the README opening was read cold by someone outside the team, who restated what the project does","done":false}
+    ]
+  },
+  {
+    "id": "D06",
+    "title": "pitch video",
+    "lane": "B",
+    "gate": "after G9",
+    "built": [],
+    "proven": [
+      {"manual":"recorded on the hardened tree","done":false}
+    ]
+  },
+  {
+    "id": "D09",
+    "title": "hackathon submission files",
+    "lane": "B",
+    "gate": "G9",
+    "built": [
+      {"file":"docs/HACKATHON.md"},
+      {"file":"docs/claims.md"},
+      {"file":"docs/dx-journal.md"}
+    ],
+    "proven": [
+      {"manual":"every claim in the pitch has a row in the claims ledger","done":false}
+    ]
+  }
+  ]
+}

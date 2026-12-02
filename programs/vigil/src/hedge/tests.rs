@@ -451,6 +451,29 @@ fn margin_is_topped_up_below_maintenance_and_returned_above_the_band() {
 }
 
 #[test]
+fn a_release_to_zero_returns_everything_phoenix_lets_go_with_no_minimum() {
+    use MarginMove::*;
+    // The dust a 5-lot hedge left on LiteSVM: below the band's minimum...
+    assert_eq!(
+        margin_move(0, 1_500_000, WeightPair::default(), 681_249, u64::MAX),
+        Keep
+    );
+    // ...returned whole by a release, to the atom.
+    assert_eq!(release_all(681_249, u64::MAX), Return(681_249));
+    assert_eq!(release_all(1, 1), Return(1));
+    // Capped by what Phoenix lets go; nothing to return is nothing.
+    assert_eq!(release_all(681_249, 500_000), Return(500_000));
+    assert_eq!(release_all(681_249, 0), Keep);
+    assert_eq!(release_all(0, 7), Keep);
+    assert_eq!(release_all(-3, u64::MAX), Keep);
+    // The other positions' initial margin is taken off first.
+    assert_eq!(own_equity(1_000, 400), 600);
+    assert_eq!(own_equity(100, 400), -300);
+    assert_eq!(own_equity(i64::MIN, u64::MAX), i64::MIN);
+    assert_eq!(own_equity(5, 0), 5);
+}
+
+#[test]
 fn margin_sizes_round_for_the_pool() {
     let mut rng = Rng(18);
     for _ in 0..5_000 {

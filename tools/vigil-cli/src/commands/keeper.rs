@@ -1,0 +1,430 @@
+//! Keeper commands: `accrue`, `refresh-asset`, `rebalance-hedge`, `sweep`
+//! (called until done or until a step fails), `liquidate` (with the hedge
+//! trim in the same transaction).
+
+use serde_json::json;
+use solana_pubkey::Pubkey;
+use vigil::state::MarginAccount;
+use vigil::RecoveryState;
+use vigil_ix::{MarginKeys, MarketKeys};
+
+use super::{
+    human, linked_entry, owner_items, pool_items, resolve_mint, spline_collection, token_account,
+    usdc_account, usdc_watch,
+};
+use crate::chain::{self, held_mints};
+use crate::cu::Kind;
+use crate::error::{CliError, CliResult};
+use crate::pipeline::{self, margin_labels, Action, Env, Outcome, WatchKind};
+use crate::signer::{unsigned_transaction, SignerSource};
+use crate::state::{StateItem, StateKind};
+use crate::units::{parse_usdc, usdc};
+
+/// The most transactions one `sweep` command sends.
+pub const MAX_SWEEP_STEPS: usize = 16;
+
+fn with_owner(mut action: Action, env: &Env<'_>, owner: &Pubkey, signer: &Pubkey) -> Action {
+    for (k, v) in margin_labels(&env.network, owner, "owner") {
+        action = action.label(k, &v);
+    }
+    for item in owner_items(&env.network, owner) {
+        action = action.state(item);
+    }
+    for (label, key, kind) in usdc_watch(&env.network, signer) {
+        action = action.watch(&label, key, kind);
+    }
+    for item in pool_items(&env.network) {
+        action = action.state(item);
+    }
+    action
+}
+
+pub fn accrue(env: &mut Env<'_>) -> CliResult<Action> {
+    let signer = env.config.signer()?;
+    let net = env.network.clone();
+    let pool = chain::require_pool(env.cluster, &net)?;
+    let mut action = Action::new(
+        "accrue",
+        "bring the pool's books to the cluster's clock",
+        json!({}),
+    )
+    .detail(
+        "last accrual",
+        format!("unix {}", pool.ledger.last_accrual_ts),
+    )
+    .ix(vigil_ix::accrue(&net, &signer), Kind::Accrue);
+    for item in pool_items(&net) {
+        action = action.state(item);
+    }
+    Ok(action)
+}
+
+pub fn refresh_asset(env: &mut Env<'_>, token: &str) -> CliResult<Action> {
+    let net = env.network.clone();
+    let mint = resolve_mint(env, token)?;
+    chain::require_asset(env.cluster, &net, &mint)?;
+    let asset = vigil_ix::asset_address(&net.pool().pool, &mint);
+    Ok(Action::new(
+        "refresh-asset",
+        format!("store {token}'s current multiplier and corporate-action window"),
+        json!({"token": token, "mint": mint.to_string()}),
+    )
+    .ix(vigil_ix::refresh_asset(&net, &mint), Kind::RefreshAsset)
+    .state(StateItem::new("asset", asset, StateKind::Asset)))
+}
+
+/// The hedge account's base lots on the perp of `asset_id` (negative: short).
+fn hedge_base_lots(env: &mut Env<'_>, owner: &Pubkey, asset_id: u32) -> CliResult<i64> {
+    let keys = MarginKeys::derive(&env.network.pool().pool, owner);
+    match env.cluster.get_account(&keys.hedge_trader)? {
+        Some(a) => phoenix_cpi::trader_base_lots(&a.data, asset_id)
+            .map_err(|e| CliError::Chain(format!("hedge account: {e:?}"))),
+        None => Ok(0),
+    }
+}
+
+fn rebalance_ix(
+    env: &mut Env<'_>,
+    owner: &Pubkey,
+    mint: &Pubkey,
+    held: &[Pubkey],
+) -> CliResult<solana_instruction::Instruction> {
+    let signer = env.config.signer()?;
+    let asset = chain::require_asset(env.cluster, &env.network, mint)?;
+    Ok(vigil_ix::rebalance_hedge_with(
+        &env.network,
+        &signer,
+        &usdc_account(&env.network, &signer),
+        owner,
+        mint,
+        &asset.perp,
+        held,
+    ))
+}
+
+pub fn rebalance_hedge(env: &mut Env<'_>, owner: &Pubkey, token: &str) -> CliResult<Action> {
+    let signer = env.config.signer()?;
+    let net = env.network.clone();
+    let mint = resolve_mint(env, token)?;
+    let asset = chain::require_asset(env.cluster, &net, &mint)?;
+    let margin = chain::require_margin(env.cluster, &net, owner)?;
+    let held = held_mints(&margin);
+    let entry = linked_entry(env, &asset)?;
+    let short = hedge_base_lots(env, owner, entry.asset_id)?;
+    let floor = margin
+        .positions
+        .iter()
+        .position(|p| p.mint == mint)
+        .map(|slot| margin.hedge_floor_bps[slot]);
+    let health = chain::view_health(env.cluster, &net, owner, &held, None, &signer)?;
+    let ix = rebalance_ix(env, owner, &mint, &held)?;
+    let mut action = Action::new(
+        "rebalance-hedge",
+        format!("rebalance the hedge of {owner}'s {token} position (anyone may call; the program decides grow, top-up, shrink or nothing)"),
+        json!({"owner": owner.to_string(), "token": token, "mint": mint.to_string()}),
+    )
+    .detail("perp", format!("{} (entry {})", String::from_utf8_lossy(entry.symbol_str()), asset.perp.perp_asset_index))
+    .detail("short now", format!("{} base lots", -short.min(0)))
+    .detail("carry floor", floor.map_or("no position: an orphaned short can only close".into(), |f| format!("{f} bps")))
+    .detail(
+        "health now",
+        format!("healthy {} initial ok {} debt {} USDC", health.healthy, health.initial_ok, usdc(health.debt)),
+    )
+    .detail("hedge parameters", format!("slippage cap {} bps, fee {} bps", asset.hedge.max_slippage_bps, asset.hedge.rebalance_fee_bps))
+    .ix(ix, Kind::RebalanceHedge);
+    for (k, v) in super::asset_labels(&net, &asset, token) {
+        action = action.label(k, &v);
+    }
+    action.positions = held.len();
+    Ok(with_owner(action, env, owner, &signer))
+}
+
+/// The markets the trading account holds an entry on (position or resting
+/// order), as `(map entry index, market accounts, base lots)`.
+fn trading_markets(env: &mut Env<'_>, owner: &Pubkey) -> CliResult<Vec<(u32, MarketKeys, i64)>> {
+    let keys = MarginKeys::derive(&env.network.pool().pool, owner);
+    let trader = env
+        .cluster
+        .get_account(&keys.trade_trader)?
+        .ok_or_else(|| CliError::Chain("no Phoenix trading account".into()))?;
+    let map = chain::perp_map(env.cluster, &env.network)?;
+    let mut out = Vec::new();
+    for (index, entry) in chain::perp_entries(&map)? {
+        if let Ok(Some((base, _))) = phoenix_cpi::trader_perp_entry(&trader.data, entry.asset_id) {
+            out.push((
+                index,
+                MarketKeys {
+                    orderbook: entry.market_account,
+                    spline_collection: spline_collection(&entry.market_account),
+                },
+                base,
+            ));
+        }
+    }
+    Ok(out)
+}
+
+/// The next `sweep` step for an account, as an action.
+pub fn sweep_step(
+    env: &mut Env<'_>,
+    owner: &Pubkey,
+    after_c: bool,
+) -> CliResult<Option<(Action, &'static str)>> {
+    let signer = env.config.signer()?;
+    let net = env.network.clone();
+    let margin: MarginAccount = chain::require_margin(env.cluster, &net, owner)?;
+    if !margin.linked {
+        return Err(CliError::Refused(
+            "the margin account is not linked: nothing to sweep".into(),
+        ));
+    }
+    let held = held_mints(&margin);
+    let (market, kind, step) = match margin.recovery {
+        RecoveryState::Active => (
+            None,
+            Kind::SweepA,
+            "A (check the condition, revoke the delegate)",
+        ),
+        RecoveryState::Sweeping => match trading_markets(env, owner)?.first() {
+            Some((i, m, _)) => (
+                Some((*i, *m)),
+                Kind::SweepB,
+                "B (cancel and close one market reduce-only)",
+            ),
+            None => (
+                None,
+                Kind::SweepC,
+                "C (trading account flat: withdraw and repay)",
+            ),
+        },
+        RecoveryState::Swept if after_c => return Ok(None),
+        RecoveryState::Swept => (
+            None,
+            Kind::SweepC,
+            "C again or write-off (the program decides)",
+        ),
+    };
+    let mut action = Action::new(
+        "sweep",
+        format!("sweep {owner}'s margin account, step {step}"),
+        json!({"owner": owner.to_string(), "market": market.map(|(i, _)| i)}),
+    )
+    .detail("recovery state", format!("{:?}", margin.recovery))
+    .detail("step", step)
+    .ix(vigil_ix::sweep(&net, &signer, owner, &held, market), kind);
+    action.positions = held.len();
+    Ok(Some((with_owner(action, env, owner, &signer), step)))
+}
+
+/// `sweep`: steps until the account is swept, or until a step fails. In a
+/// dry run only the next step is simulated (the later ones depend on it).
+pub fn sweep(
+    env: &mut Env<'_>,
+    owner: &Pubkey,
+    send: bool,
+    signer: &mut dyn FnMut() -> SignerSource,
+) -> CliResult<Vec<Outcome>> {
+    let mut outcomes = Vec::new();
+    let mut after_c = false;
+    let mut last_markets: Option<Vec<(u32, i64)>> = None;
+    for _ in 0..MAX_SWEEP_STEPS {
+        let state_before = chain::require_margin(env.cluster, &env.network, owner)?.recovery;
+        let Some((action, step)) = sweep_step(env, owner, after_c)? else {
+            env.line("sweep: done, the account is swept.");
+            return Ok(outcomes);
+        };
+        // A step B that left the market unchanged would loop: stop.
+        if step.starts_with('B') {
+            let markets: Vec<(u32, i64)> = trading_markets(env, owner)?
+                .iter()
+                .map(|(i, _, b)| (*i, *b))
+                .collect();
+            if last_markets.as_ref() == Some(&markets) {
+                return Err(CliError::Refused(format!(
+                    "step B left the trading account unchanged ({markets:?}): stopping"
+                )));
+            }
+            last_markets = Some(markets);
+        }
+        let outcome = pipeline::run(env, action, send, signer())?;
+        outcomes.push(outcome);
+        if !send {
+            env.line("sweep: dry run of the next step only; the following steps depend on it.");
+            return Ok(outcomes);
+        }
+        let state_after = chain::require_margin(env.cluster, &env.network, owner)?.recovery;
+        if step.starts_with('C') && state_after == RecoveryState::Swept {
+            after_c = true;
+            if state_before == RecoveryState::Swept {
+                env.line("sweep: the swept account's call is done.");
+                return Ok(outcomes);
+            }
+        }
+    }
+    Err(CliError::Refused(format!(
+        "sweep: still not done after {MAX_SWEEP_STEPS} steps"
+    )))
+}
+
+/// Repay argument of `liquidate`: an amount, or the program's cap.
+pub enum Repay {
+    Cap,
+    Amount(u64),
+}
+
+pub fn parse_repay(text: &str) -> CliResult<Repay> {
+    if text == "cap" {
+        Ok(Repay::Cap)
+    } else {
+        parse_usdc(text)
+            .map(Repay::Amount)
+            .map_err(|e| CliError::Refused(format!("repay: {e}")))
+    }
+}
+
+/// The cap the program logs when a repayment is above it (6117).
+fn logged_cap(logs: &[String]) -> Option<u64> {
+    logs.iter()
+        .find_map(|l| l.split("liquidation cap ").nth(1)?.trim().parse().ok())
+}
+
+/// `liquidate`: in `OPEN`, repay up to the cap and receive the collateral
+/// with the bonus; when the hedge account is short on the asset's perp, a
+/// `rebalance_hedge` in the same transaction trims the short.
+pub fn liquidate(
+    env: &mut Env<'_>,
+    owner: &Pubkey,
+    token: &str,
+    repay: Repay,
+    trim: bool,
+) -> CliResult<Action> {
+    let signer = env.config.signer()?;
+    let net = env.network.clone();
+    let mint = resolve_mint(env, token)?;
+    let asset = chain::require_asset(env.cluster, &net, &mint)?;
+    let margin = chain::require_margin(env.cluster, &net, owner)?;
+    let held = held_mints(&margin);
+    let position = margin
+        .positions
+        .iter()
+        .find(|p| p.mint == mint)
+        .map(|p| p.amount)
+        .ok_or_else(|| CliError::Refused(format!("{owner} holds no {token}")))?;
+    let liquidator_usdc = usdc_account(&net, &signer);
+    let collateral_account = token_account(&signer, &mint, &asset.token_program);
+    let create = env.cluster.get_account(&collateral_account)?.is_none();
+    let create_ix =
+        vigil_ix::create_ata_idempotent_for(&signer, &signer, &mint, &asset.token_program);
+    let liquidate_ix = |amount: u64| {
+        vigil_ix::liquidate(
+            &net,
+            &signer,
+            &liquidator_usdc,
+            &collateral_account,
+            owner,
+            &mint,
+            &asset.token_program,
+            &held,
+            amount,
+        )
+    };
+    let keys = MarginKeys::derive(&net.pool().pool, owner);
+    // Probe: the cap (from the program's own refusal), and the positions
+    // the liquidation leaves (for the trim's account list).
+    let probe = |env: &mut Env<'_>, amount: u64| -> CliResult<crate::cluster::Simulation> {
+        let mut ixs = Vec::new();
+        if create {
+            ixs.push(create_ix.clone());
+        }
+        ixs.push(liquidate_ix(amount));
+        let blockhash = env.cluster.latest_blockhash()?;
+        let limit =
+            crate::cu::transaction_limit(&[Kind::CreateTokenAccount, Kind::Liquidate], held.len());
+        let tx = unsigned_transaction(&ixs, limit, &signer, &blockhash);
+        env.cluster.simulate(&tx, &[keys.margin_account])
+    };
+    let amount = match repay {
+        Repay::Amount(a) => a,
+        Repay::Cap => {
+            let debt = super::borrower::debt_now(env, &margin)?;
+            let sim = probe(env, debt.saturating_mul(2).max(1))?;
+            match (sim.error, logged_cap(&sim.logs)) {
+                (_, Some(cap)) => cap,
+                (None, None) => debt.saturating_mul(2).max(1),
+                (Some(_), None) => {
+                    return Err(CliError::SimulationFailed {
+                        error: format!(
+                            "liquidation refused before the cap was computed: {}",
+                            sim.custom_error
+                                .and_then(|(_, c)| crate::idl::error(c))
+                                .map_or("see the logs".to_string(), |(n, m)| format!("{n}: {m}"))
+                        ),
+                        logs: sim.logs,
+                    })
+                }
+            }
+        }
+    };
+    let sim = probe(env, amount)?;
+    let held_after = sim
+        .post_accounts
+        .first()
+        .and_then(|(_, a)| a.as_ref())
+        .and_then(|a| {
+            chain::decode_vigil::<MarginAccount>(a, &keys.margin_account, "margin account").ok()
+        })
+        .map(|m| held_mints(&m))
+        .unwrap_or_else(|| held.clone());
+    let entry = linked_entry(env, &asset)?;
+    let short = hedge_base_lots(env, owner, entry.asset_id)?;
+    let do_trim = trim && short < 0;
+    let mut action = Action::new(
+        "liquidate",
+        format!(
+            "liquidate {owner}'s {token}: repay {} USDC, receive the collateral with the {} bps bonus{}",
+            usdc(amount),
+            asset.hedge.liq_bonus_bps,
+            if do_trim { ", then trim the hedge in the same transaction" } else { "" }
+        ),
+        json!({"owner": owner.to_string(), "token": token, "mint": mint.to_string(), "repayAtoms": amount.to_string(), "trim": do_trim}),
+    )
+    .detail("repay", format!("{} USDC from {liquidator_usdc}", usdc(amount)))
+    .detail("position", format!("{} {token}", human(position, asset.decimals)))
+    .detail("hedge short", format!("{} base lots{}", -short.min(0), if do_trim { ": trimmed by rebalance_hedge" } else { "" }))
+    .usdc("repay amount", amount)
+    .watch("liquidator collateral account", collateral_account, WatchKind::Token(asset.decimals));
+    if create {
+        action = action.ix(create_ix, Kind::CreateTokenAccount);
+    }
+    action = action.ix(liquidate_ix(amount), Kind::Liquidate);
+    if do_trim {
+        let ix = rebalance_ix(env, owner, &mint, &held_after)?;
+        action = action.ix(ix, Kind::RebalanceHedge);
+    }
+    for (k, v) in super::asset_labels(&net, &asset, token) {
+        action = action.label(k, &v);
+    }
+    action = action.label(collateral_account, "liquidator's collateral account");
+    action.positions = held.len();
+    let action = action.state(StateItem::new(
+        "asset",
+        vigil_ix::asset_address(&net.pool().pool, &mint),
+        StateKind::Asset,
+    ));
+    Ok(with_owner(action, env, owner, &signer))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cap_is_read_from_the_programs_log_line() {
+        let logs = vec![
+            "Program log: Instruction: Liquidate".to_string(),
+            "Program log: liquidation cap 8645650000".to_string(),
+        ];
+        assert_eq!(logged_cap(&logs), Some(8_645_650_000));
+        assert_eq!(logged_cap(&logs[..1]), None);
+    }
+}

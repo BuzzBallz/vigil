@@ -1,0 +1,17 @@
+[package]
+description = "Host-side builders for Vigil instructions and PDAs, shared by the LiteSVM tests and the operator CLI"
+edition.workspace = true
+license.workspace = true
+name = "vigil-ix"
+publish.workspace = true
+version.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+anchor-lang = { workspace = true }
+phoenix-cpi = { workspace = true }
+solana-instruction = { workspace = true }
+solana-pubkey = { workspace = true }
+vigil = { path = "../../programs/vigil", features = ["no-entrypoint"] }
