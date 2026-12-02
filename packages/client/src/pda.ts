@@ -7,6 +7,10 @@
 import { getAddressEncoder, getProgramDerivedAddress } from "@solana/kit";
 import type { Address } from "@solana/kit";
 
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  SPL_TOKEN_PROGRAM_ID,
+} from "../../../scripts/g0-mainnet/src/constants.ts";
 import type { Pda } from "../../../scripts/g0-mainnet/src/pda.ts";
 
 export {
@@ -74,3 +78,14 @@ export const deriveMarginAccount = (
   pool: Address,
   owner: Address,
 ): Promise<Pda> => derive(programId, MARGIN_SEED, [pool, owner]);
+
+/** The associated SPL Token account of `owner` for `mint` (legacy Token program: USDC). */
+export async function deriveAssociatedTokenAccount(owner: Address, mint: Address): Promise<Pda> {
+  const [address, bump] = await getProgramDerivedAddress({
+    programAddress: ASSOCIATED_TOKEN_PROGRAM_ID,
+    seeds: [owner, SPL_TOKEN_PROGRAM_ID, mint].map((key) =>
+      Uint8Array.from(addressEncoder.encode(key)),
+    ),
+  });
+  return { address, bump };
+}
