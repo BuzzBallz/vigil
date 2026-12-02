@@ -14,6 +14,7 @@ import {
   decodeMarginAccount,
   decodePool,
 } from "../src/accounts.ts";
+import { HEADER_ONLY_TRADER_LISTS, cashAccounts } from "../src/cash.ts";
 import { PROGRAM_ID } from "../src/generated.ts";
 import {
   borrowInstruction,
@@ -237,5 +238,25 @@ describe("LiteSVM fixtures: borrower calls", () => {
     const trade = instructionOf("repay from the trading account");
     const { accounts, lists } = split(trade);
     expectSameCall(repayInstruction(accounts, 50_000_000n, lists), trade);
+  });
+
+  it("derives the cash path from the decoded pool and margin account", () => {
+    const call = instructionOf("borrow");
+    const { accounts, lists } = split(call);
+    const k = pubkeys(call);
+    const derived = cashAccounts({
+      owner: accounts.owner,
+      poolAddress: accounts.pool,
+      pool: decodePool(snapshotAccount("after deposit", "pool")),
+      marginAddress: accounts.marginAccount,
+      margin: decodeMarginAccount(snapshotAccount("after deposit", "margin_account")),
+      allowed: accounts.allowed,
+      tradeAuthority: accounts.tradeAuthority,
+      calendar: accounts.calendar,
+      ownerUsdc: accounts.ownerUsdc,
+    });
+    expect(derived).toEqual(accounts);
+    expect(HEADER_ONLY_TRADER_LISTS).toEqual(lists);
+    expect(k).toHaveLength(29);
   });
 });
