@@ -1,4 +1,5 @@
 packages:
+  - keeper
   - app
   - packages/client
   - scripts/g0-mainnet
