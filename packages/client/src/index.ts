@@ -1,5 +1,7 @@
 export * from "./accounts.ts";
+export * from "./credit.ts";
 export * from "./generated.ts";
+export * from "./instructions.ts";
 export * from "./pda.ts";
 export * from "./view-collateral.ts";
 export { MAINNET_USDC_MINT } from "../../../scripts/g0-mainnet/src/constants.ts";
