@@ -1011,7 +1011,7 @@ units" below).
    the applicable rows: in `PRE` the next session's) or `L0` below the floor, and a reliable price
    (not `STALE`, not `BAND_SATURATED`: 6097); shrinking is always allowed, reduce-only.
 5. **Grow**: the margin `ceil(L*·n·margin_init/10,000)` (`n` one lot's notional at the index) less
-   `E`, if positive, lent by the pool (`Pool::add_debt`: pause 6083, cash 6081, caps 6084/6085; not
+   the position's own equity `E_own` (below), if positive, lent by the pool (`Pool::add_debt`: pause 6083, cash 6081, caps 6084/6085; not
    the borrowing ceiling) and deposited directly: pool USDC → Ember → `hedge_phusd` → Phoenix
    `DepositFunds` signed by the hedge authority. If the pool cannot lend it all
    (`Pool::debt_headroom`), the target falls to what the lendable margin supports, rounded down,
@@ -1019,14 +1019,26 @@ units" below).
    **Shrink**: an IOC **buy**, reduce-only. Limit: the index (`P_maint` ticks) moved
    `max_slippage_bps` against us, a sell's rounded up and a buy's down (the cap is never exceeded).
    Self-trade: abort; no minimum fill: a partial fill is accepted (`PARTIAL_FILL`), none is 6098.
-6. **Margin** (`hedge::margin_move`), after a shrink on what Hawkeye now reports, or alone when the
-   size does not move (the top-up after a rally): below `ceil(L·n·margin_maint/10,000)` it is brought
-   to the initial margin (lent as above, at most the headroom, `MARGIN_LIMITED` when short; nothing
-   lendable and nothing else to do: 6081); above the initial margin by more than
-   `max(initial − maintenance margin, 1 USDC)` the excess is returned, at most Phoenix's
-   withdrawable collateral and the debt, from 1 USDC up (a flat account returns everything from
-   1 USDC up): Phoenix `WithdrawFunds` signed by the hedge authority → `hedge_phusd` → Ember → the
-   pool, and the debt falls by what arrived. Nothing to move in size or margin: 6096.
+6. **Margin**, after a shrink on what Hawkeye now reports, or alone when the size does not move
+   (the top-up after a rally). The hedge account is shared, so the rules see the position's own
+   equity `E_own = E − R`, `R` the initial margin (`ceil(lots·n·margin_init/10,000)`, each
+   position's rows) of the shorts given to the **other** positions: no call on one position takes
+   the margin another one's short needs.
+   - **Release** (`hedge::release_all`): when this hedge ends at zero (target 0 and no short left
+     on its perp after the trade, or none to begin with) and the hedge account holds no position on
+     any other perp, everything Phoenix will release comes back, **with no minimum**:
+     `min(E_own, withdrawable)`, at most the debt.
+   - **Otherwise** (`hedge::margin_move`): below `ceil(L·n·margin_maint/10,000)` it is brought to
+     the initial margin (lent as above, at most the headroom, `MARGIN_LIMITED` when short; nothing
+     lendable and nothing else to do: 6081); above the initial margin by more than
+     `max(initial − maintenance margin, 1 USDC)` the excess is returned, at most Phoenix's
+     withdrawable collateral and the debt, from 1 USDC up (a position with no short while another
+     position's short stays returns `E_own` from 1 USDC up). The 1 USDC minimum prevents churn
+     while a hedge lives.
+
+   A return goes Phoenix `WithdrawFunds` signed by the hedge authority → `hedge_phusd` → Ember → the
+   pool, and the debt falls by what arrived. What exceeds the debt is the owner's money and stays in
+   the hedge account (no instruction sends it elsewhere). Nothing to move in size or margin: 6096.
 7. **Fee**: `ceil(filled · n · fee_bps / 10,000)` from the pool's USDC account to `caller_usdc`,
    booked as debt; when the pool cannot lend it, none is paid (`FEE_UNPAID`).
 8. **After**: the hedge account re-read and health recomputed (another Hawkeye view); a shrink on
@@ -1132,7 +1144,9 @@ on chain can see why Phoenix refused, so the rule is the simple one.
    Phoenix: perp entries of its position map (an entry at zero base lots means resting orders) and
    the HOT capability bit (set while any order rests).
 4. **Write-off** last: `sweep` with no market on a **swept** account with no collateral left, no
-   position and less than 1 USDC withdrawable in the hedge account, and debt owed.
+   position and less than 1 USDC withdrawable in the hedge account, and debt owed. (A hedge
+   released by `rebalance_hedge` leaves nothing withdrawable while debt is owed; the 1 USDC
+   threshold, `MIN_MARGIN_RETURN`, is unchanged.)
 
 ### State machine (`MarginAccount.recovery`)
 

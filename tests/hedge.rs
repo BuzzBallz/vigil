@@ -1066,3 +1066,168 @@ fn an_orphaned_short_is_closed_and_the_owners_margin_stays() {
     assert!(d.collateral(&d.keys.hedge_trader) > 0);
     assert_eq!(d.health().debt, 0);
 }
+
+// ---------------------------------------------------------------------------
+// The margin of a released hedge (addendum of 2 Dec 2026, `docs/hedge.md`)
+// ---------------------------------------------------------------------------
+
+/// Half a TSLAx ($75 at $150) on a desk with Phoenix's deposit cooldown at
+/// mainnet's 0, and 5 USDC borrowed: the operator tool's launch account.
+fn small_desk() -> (Desk, Pubkey) {
+    let mut d = Desk::new(100_000 * USDC);
+    d.set_deposit_cooldown(0);
+    let tsla = d.list_tslax();
+    d.deposit(&tsla, TSLA / 2);
+    d.ok("borrow 5", d.borrow_ix(5 * USDC), SEEDS.user);
+    (d, tsla.address)
+}
+
+#[test]
+fn a_small_hedge_fully_released_leaves_nothing_in_the_hedge_account_and_the_debt_takes_it_all() {
+    let (mut d, tsla) = small_desk();
+    // 8% of $75 at $1.50 a lot: 4 lots, margin 15% of $6 = 0.9 USDC (on
+    // the fixture's static book a 5-lot hedge ends just above 1 USDC; the
+    // operator tool's run, its oracles refreshed, ended below).
+    d.ok("floor 8%", d.floor_ix(&tsla, 800), SEEDS.user);
+    let (g, _) = rebalance(&mut d, &tsla);
+    assert_eq!((g.lots_after, g.margin_added), (4, 900_000));
+    d.ok("floor 0", d.floor_ix(&tsla, 0), SEEDS.user);
+
+    let pool0 = d.pool_state();
+    let shares0 = d.margin_state().debt_shares;
+    let (vault0, ember0) = (vault(&d), d.world.token_amount(&phoenix_cpi::EMBER_VAULT));
+    let (r, _) = rebalance(&mut d, &tsla);
+    assert_eq!(
+        (r.lots_before, r.lots_target, r.lots_after, r.filled_lots),
+        (4, 0, 0, 4)
+    );
+    // Below the 1 USDC the band asks for (the operator tool's run left
+    // 0.681249 USDC here), and still returned whole.
+    let arrived = vault(&d) - vault0;
+    assert!(arrived > 0 && arrived < USDC, "{arrived}");
+    assert_eq!(r.margin_returned, arrived);
+    assert_eq!(
+        ember0 - d.world.token_amount(&phoenix_cpi::EMBER_VAULT),
+        arrived
+    );
+    // Nothing left in the hedge account: no cash, no equity, so nothing
+    // Phoenix could release (Hawkeye's view is the event's `equity_after`).
+    assert_eq!(d.collateral(&d.keys.hedge_trader), 0);
+    assert_eq!(r.equity_after, 0);
+    assert_eq!(d.short_lots(sol(&d)), 0);
+    // The debt falls by exactly what arrived, with the pool's own rounding.
+    let pool1 = d.pool_state();
+    let expected =
+        vigil::recovery::debt_after_repay(shares0, pool1.ledger.borrow_index, arrived).unwrap();
+    assert_eq!(u128::from(r.debt_after), expected);
+    let burned = shares0 - d.margin_state().debt_shares;
+    assert_eq!(
+        burned,
+        u128::from(arrived) * vigil::lending::WAD / pool1.ledger.borrow_index
+    );
+    assert_eq!(pool1.ledger.cash, pool0.ledger.cash + arrived);
+    assert_eq!(pool1.usdc_defunded, pool0.usdc_defunded + arrived);
+    // The hedge account to the atom: in, out, sold, bought.
+    let traded = g.fill_quote_lots as i64 - r.fill_quote_lots as i64;
+    assert_eq!(900_000 - arrived as i64 + traded, 0);
+    // A further call has nothing to move.
+    d.refuse(
+        "released",
+        d.rebalance_ix(&tsla),
+        SEEDS.keeper,
+        VigilError::NothingToRebalance,
+    );
+    println!(
+        "RELEASE | 4 lots | margin 900000 | sold {} bought {} | returned {arrived} | hedge cash 0 | debt {} -> {}",
+        g.fill_quote_lots, r.fill_quote_lots, r.debt_before, r.debt_after
+    );
+}
+
+#[test]
+fn releasing_one_of_two_hedges_keeps_the_margin_the_other_needs() {
+    let (mut d, tsla) = desk(100_000 * USDC, 100);
+    d.set_deposit_cooldown(0);
+    let eth_linked = synthetic_mint("SYN-ETH", 0x45, 6);
+    d.list(&eth_linked, "ETH");
+    d.deposit(&eth_linked, 4_000_000); // 4 units at $3,500: $14,000
+    let (sol_id, eth_id) = (d.entry_index("SOL"), d.entry_index("ETH"));
+    d.ok("floor SOL", d.floor_ix(&tsla, 1_000), SEEDS.user);
+    d.ok(
+        "floor ETH",
+        d.floor_ix(&eth_linked.address, 1_000),
+        SEEDS.user,
+    );
+    let (a, _) = rebalance(&mut d, &tsla);
+    let (b, _) = rebalance(&mut d, &eth_linked.address);
+    assert_eq!((d.short_lots(sol_id), d.short_lots(eth_id)), (1_000, 400));
+    // ETH's own margin: 15% of 400 lots at $3.50, whatever SOL's left.
+    let eth_init = (400 * 3_500_000u64 * 1_500).div_ceil(10_000);
+    let sol_init = 1_000 * LOT * 1_500 / 10_000;
+    assert_eq!(b.equity_before, a.equity_after);
+    assert_eq!(
+        b.equity_before + b.margin_added as i64,
+        (sol_init + eth_init) as i64,
+        "ETH's grow brought the account to both initial margins"
+    );
+
+    // SOL released: its short closes, ETH's initial margin stays.
+    d.ok("floor SOL 0", d.floor_ix(&tsla, 0), SEEDS.user);
+    let (r, _) = rebalance(&mut d, &tsla);
+    assert_eq!((r.lots_target, r.lots_after), (0, 0));
+    assert!(r.margin_returned >= USDC);
+    assert_eq!(
+        r.equity_after, eth_init as i64,
+        "exactly ETH's initial margin left"
+    );
+    assert_eq!((d.short_lots(sol_id), d.short_lots(eth_id)), (0, 400));
+    // Nothing to take from ETH, nothing to give it, nothing left for SOL.
+    for (label, mint) in [("ETH", eth_linked.address), ("SOL again", tsla)] {
+        d.refuse(
+            label,
+            d.rebalance_ix(&mint),
+            SEEDS.keeper,
+            VigilError::NothingToRebalance,
+        );
+    }
+
+    // ETH released last: the account is flat, everything comes back.
+    d.ok(
+        "floor ETH 0",
+        d.floor_ix(&eth_linked.address, 0),
+        SEEDS.user,
+    );
+    let (e, _) = rebalance(&mut d, &eth_linked.address);
+    assert_eq!(e.lots_after, 0);
+    assert_eq!(e.equity_after, 0);
+    assert_eq!(d.collateral(&d.keys.hedge_trader), 0);
+}
+
+#[test]
+fn a_partial_shrink_keeps_the_one_usdc_minimum() {
+    let (mut d, tsla) = small_desk();
+    // Initial equal to maintenance in every row: the band is the 1 USDC minimum alone.
+    set_hedge(&mut d, &tsla, |p| {
+        for cell in p.margin_bps.iter_mut() {
+            cell.maintenance = cell.initial;
+        }
+    });
+    // 100%: the whole $75, 50 lots, margin 15% = 11.25 USDC.
+    d.ok("floor 100%", d.floor_ix(&tsla, 10_000), SEEDS.user);
+    let (g, _) = rebalance(&mut d, &tsla);
+    assert_eq!((g.lots_after, g.margin_added), (50, 11_250_000));
+    // 94%: 47 lots, initial margin 10.575 USDC; the equity left above it is
+    // under 1 USDC, so it stays.
+    d.ok("floor 94%", d.floor_ix(&tsla, 9_400), SEEDS.user);
+    let (s, _) = rebalance(&mut d, &tsla);
+    assert_eq!((s.lots_target, s.lots_after, s.filled_lots), (47, 47, 3));
+    let init47 = (47 * LOT * 1_500).div_ceil(10_000) as i64;
+    let excess = s.equity_after - init47;
+    assert!(excess > 0 && excess < USDC as i64, "excess {excess}");
+    assert_eq!(s.margin_returned, 0);
+    // Positive control: the release to zero returns it all.
+    d.ok("floor 0", d.floor_ix(&tsla, 0), SEEDS.user);
+    let (r, _) = rebalance(&mut d, &tsla);
+    assert_eq!(r.lots_after, 0);
+    assert_eq!(r.equity_after, 0);
+    assert_eq!(d.collateral(&d.keys.hedge_trader), 0);
+}

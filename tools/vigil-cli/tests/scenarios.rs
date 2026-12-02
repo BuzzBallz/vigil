@@ -331,10 +331,11 @@ fn the_guarded_launch_runs_through_the_tool_and_ends_where_the_builders_do() {
             .expect("map"),
         0
     );
-    // The release returns margin only from 1 USDC up: the 5-lot hedge's
-    // margin (under 1 USDC) stays in the hedge account, its debt with the owner.
+    // A release to zero returns everything Phoenix lets go, with no minimum:
+    // the 5-lot hedge's margin (0.681249 USDC before the fix of 2 Dec 2026,
+    // under the 1 USDC minimum) leaves nothing in the hedge account.
     let stranded = b.world.trader(&keys.hedge_trader).quote_lot_collateral;
-    assert!(stranded > 0 && stranded < USDC as i64, "{stranded}");
+    assert_eq!(stranded, 0);
 
     // A day passes: interest accrues.
     set_time(&mut b.world, T0 + DAY);

@@ -307,11 +307,34 @@ pub enum MarginMove {
     Return(u64),
 }
 
+/// The hedge account's equity attributable to one position: `equity` less
+/// the initial margin `reserved` for the shorts of the other positions
+/// (`health::Focus::other_margin`), which no call on this position touches.
+pub fn own_equity(equity: i64, reserved: u64) -> i64 {
+    equity.saturating_sub(i64::try_from(reserved).unwrap_or(i64::MAX))
+}
+
+/// Margin when the position's hedge has ended at zero (target 0, no short
+/// left on its perp) and the hedge account holds no other position: every
+/// micro-USD of `equity` Phoenix lets go (`withdrawable`), **no minimum**.
+/// The 1 USDC minimum of [`margin_move`] prevents churn while a hedge
+/// lives; on a release it would leave the dust lent by the pool in an
+/// account no instruction could empty (`docs/hedge.md`, addendum of
+/// 2 Dec 2026). The instruction caps the return at the debt.
+pub fn release_all(equity: i64, withdrawable: u64) -> MarginMove {
+    match u64::try_from(equity).unwrap_or(0).min(withdrawable) {
+        0 => MarginMove::Keep,
+        amount => MarginMove::Return(amount),
+    }
+}
+
 /// Margin of a hedge of `lots` lots (spec 4.4 point 2): below the
 /// maintenance margin it is brought to the initial margin; above the initial
 /// margin by more than the band (`max(initial − maintenance, MIN_MARGIN_RETURN)`)
-/// the excess goes back, at most what Phoenix lets go; a flat account
-/// returns everything Phoenix lets go, from `MIN_MARGIN_RETURN` up.
+/// the excess goes back, at most what Phoenix lets go; a flat position
+/// returns everything Phoenix lets go, from `MIN_MARGIN_RETURN` up (a hedge
+/// account left with no position at all is [`release_all`]'s instead).
+/// `equity` is the position's own ([`own_equity`]).
 pub fn margin_move(
     lots: u64,
     lot_notional: u64,

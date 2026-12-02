@@ -63,6 +63,7 @@ use phoenix_cpi::{HAWKEYE_PROGRAM_ID, PHOENIX_PROGRAM_ID};
 
 use crate::constants::{MARGIN_LAYOUT_VERSION, MAX_COLLATERAL_POSITIONS};
 use crate::error::VigilError;
+use crate::hedge::{margin_for_rows, required_margin};
 use crate::instructions::asset_admin::TOKEN_2022_ID;
 use crate::phoenix::{read_trader, TraderIndexAccounts};
 use crate::recovery::fully_hedged_credit;
@@ -182,6 +183,11 @@ pub struct Focus {
     pub perp_owner: Option<Pubkey>,
     /// The position of `mint`, when the account holds one.
     pub position: Option<FocusPosition>,
+    /// Initial hedge margin of the shorts given to the other positions,
+    /// micro-USD (`hedge::required_margin` at the index, each position's
+    /// applicable rows): what `rebalance_hedge` keeps in the shared hedge
+    /// account for them.
+    pub other_margin: u64,
 }
 
 impl Focus {
@@ -191,6 +197,7 @@ impl Focus {
             perp_index,
             perp_owner: None,
             position: None,
+            other_margin: 0,
         }
     }
 }
@@ -509,6 +516,16 @@ pub fn evaluate(
                     short_lots,
                     entry,
                 });
+            } else if short_lots > 0 {
+                let need = required_margin(
+                    short_lots,
+                    assessed.maint_ticks.saturating_mul(entry.tick_size),
+                    margin_for_rows(&asset.hedge, assessed.rows).initial,
+                );
+                f.other_margin = f
+                    .other_margin
+                    .checked_add(need)
+                    .ok_or(VigilError::MathOverflow)?;
             }
         }
         if let Some(buffer) = out.as_deref_mut() {

@@ -177,4 +177,8 @@ pub const MAX_LIQ_BONUS_BPS: u16 = 2_000;
 pub const TAKER_FEE_ALLOWANCE_BPS: u32 = 10;
 /// Smallest margin return, USDC atoms: two of Phoenix's $0.50 withdrawal
 /// fees, so that returning margin never costs the borrower more than it frees.
+/// It applies while a hedge lives (partial shrinks, top-ups); a hedge
+/// released to zero in an otherwise flat hedge account returns everything
+/// (`hedge::release_all`). `sweep`'s write-off also reads it: a hedge account
+/// with less than this (1 USDC) withdrawable no longer blocks a write-off.
 pub const MIN_MARGIN_RETURN: u64 = 1_000_000;
