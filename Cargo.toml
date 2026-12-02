@@ -5,6 +5,7 @@ members = [
     "tests",
     "tools/vigil-cli",
     "tools/vigil-ix",
+    "tools/vigil-measure",
 ]
 resolver = "2"
 
