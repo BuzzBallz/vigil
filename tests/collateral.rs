@@ -1624,8 +1624,11 @@ fn account_sizes_are_the_ones_the_interface_documents() {
             // `hedge_floor_bps` (layout version 4), `Asset` gained `hedge`
             // (`HedgeParams`, 26 bytes; a 508-byte asset still loads, see
             // tests/hedge.rs).
-            ("Pool", 470),
-            ("MarginAccount", 542),
+            // 470 and 542 before the recovery slice: `LendingParams` gained
+            // `sweep_slippage_bps` (u16), `MarginAccount` gained `recovery`
+            // (one byte, layout version 5).
+            ("Pool", 472),
+            ("MarginAccount", 543),
             ("Asset", 534),
             ("Calendar", 311),
             ("Allowed", 73),

@@ -15,6 +15,8 @@
 //!   owner's USDC account (Phoenix withdraw, Ember, pool's USDC account, then
 //!   to the owner), allowed when the initial condition holds afterwards
 //!   (spec 4.3: that cash was never counted).
+//! - `borrow` and `withdraw_from_trade` are refused while a sweep is open or
+//!   done (`AccountInRecovery`); `repay` never is.
 //!
 //! Remaining accounts: `borrow` and `withdraw_from_trade` take one `(asset,
 //! mint)` pair per non-empty position in slot order, then Phoenix's GTI list
@@ -34,7 +36,7 @@ use crate::instructions::cash::*;
 use crate::instructions::pool_admin::require_allowlisted;
 use crate::instructions::view_health::*;
 use crate::phoenix::TraderIndexAccounts;
-use crate::state::{MarginAccount, Pool};
+use crate::state::{MarginAccount, Pool, RecoveryState};
 use crate::token_ext::parse_token_account;
 
 /// Where a repayment comes from.
@@ -122,6 +124,16 @@ impl<'info> OwnerCash<'info> {
     }
 }
 
+/// Cash and control go back to the owner only while no sweep is open
+/// (`borrow`, `withdraw_from_trade`; `withdraw_collateral` with debt).
+pub fn require_active(margin: &MarginAccount) -> Result<()> {
+    require!(
+        margin.recovery == RecoveryState::Active,
+        VigilError::AccountInRecovery
+    );
+    Ok(())
+}
+
 /// The GTI and ATB lists after the `(asset, mint)` pairs.
 fn index_after_pairs<'a, 'info>(
     margin: &MarginAccount,
@@ -141,6 +153,7 @@ pub fn handle_borrow<'info>(ctx: Context<'info, OwnerCash<'info>>, amount: u64) 
     accounts
         .cash
         .check(&accounts.pool, &accounts.margin_account)?;
+    require_active(&accounts.margin_account)?;
     let index = index_after_pairs(&accounts.margin_account, ctx.remaining_accounts)?;
 
     accounts
@@ -312,6 +325,7 @@ pub fn handle_withdraw_from_trade<'info>(
     accounts
         .cash
         .check(&accounts.pool, &accounts.margin_account)?;
+    require_active(&accounts.margin_account)?;
     {
         let data = accounts.owner_usdc.try_borrow_data()?;
         let info =

@@ -161,13 +161,15 @@ impl LendingParams {
             max_total_debt: LAUNCH_MAX_TOTAL_DEBT,
             max_debt_per_account: LAUNCH_MAX_DEBT_PER_ACCOUNT,
             max_utilisation_bps: LAUNCH_MAX_UTILISATION_BPS,
+            sweep_slippage_bps: LAUNCH_SWEEP_SLIPPAGE_BPS,
         }
     }
 
     /// Bounds checked on write: kink in 1..=9,999 bps, rate at full
     /// utilisation (base + both slopes) at most `MAX_BORROW_RATE_BPS`,
     /// reserve factor at most 10,000 bps, every cap at most `CAP_LIMIT`,
-    /// borrowing ceiling at most 10,000 bps.
+    /// borrowing ceiling at most 10,000 bps, sweep slippage cap at most
+    /// `MAX_HEDGE_SLIPPAGE_BPS`.
     pub fn validate(&self) -> PoolResult<()> {
         let curve = &self.curve;
         let max_rate = u32::from(curve.base_rate_bps)
@@ -184,6 +186,9 @@ impl LendingParams {
         }
         if u128::from(self.max_utilisation_bps) > BPS {
             return Err(VigilError::UtilisationCeilingAboveOne);
+        }
+        if self.sweep_slippage_bps > crate::constants::MAX_HEDGE_SLIPPAGE_BPS {
+            return Err(VigilError::InvalidSweepSlippage);
         }
         if self.max_total_lent > CAP_LIMIT
             || self.max_total_debt > CAP_LIMIT

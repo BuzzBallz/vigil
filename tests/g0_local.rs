@@ -196,6 +196,15 @@ impl Setup {
         .expect("u64")
     }
 
+    /// Entry index of TSLAx's perp (the fixture's SOL) in Phoenix's map.
+    fn sol_index(&self) -> u32 {
+        let asset: vigil::state::Asset = client::read_account(
+            &self.world,
+            &client::asset_address(&self.pool.pool, &self.tsla),
+        );
+        asset.perp.perp_asset_index
+    }
+
     /// Warp, then give the fixture's perps three fresh oracle writes again.
     fn warp_by(&mut self, slots: u64) {
         self.world.warp_by(slots);
@@ -656,8 +665,20 @@ fn g0_scenario() {
         "round trip on 0.01 BTC costs the spread and two taker fees, got {user_trading_cost}"
     );
 
-    let revoke = client::revoke_delegate(&s.world, &admin, &user);
-    let cu_revoke = s.vigil_ok("revoke_delegate", revoke, ADMIN);
+    // Migrated with the recovery slice: the admin's `revoke_delegate` is gone;
+    // the delegate is revoked by `sweep`, which anyone may send once the
+    // account would be unhealthy even fully hedged. SOL (TSLAx's perp) gaps
+    // to $30 for the call, then comes back.
+    let sol_index = s.sol_index();
+    desk::freshen_oracles(
+        &mut s.world,
+        &std::collections::BTreeMap::from([(sol_index, 30_000)]),
+    );
+    let sweep = client::sweep(&s.world, &s.actors.outsider, &user, &[s.tsla], None);
+    let cu_revoke = s.vigil_ok("sweep (opens it: revokes the delegate)", sweep, OUTSIDER);
+    s.world.refresh_prices();
+    desk::freshen_oracles(&mut s.world, &Default::default());
+    assert_eq!(s.margin_state().recovery, vigil::RecoveryState::Sweeping);
     let trade = s.world.trader(&keys.trade_trader);
     assert_eq!(
         trade.position_authority, keys.trade_authority,
@@ -813,7 +834,7 @@ fn g0_scenario() {
             "outsider",
             cu_hedge_open,
         ),
-        ("f", "vigil revoke_delegate", "admin", cu_revoke),
+        ("f", "vigil sweep (step A, revokes)", "outsider", cu_revoke),
         (
             "g",
             "vigil rebalance_hedge, reduce-only close and margin return",
@@ -1092,17 +1113,43 @@ fn only_the_owner_borrows_and_sets_the_floor_and_anyone_rebalances() {
     s.register_both();
     s.link();
 
-    // The owner signing in the admin's place is refused on the admin's instruction.
+    // Migrated with the recovery slice (the admin's `revoke_delegate` is
+    // gone): the delegate is taken back only by `sweep`, under its condition,
+    // whoever sends it; given back only to the owner, after a sweep.
     let failed = s.world.send_err(
-        "revoke_delegate",
-        vec![client::revoke_delegate(&s.world, &user, &user)],
+        "sweep of a healthy account",
+        vec![client::sweep(&s.world, &user, &user, &[s.tsla], None)],
         USER,
     );
     assert_custom_error(
-        "revoke_delegate",
+        "sweep of a healthy account",
         &failed,
         0,
-        error_code(VigilError::NotPoolAdmin),
+        error_code(VigilError::SweepNotAllowed),
+    );
+    let failed = s.world.send_err(
+        "restore_delegate with no sweep",
+        vec![client::restore_delegate(&s.world, &user, &[s.tsla])],
+        USER,
+    );
+    assert_custom_error(
+        "restore_delegate with no sweep",
+        &failed,
+        0,
+        error_code(VigilError::RestoreNotAllowed),
+    );
+    let mut restore_by_outsider = client::restore_delegate(&s.world, &user, &[s.tsla]);
+    restore_by_outsider.accounts[0].pubkey = s.actors.outsider;
+    let failed = s.world.send_err(
+        "restore_delegate signed by an outsider",
+        vec![restore_by_outsider],
+        OUTSIDER,
+    );
+    assert_custom_error(
+        "restore by an outsider",
+        &failed,
+        0,
+        ANCHOR_CONSTRAINT_SEEDS,
     );
     // The carry floor: someone else signing derives another margin account
     // (none exists), so Anchor's seed check refuses it.
@@ -1206,8 +1253,15 @@ fn only_the_owner_borrows_and_sets_the_floor_and_anyone_rebalances() {
     let fund = s.borrow_ix(FUND_AMOUNT);
     s.vigil_ok("borrow", fund, USER);
     assert_eq!(s.collateral(&s.keys.trade_trader), FUND_AMOUNT as i64);
-    let revoke = client::revoke_delegate(&s.world, &admin, &user);
-    s.vigil_ok("revoke_delegate", revoke, ADMIN);
+    // The delegate taken back by an outsider's sweep once SOL gaps to $30
+    // (migrated from the admin's `revoke_delegate`).
+    let sol_index = s.sol_index();
+    desk::freshen_oracles(
+        &mut s.world,
+        &std::collections::BTreeMap::from([(sol_index, 30_000)]),
+    );
+    let sweep = client::sweep(&s.world, &s.actors.outsider, &user, &[s.tsla], None);
+    s.vigil_ok("sweep", sweep, OUTSIDER);
     assert_eq!(
         s.world.trader(&s.keys.trade_trader).position_authority,
         s.keys.trade_authority

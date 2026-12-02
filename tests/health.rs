@@ -761,11 +761,19 @@ fn repayment_is_never_blocked() {
         client::revoke_owner(&d.world, &admin, &user),
         SEEDS.admin,
     );
-    d.ok(
-        "revoke delegate",
-        client::revoke_delegate(&d.world, &admin, &user),
-        SEEDS.admin,
+    // The delegate revoked (migrated with the recovery slice: the admin's
+    // `revoke_delegate` is gone, `sweep` revokes): the stock gaps so far that
+    // even a full hedge would leave the account unhealthy, a third party
+    // opens the sweep, then the price comes back. The account stays
+    // `Sweeping`: repayment must work there too.
+    d.set_price("SOL", Some(40_000));
+    d.ok("sweep opened", d.sweep_ix(None), SEEDS.keeper);
+    assert_eq!(
+        d.world.trader(&d.keys.trade_trader).position_authority,
+        d.keys.trade_authority
     );
+    assert_eq!(d.margin_state().recovery, vigil::RecoveryState::Sweeping);
+    d.set_price("SOL", None);
     d.refuse(
         "borrow is blocked",
         d.borrow_ix(1),

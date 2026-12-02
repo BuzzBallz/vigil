@@ -218,7 +218,7 @@ impl TargetInput<'_> {
 }
 
 /// The smallest `x` in `(lo, hi]` with `ok(x)`, given `!ok(lo)` and `ok(hi)`.
-fn first_ok(mut lo: u64, mut hi: u64, ok: impl Fn(u64) -> bool) -> u64 {
+pub(crate) fn first_ok(mut lo: u64, mut hi: u64, ok: impl Fn(u64) -> bool) -> u64 {
     while hi - lo > 1 {
         let mid = lo + (hi - lo) / 2;
         if ok(mid) {

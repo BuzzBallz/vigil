@@ -1243,6 +1243,207 @@
       "args": []
     },
     {
+      "name": "liquidate",
+      "docs": [
+        "Anyone, in `OPEN` on a swept (or never linked) unhealthy account:",
+        "repay up to the cap and receive collateral of `asset` with the bonus.",
+        "Remaining accounts: `(asset, mint)` pairs, then GTI list then ATB list."
+      ],
+      "discriminator": [
+        223,
+        179,
+        226,
+        125,
+        48,
+        46,
+        39,
+        74
+      ],
+      "accounts": [
+        {
+          "name": "liquidator",
+          "docs": [
+            "Anyone: repays USDC from `liquidator_usdc`, receives collateral in",
+            "`liquidator_collateral`."
+          ],
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account",
+            "asset"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "asset.mint",
+                "account": "Asset"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  115,
+                  99,
+                  114,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "margin_account"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "collateral_token_program"
+        },
+        {
+          "name": "liquidator_collateral",
+          "writable": true
+        },
+        {
+          "name": "liquidator_usdc",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "usdc_vault",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "phoenix",
+          "accounts": [
+            {
+              "name": "perp_asset_map"
+            },
+            {
+              "name": "phoenix_global_config",
+              "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+            },
+            {
+              "name": "phoenix_program",
+              "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+            }
+          ]
+        },
+        {
+          "name": "health",
+          "accounts": [
+            {
+              "name": "calendar"
+            },
+            {
+              "name": "hedge_trader"
+            },
+            {
+              "name": "hawkeye_program",
+              "address": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj"
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "repay_amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "list_asset",
       "docs": [
         "Admin: list a collateral mint (legacy SPL Token or Token-2022)."
@@ -2522,30 +2723,29 @@
       ]
     },
     {
-      "name": "revoke_delegate",
+      "name": "restore_delegate",
       "docs": [
-        "Admin: remove the owner as position authority of the trading account."
+        "Owner: the trading account delegated back once the initial condition",
+        "holds (after a sweep opened). Remaining accounts as `borrow`."
       ],
       "discriminator": [
-        142,
-        66,
-        98,
-        126,
-        102,
-        60,
-        92,
-        163
+        227,
+        154,
+        160,
+        214,
+        130,
+        221,
+        58,
+        187
       ],
       "accounts": [
         {
-          "name": "admin",
-          "signer": true,
-          "relations": [
-            "pool"
-          ]
+          "name": "owner",
+          "signer": true
         },
         {
           "name": "pool",
+          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -2563,13 +2763,11 @@
                 "account": "Pool"
               }
             ]
-          },
-          "relations": [
-            "margin_account"
-          ]
+          }
         },
         {
           "name": "margin_account",
+          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -2589,8 +2787,37 @@
               },
               {
                 "kind": "account",
-                "path": "margin_account.owner",
-                "account": "MarginAccount"
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "allowed",
+          "docs": [
+            "`pool.guarded`. It may not exist."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
               }
             ]
           }
@@ -2615,27 +2842,104 @@
               },
               {
                 "kind": "account",
-                "path": "margin_account.owner",
-                "account": "MarginAccount"
+                "path": "owner"
               }
             ]
           }
         },
         {
-          "name": "trade_trader",
+          "name": "owner_usdc",
+          "docs": [
+            "wallet (the token program checks the owner's signature and the mint),",
+            "destination of `withdraw_from_trade` (mint and owner checked there).",
+            "Unused by `borrow`."
+          ],
           "writable": true
         },
         {
-          "name": "phoenix_program",
-          "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+          "name": "cash",
+          "accounts": [
+            {
+              "name": "usdc_mint"
+            },
+            {
+              "name": "phusd_mint",
+              "writable": true
+            },
+            {
+              "name": "usdc_vault",
+              "writable": true
+            },
+            {
+              "name": "phusd_transit",
+              "writable": true
+            },
+            {
+              "name": "trade_phusd",
+              "writable": true
+            },
+            {
+              "name": "trade_trader",
+              "writable": true
+            },
+            {
+              "name": "ember_program",
+              "address": "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy"
+            },
+            {
+              "name": "ember_state",
+              "address": "6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz"
+            },
+            {
+              "name": "ember_vault",
+              "writable": true,
+              "address": "FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq"
+            },
+            {
+              "name": "phoenix_program",
+              "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+            },
+            {
+              "name": "phoenix_log_authority",
+              "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+            },
+            {
+              "name": "phoenix_global_config",
+              "writable": true,
+              "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+            },
+            {
+              "name": "phoenix_global_vault",
+              "writable": true
+            },
+            {
+              "name": "perp_asset_map",
+              "writable": true
+            },
+            {
+              "name": "withdraw_queue",
+              "writable": true
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
         },
         {
-          "name": "phoenix_log_authority",
-          "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
-        },
-        {
-          "name": "phoenix_global_config",
-          "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+          "name": "health",
+          "accounts": [
+            {
+              "name": "calendar"
+            },
+            {
+              "name": "hedge_trader"
+            },
+            {
+              "name": "hawkeye_program",
+              "address": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj"
+            }
+          ]
         }
       ],
       "args": []
@@ -3423,6 +3727,225 @@
             "defined": {
               "name": "HedgeParams"
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "sweep",
+      "docs": [
+        "Anyone, called until done: A (healthy at maintenance even fully",
+        "hedged refused) revokes the delegate; B with `market` cancels and",
+        "closes that market of the trading account reduce-only; C with no",
+        "market, once flat, pulls the cash into the pool against the debt; once",
+        "swept with nothing left, writes the debt off. Remaining accounts:",
+        "`(asset, mint)` pairs of the non-empty positions, then GTI list then",
+        "ATB list."
+      ],
+      "discriminator": [
+        40,
+        23,
+        234,
+        175,
+        14,
+        61,
+        154,
+        177
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "docs": [
+            "Anyone."
+          ],
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "trade_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  100,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cash",
+          "accounts": [
+            {
+              "name": "usdc_mint"
+            },
+            {
+              "name": "phusd_mint",
+              "writable": true
+            },
+            {
+              "name": "usdc_vault",
+              "writable": true
+            },
+            {
+              "name": "phusd_transit",
+              "writable": true
+            },
+            {
+              "name": "trade_phusd",
+              "writable": true
+            },
+            {
+              "name": "trade_trader",
+              "writable": true
+            },
+            {
+              "name": "ember_program",
+              "address": "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy"
+            },
+            {
+              "name": "ember_state",
+              "address": "6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz"
+            },
+            {
+              "name": "ember_vault",
+              "writable": true,
+              "address": "FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq"
+            },
+            {
+              "name": "phoenix_program",
+              "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+            },
+            {
+              "name": "phoenix_log_authority",
+              "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+            },
+            {
+              "name": "phoenix_global_config",
+              "writable": true,
+              "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+            },
+            {
+              "name": "phoenix_global_vault",
+              "writable": true
+            },
+            {
+              "name": "perp_asset_map",
+              "writable": true
+            },
+            {
+              "name": "withdraw_queue",
+              "writable": true
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
+        },
+        {
+          "name": "health",
+          "accounts": [
+            {
+              "name": "calendar"
+            },
+            {
+              "name": "hedge_trader"
+            },
+            {
+              "name": "hawkeye_program",
+              "address": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj"
+            }
+          ]
+        },
+        {
+          "name": "orderbook",
+          "docs": [
+            "(checked against Phoenix's map)."
+          ],
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "spline_collection",
+          "docs": [
+            "it against the orderbook)."
+          ],
+          "writable": true,
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "market",
+          "type": {
+            "option": "u32"
           }
         }
       ]
@@ -4235,16 +4758,29 @@
       ]
     },
     {
-      "name": "DelegateRevoked",
+      "name": "DebtWrittenOff",
       "discriminator": [
-        10,
-        200,
-        133,
-        29,
-        238,
-        207,
-        193,
-        124
+        209,
+        2,
+        110,
+        82,
+        195,
+        224,
+        240,
+        68
+      ]
+    },
+    {
+      "name": "DelegateRestored",
+      "discriminator": [
+        24,
+        56,
+        159,
+        45,
+        210,
+        109,
+        211,
+        69
       ]
     },
     {
@@ -4323,6 +4859,19 @@
         219,
         182,
         73
+      ]
+    },
+    {
+      "name": "Liquidated",
+      "discriminator": [
+        231,
+        57,
+        55,
+        75,
+        0,
+        170,
+        246,
+        68
       ]
     },
     {
@@ -4479,6 +5028,19 @@
         32,
         189,
         242
+      ]
+    },
+    {
+      "name": "SweepProgress",
+      "discriminator": [
+        252,
+        212,
+        29,
+        120,
+        178,
+        101,
+        19,
+        3
       ]
     },
     {
@@ -5031,6 +5593,91 @@
       "code": 6101,
       "name": "InvalidHedgeFloor",
       "msg": "Hedge floor must be at most 10,000 bps, on a position the account holds"
+    },
+    {
+      "code": 6102,
+      "name": "InvalidSweepSlippage",
+      "msg": "Sweep slippage cap above its maximum"
+    },
+    {
+      "code": 6103,
+      "name": "SweepNotAllowed",
+      "msg": "Sweep refused: healthy at maintenance if fully hedged"
+    },
+    {
+      "code": 6104,
+      "name": "AccountInRecovery",
+      "msg": "Refused while a sweep is open or done"
+    },
+    {
+      "code": 6105,
+      "name": "NothingToSweepOnMarket",
+      "msg": "No position or order on this market"
+    },
+    {
+      "code": 6106,
+      "name": "TradeAccountNotFlat",
+      "msg": "Trading account not flat: sweep its markets first"
+    },
+    {
+      "code": 6107,
+      "name": "SweepMarketMismatch",
+      "msg": "Market accounts do not match the map entry"
+    },
+    {
+      "code": 6108,
+      "name": "SweepPriceUnavailable",
+      "msg": "No fresh price to limit the closing order"
+    },
+    {
+      "code": 6109,
+      "name": "NothingToSweep",
+      "msg": "Swept: nothing left to do"
+    },
+    {
+      "code": 6110,
+      "name": "WriteOffNotAllowed",
+      "msg": "Write-off refused: value can still come back"
+    },
+    {
+      "code": 6111,
+      "name": "RestoreNotAllowed",
+      "msg": "No sweep to restore from"
+    },
+    {
+      "code": 6112,
+      "name": "LiquidationOutsideOpen",
+      "msg": "Liquidation only in OPEN, external pricing"
+    },
+    {
+      "code": 6113,
+      "name": "LiquidationPriceUnreliable",
+      "msg": "Liquidation refused: stale or deviating price"
+    },
+    {
+      "code": 6114,
+      "name": "LiquidationCorporateAction",
+      "msg": "Liquidation refused: corporate action"
+    },
+    {
+      "code": 6115,
+      "name": "LiquidationAccountHealthy",
+      "msg": "Liquidation refused: account healthy"
+    },
+    {
+      "code": 6116,
+      "name": "LiquidationNotSwept",
+      "msg": "Liquidation refused: not swept"
+    },
+    {
+      "code": 6117,
+      "name": "LiquidationAboveCap",
+      "msg": "Repay above the liquidation cap (in the logs)"
+    },
+    {
+      "code": 6118,
+      "name": "LiquidationLowersHealth",
+      "msg": "Liquidation would lower health"
     }
   ],
   "types": [
@@ -5642,7 +6289,11 @@
       }
     },
     {
-      "name": "DelegateRevoked",
+      "name": "DebtWrittenOff",
+      "docs": [
+        "`sweep` on a swept account with nothing left: the remaining debt",
+        "realised, the insurance reserve first, then the lenders."
+      ],
       "type": {
         "kind": "struct",
         "fields": [
@@ -5651,8 +6302,50 @@
             "type": "pubkey"
           },
           {
-            "name": "trade_trader",
+            "name": "caller",
             "type": "pubkey"
+          },
+          {
+            "name": "debt",
+            "docs": [
+              "The debt removed, USDC atoms rounded up, and its two parts (atoms,",
+              "rounded up for the lenders' part so the two add up to at least the debt)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "absorbed_by_reserve",
+            "type": "u64"
+          },
+          {
+            "name": "borne_by_lenders",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DelegateRestored",
+      "docs": [
+        "`restore_delegate`: the owner is the trading account's position authority again."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "position_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "initial_excess",
+            "docs": [
+              "`C_init + E − D` when it was allowed, micro-USD."
+            ],
+            "type": "i64"
           }
         ]
       }
@@ -5719,8 +6412,8 @@
     {
       "name": "HedgeParams",
       "docs": [
-        "Per-asset parameters of `rebalance_hedge` (and the liquidation bonus of",
-        "the next slice), bps. All zero: the asset cannot be hedged."
+        "Per-asset parameters of `rebalance_hedge` and the liquidation bonus of",
+        "`liquidate`, bps. All zero: the asset cannot be hedged."
       ],
       "type": {
         "kind": "struct",
@@ -5762,7 +6455,8 @@
           {
             "name": "liq_bonus_bps",
             "docs": [
-              "The calibration's `liq_bonus_bps`, stored for the liquidation slice."
+              "The calibration's `liq_bonus_bps`: a liquidator receives collateral",
+              "worth `repay · (1 + liq_bonus_bps / 10,000)` (`liquidate`)."
             ],
             "type": "u16"
           }
@@ -6025,6 +6719,16 @@
               "health slice, 2026-12-02 (nothing deployed held the old layout)."
             ],
             "type": "u16"
+          },
+          {
+            "name": "sweep_slippage_bps",
+            "docs": [
+              "`sweep`'s closing orders are limit-priced at the reference price moved",
+              "this far against the account, bps (at most `MAX_HEDGE_SLIPPAGE_BPS`).",
+              "Appended with the recovery slice, 2026-12-02 (nothing deployed held",
+              "the old layout)."
+            ],
+            "type": "u16"
           }
         ]
       }
@@ -6087,6 +6791,105 @@
               "The lender's shares after the deposit."
             ],
             "type": "u128"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Liquidated",
+      "docs": [
+        "`liquidate`: a liquidator repaid debt and received collateral."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "liquidator",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "repay",
+            "docs": [
+              "USDC asked, and what reached the pool (the debt fell by it)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "received",
+            "type": "u64"
+          },
+          {
+            "name": "cap",
+            "docs": [
+              "The cap at the time, and whether it restores the initial condition",
+              "(false: the position alone cannot; it is the debt or the whole position)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "restores_initial",
+            "type": "bool"
+          },
+          {
+            "name": "seized",
+            "docs": [
+              "Raw collateral transferred to the liquidator, and the position left."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "position_after",
+            "type": "u64"
+          },
+          {
+            "name": "price_maint",
+            "docs": [
+              "Valuation price (maintenance) and multiplier the seizure used."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "multiplier",
+            "type": "u64"
+          },
+          {
+            "name": "debt_before",
+            "type": "u64"
+          },
+          {
+            "name": "debt_after",
+            "type": "u64"
+          },
+          {
+            "name": "maint_margin_before",
+            "docs": [
+              "`C_maint + E − D` before and after (never lower after)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "maint_margin_after",
+            "type": "i64"
+          },
+          {
+            "name": "initial_excess_before",
+            "docs": [
+              "`C_init + E − D`, frozen collateral counted, before and after (the",
+              "hedge as it stands; `rebalance_hedge` then trims it)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "initial_excess_after",
+            "type": "i64"
           }
         ]
       }
@@ -6251,6 +7054,19 @@
                 "u16",
                 8
               ]
+            }
+          },
+          {
+            "name": "recovery",
+            "docs": [
+              "Where the account stands in the recovery path (`sweep`,",
+              "`restore_delegate`); `Active` for every account `migrate_margin_account`",
+              "brings forward (the zero byte)."
+            ],
+            "type": {
+              "defined": {
+                "name": "RecoveryState"
+              }
             }
           }
         ]
@@ -6432,8 +7248,7 @@
           {
             "name": "admin",
             "docs": [
-              "Parameters, switches, listings; and, until `sweep` (P09), the",
-              "`revoke_delegate` scaffolding."
+              "Parameters, switches, listings."
             ],
             "type": "pubkey"
           },
@@ -6697,6 +7512,28 @@
       }
     },
     {
+      "name": "RecoveryState",
+      "docs": [
+        "The recovery state machine of a margin account (spec 4.4, \"How the three",
+        "defences are built\", point 6). `sweep` moves it forward, `restore_delegate`",
+        "back to `Active`."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Sweeping"
+          },
+          {
+            "name": "Swept"
+          }
+        ]
+      }
+    },
+    {
       "name": "Redeemed",
       "type": {
         "kind": "struct",
@@ -6822,6 +7659,98 @@
                 32
               ]
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "SweepProgress",
+      "docs": [
+        "One call of `sweep` (steps A to C). Figures are what Phoenix reports",
+        "after the CPIs, never what was asked."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "caller",
+            "docs": [
+              "Whoever sent the instruction (it is permissionless)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "step",
+            "docs": [
+              "`sweep_step` value."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "asset_id",
+            "docs": [
+              "Step B: Phoenix's asset id of the market; 0 otherwise."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "base_before",
+            "docs": [
+              "Step B: the trading account's signed base lots on that market before",
+              "and after; the closing order's limit (ticks, 0 when nothing to close)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "base_after",
+            "type": "i64"
+          },
+          {
+            "name": "limit_ticks",
+            "type": "u64"
+          },
+          {
+            "name": "withdrawable",
+            "docs": [
+              "Step C: what Phoenix would release, what was asked (at most the",
+              "debt), and the USDC that reached the pool (debt repaid)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "requested",
+            "type": "u64"
+          },
+          {
+            "name": "received",
+            "type": "u64"
+          },
+          {
+            "name": "debt_before",
+            "docs": [
+              "The account's debt before and after the call, rounded up."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "debt_after",
+            "type": "u64"
+          },
+          {
+            "name": "maint_margin",
+            "docs": [
+              "Steps A and C: `C_maint + E − D` and the same with every position",
+              "fully hedged, micro-USD (the sweep condition is the second < 0)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "maint_margin_fully_hedged",
+            "type": "i64"
           }
         ]
       }

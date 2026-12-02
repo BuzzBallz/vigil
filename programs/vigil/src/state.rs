@@ -15,8 +15,7 @@ use crate::constants::{
 #[account]
 #[derive(InitSpace)]
 pub struct Pool {
-    /// Parameters, switches, listings; and, until `sweep` (P09), the
-    /// `revoke_delegate` scaffolding.
+    /// Parameters, switches, listings.
     pub admin: Pubkey,
     pub usdc_mint: Pubkey,
     /// Phoenix's collateral mint (Ember's output mint).
@@ -97,6 +96,11 @@ pub struct LendingParams {
     /// would exceed this, bps (spec 4.7 borrowing ceiling). Appended with the
     /// health slice, 2026-12-02 (nothing deployed held the old layout).
     pub max_utilisation_bps: u16,
+    /// `sweep`'s closing orders are limit-priced at the reference price moved
+    /// this far against the account, bps (at most `MAX_HEDGE_SLIPPAGE_BPS`).
+    /// Appended with the recovery slice, 2026-12-02 (nothing deployed held
+    /// the old layout).
+    pub sweep_slippage_bps: u16,
 }
 
 /// The pool's books (`crate::lending` holds the rules).
@@ -176,6 +180,29 @@ pub struct MarginAccount {
     /// of that position's value, bps, `hedge_floor_bps[i]` for `positions[i]`.
     /// Set by `set_hedge_floor`; reset to 0 when the slot is freed or reused.
     pub hedge_floor_bps: [u16; MAX_COLLATERAL_POSITIONS],
+    // Layout version 5 (2026-12-02, recovery slice): everything below. A
+    // version 4 account ends here (`MARGIN_ACCOUNT_V4_LEN`).
+    /// Where the account stands in the recovery path (`sweep`,
+    /// `restore_delegate`); `Active` for every account `migrate_margin_account`
+    /// brings forward (the zero byte).
+    pub recovery: RecoveryState,
+}
+
+/// The recovery state machine of a margin account (spec 4.4, "How the three
+/// defences are built", point 6). `sweep` moves it forward, `restore_delegate`
+/// back to `Active`.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub enum RecoveryState {
+    /// The owner is the trading account's position authority.
+    #[default]
+    Active,
+    /// The delegate is revoked; the trading account's orders and positions
+    /// are being cancelled and closed.
+    Sweeping,
+    /// The trading account was found flat and its cash applied to the debt.
+    Swept,
 }
 
 /// Raw amount of one collateral mint held in the margin account's escrow for it.
@@ -347,8 +374,8 @@ pub struct Asset {
     pub hedge: HedgeParams,
 }
 
-/// Per-asset parameters of `rebalance_hedge` (and the liquidation bonus of
-/// the next slice), bps. All zero: the asset cannot be hedged.
+/// Per-asset parameters of `rebalance_hedge` and the liquidation bonus of
+/// `liquidate`, bps. All zero: the asset cannot be hedged.
 #[derive(
     AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
 )]
@@ -363,7 +390,8 @@ pub struct HedgeParams {
     /// Paid to the caller of `rebalance_hedge`, bps of the notional traded,
     /// booked as the borrower's debt.
     pub rebalance_fee_bps: u16,
-    /// The calibration's `liq_bonus_bps`, stored for the liquidation slice.
+    /// The calibration's `liq_bonus_bps`: a liquidator receives collateral
+    /// worth `repay · (1 + liq_bonus_bps / 10,000)` (`liquidate`).
     pub liq_bonus_bps: u16,
 }
 

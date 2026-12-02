@@ -141,12 +141,6 @@ fn committed_idl_matches_the_program() {
             client::link_phoenix(&world, &user),
             0,
         ),
-        (
-            "revoke_delegate",
-            vigil::instruction::RevokeDelegate::DISCRIMINATOR,
-            client::revoke_delegate(&world, &admin, &user),
-            0,
-        ),
         // Collateral side (2026-12-02).
         (
             "set_pool_switches",
@@ -357,6 +351,48 @@ fn committed_idl_matches_the_program() {
             client::set_hedge_floor(&world, &user, &mint, 1),
             0,
         ),
+        // Recovery (P09, P11), replacing `revoke_delegate`. Remaining as
+        // `borrow`; `sweep` with its two optional market accounts given.
+        (
+            "sweep",
+            vigil::instruction::Sweep::DISCRIMINATOR,
+            client::sweep(
+                &world,
+                &admin,
+                &user,
+                &[mint],
+                Some((
+                    0,
+                    vigil_tests::harness::MarketKeys {
+                        orderbook: mint,
+                        spline_collection: mint,
+                    },
+                )),
+            ),
+            4,
+        ),
+        (
+            "restore_delegate",
+            vigil::instruction::RestoreDelegate::DISCRIMINATOR,
+            client::restore_delegate(&world, &user, &[mint]),
+            4,
+        ),
+        (
+            "liquidate",
+            vigil::instruction::Liquidate::DISCRIMINATOR,
+            client::liquidate(
+                &world,
+                &admin,
+                &mint,
+                &mint,
+                &user,
+                &mint,
+                &mint,
+                &[mint],
+                1,
+            ),
+            4,
+        ),
     ];
     let mut idl_names: Vec<&str> = idl.instructions.iter().map(|ix| ix.name.as_str()).collect();
     let mut code_names: Vec<&str> = expected.iter().map(|(name, ..)| *name).collect();
@@ -416,8 +452,8 @@ fn committed_idl_matches_the_program() {
     assert_eq!(
         (last.name.as_str(), last.code),
         (
-            "InvalidHedgeFloor",
-            error_code(VigilError::InvalidHedgeFloor)
+            "LiquidationLowersHealth",
+            error_code(VigilError::LiquidationLowersHealth)
         )
     );
     for (i, error) in idl.errors.iter().enumerate() {
@@ -485,6 +521,23 @@ fn committed_idl_matches_the_program() {
             "HedgePriceUnreliable",
             error_code(VigilError::HedgePriceUnreliable),
         ),
+        (
+            "InvalidHedgeFloor",
+            error_code(VigilError::InvalidHedgeFloor),
+        ),
+        (
+            "InvalidSweepSlippage",
+            error_code(VigilError::InvalidSweepSlippage),
+        ),
+        ("SweepNotAllowed", error_code(VigilError::SweepNotAllowed)),
+        (
+            "AccountInRecovery",
+            error_code(VigilError::AccountInRecovery),
+        ),
+        (
+            "LiquidationAboveCap",
+            error_code(VigilError::LiquidationAboveCap),
+        ),
     ] {
         let error = idl
             .errors
@@ -509,13 +562,15 @@ fn committed_idl_matches_the_program() {
             "CollateralDeposited",
             "CollateralWithdrawn",
             "CorporateActionWindowSet",
-            "DelegateRevoked",
+            "DebtWrittenOff",
+            "DelegateRestored",
             "EventWindowsPruned",
             "EventWindowsSet",
             "HedgeFloorSet",
             "HedgeRebalanced",
             "LendingParamsSet",
             "Lent",
+            "Liquidated",
             "MarginAccountMigrated",
             "MarginAccountOpened",
             "MultiplierRefreshed",
@@ -528,6 +583,7 @@ fn committed_idl_matches_the_program() {
             "Redeemed",
             "Repaid",
             "RiskParamsUpdated",
+            "SweepProgress",
             "ValuationGuardsSet",
             "WeightTableSet",
             "WithdrawnFromTrade",

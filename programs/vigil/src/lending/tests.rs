@@ -53,6 +53,7 @@ fn params(base: u16, below: u16, kink: u16, above: u16, reserve: u16) -> Lending
         max_total_debt: CAP_LIMIT,
         max_debt_per_account: CAP_LIMIT,
         max_utilisation_bps: 10_000,
+        sweep_slippage_bps: 0,
     }
 }
 
@@ -214,6 +215,16 @@ fn parameters_are_bounded_on_write() {
     assert_eq!(p.validate(), Ok(()));
     p.reserve_factor_bps = 10_001;
     assert_eq!(p.validate(), Err(VigilError::ReserveFactorAboveOne));
+    // The sweep's slippage cap: the launch value, the maximum, one above.
+    assert_eq!(
+        ok.sweep_slippage_bps,
+        crate::constants::LAUNCH_SWEEP_SLIPPAGE_BPS
+    );
+    let mut p = ok;
+    p.sweep_slippage_bps = crate::constants::MAX_HEDGE_SLIPPAGE_BPS;
+    assert_eq!(p.validate(), Ok(()));
+    p.sweep_slippage_bps += 1;
+    assert_eq!(p.validate(), Err(VigilError::InvalidSweepSlippage));
     for field in 0..3 {
         let mut p = ok;
         let cap = match field {
@@ -400,6 +411,7 @@ fn ten_years_at_the_maximum_rate_and_the_caps_do_not_overflow() {
         max_total_debt: CAP_LIMIT,
         max_debt_per_account: CAP_LIMIT,
         max_utilisation_bps: 10_000,
+        sweep_slippage_bps: crate::constants::MAX_HEDGE_SLIPPAGE_BPS,
     };
     assert_eq!(p.validate(), Ok(()));
     let (mut ledger, account) = pool_with_debt(&p, CAP_LIMIT, CAP_LIMIT);
@@ -735,6 +747,7 @@ fn test_margin() -> MarginAccount {
         positions: Default::default(),
         debt_shares: 0,
         hedge_floor_bps: Default::default(),
+        recovery: Default::default(),
     }
 }
 

@@ -7,7 +7,9 @@ rate curve, insurance reserve, caps, two-step admin transfer, debt shares in the
 then the health engine and borrowing: `borrow`, `repay`, `withdraw_from_trade`, `view_health`, the
 health check of `withdraw_collateral`, hedge margin booked as debt; then the hedge:
 `rebalance_hedge`, permissionless, with its margin by direct deposit, and the owner's carry floor
-`set_hedge_floor`, the admin's hedge scaffolding removed), for whoever writes the TypeScript client. Generated from
+`set_hedge_floor`, the admin's hedge scaffolding removed; then recovery: `sweep`, permissionless and
+called until done, the owner's `restore_delegate`, permissionless `liquidate`, the admin's
+`revoke_delegate` removed), for whoever writes the TypeScript client. Generated from
 `docs/contracts/vigil.idl.json` (account order, flags, PDA seeds, arguments, errors, events,
 discriminators), then completed by hand where the IDL is silent: who may call, remaining accounts,
 the derivations Anchor cannot express, compute units. `tests/idl.rs` rebuilds the IDL from the code
@@ -47,8 +49,17 @@ code stays reserved):
 | `hedge_order(...)` (admin, any size, any side) | `rebalance_hedge()` | size from the health engine and the owner's floor; sell to grow, buy reduce-only to shrink; limit = valuation price moved by the asset's slippage cap; refused on a stale price or saturated band |
 | `move_from_hedge(amount)` (admin) | `rebalance_hedge()`, shrinking or with excess margin | margin back to the pool by the hedge account's own withdrawal, at most the debt; the debt falls by what arrived |
 
-`revoke_delegate` stays **admin-only scaffolding** until `sweep` (P09) and is removed before the
-guarded deploy (P14). `init_pool`, `open_margin_account` and `link_phoenix` are meant to stay.
+Since the recovery slice (2026-12-02) the delegate is taken back only by `sweep`, under its
+condition, and given back only to the owner by `restore_delegate` (see "Recovery"). **`revoke_delegate`
+is removed** (discriminator `8e42627e663c5ca3` and event `DelegateRevoked` `0ac8851deecfc17c` no
+longer exist):
+
+| Removed | Replaced by | Difference |
+|---|---|---|
+| `revoke_delegate()` (admin, any time) | `sweep(None)` step A (anyone) | only when the account would be unhealthy at maintenance even fully hedged; records `recovery = Sweeping`; emits `SweepProgress` |
+| (none) | `restore_delegate()` (owner) | after a sweep opened, once `C_init + E ≥ D` |
+
+`init_pool`, `open_margin_account` and `link_phoenix` are meant to stay.
 `pool.usdc_funded` / `usdc_defunded` and the margin account's two counters remain, informational
 only: USDC sent to Phoenix (`borrow`, margin of `rebalance_hedge`) and USDC that came back into the
 pool (`repay` from the trading account, margin returned by `rebalance_hedge`).
@@ -136,8 +147,11 @@ GTI header, GTI arena 1, ..., GTI arena n, ATB header, ATB arena 1, ..., ATB are
 | `borrow`, `withdraw_from_trade` | one `(asset, mint)` pair per non-empty position in slot order (read-only), then GTI list, ATB list | yes |
 | `withdraw_collateral` | while debt is owed: the pairs of the positions **after** the withdrawal, then GTI list, ATB list; with no debt, none are read | no (read-only accepted) |
 | `view_health` | the pairs, then (once linked) GTI list, ATB list | no: every account read-only |
+| `sweep` | the pairs, then GTI list, ATB list | yes |
+| `restore_delegate`, `liquidate` | the pairs, then GTI list, ATB list | no (read-only accepted) |
 
-(`link_phoenix` and `revoke_delegate` call Phoenix's `DelegateTrader`, which takes neither list.)
+(`link_phoenix` and `restore_delegate` call Phoenix's `DelegateTrader`, which takes neither list;
+`restore_delegate` reads them for Hawkeye's view of the hedge account.)
 
 Vigil checks: the first account of the lists is the GTI header (else 6026); the ATB list starts at
 the first ATB header after it (else 6027); every account is owned by Phoenix (else 6028) and, where
@@ -186,7 +200,7 @@ exists. Event: `PoolInitialized`.
 
 ### `open_margin_account()` — any allowlisted wallet (any wallet when the pool is not guarded), once per pool
 
-Creates the caller's margin account (layout version 4: eight empty collateral positions,
+Creates the caller's margin account (layout version 5: eight empty collateral positions,
 `debt_shares = 0`, no carry floor) and the trade authority's PhUSD token account. While `pool.guarded`, the owner's `Allowed` account must
 exist (6034 `NotAllowlisted` otherwise). Discriminator `fb3636e9b47dcb6b`.
 
@@ -232,23 +246,9 @@ makes the owner position authority of the trading account. One-shot. Discriminat
 Errors: 6004, 6006, 6008 to 6019; Anchor 2006 `ConstraintSeeds` if signed by someone else. Event:
 `PhoenixLinked`.
 
-### `revoke_delegate()` — pool admin; scaffolding
+### `revoke_delegate()` — removed with the recovery slice
 
-Phoenix `DelegateTrader` with the trade authority itself: the owner loses position authority over
-the trading account. Discriminator `8e42627e663c5ca3`.
-
-| # | Account | w | s | Derivation / rule |
-|---|---|---|---|---|
-| 0 | `admin` | | s | must equal `pool.admin` |
-| 1 | `pool` | | | PDA `["pool", usdc_mint]` |
-| 2 | `margin_account` | | | PDA `["margin", pool, owner]` |
-| 3 | `trade_authority` | | | PDA `["trade", pool, owner]` |
-| 4 | `trade_trader` | w | | recorded at link |
-| 5 | `phoenix_program` | | | fixed |
-| 6 | `phoenix_log_authority` | | | fixed |
-| 7 | `phoenix_global_config` | | | fixed |
-
-Errors: 6002, 6004, 6007, 6019. Event: `DelegateRevoked`.
+See "Scaffolding status" and "Recovery".
 
 ## Collateral side (2026-12-02): registry, calendar, escrow, allowlist
 
@@ -279,8 +279,8 @@ pool, `deposits_paused` also blocks `lend` (6077) and `borrowing_paused` is chec
 
 | Account | Discriminator | Size (bytes, with discriminator) | Content |
 |---|---|---|---|
-| `Pool` | `f19a6d0411b16dbc` | 470 (322 before the lender pool, 468 before the health slice) | as above, then (lender pool, appended) `pending_admin: pubkey, lending: LendingParams, ledger: Ledger` |
-| `MarginAccount` | `85dcadd5b3d32bee` | 542 (version 4); 526 (version 3); 510 (version 2); 189 (version 1) | G0 fields, then `layout_version: u8` (4), `positions: [CollateralPosition { mint, amount }; 8]` (empty slot: default mint, 0), then (version 3) `debt_shares: u128`, then (version 4) `hedge_floor_bps: [u16; 8]` (the carry floor of `positions[i]`) |
+| `Pool` | `f19a6d0411b16dbc` | 472 (322 before the lender pool, 468 before the health slice, 470 before the recovery slice) | as above, then (lender pool, appended) `pending_admin: pubkey, lending: LendingParams, ledger: Ledger` |
+| `MarginAccount` | `85dcadd5b3d32bee` | 543 (version 5); 542 (version 4); 526 (version 3); 510 (version 2); 189 (version 1) | G0 fields, then `layout_version: u8` (5), `positions: [CollateralPosition { mint, amount }; 8]` (empty slot: default mint, 0), then (version 3) `debt_shares: u128`, then (version 4) `hedge_floor_bps: [u16; 8]` (the carry floor of `positions[i]`), then (version 5) `recovery: RecoveryState` (Borsh enum, one byte: 0 `Active`, 1 `Sweeping`, 2 `Swept`) |
 | `Asset` | `eab4f1fc8be0a008` | 534 for a new listing (508 before the hedging slice, 478 before the valuation slice) | `pool, mint, token_program, decimals, class, issuer_id: u16, valuation, perp, status, cap_raw, total_escrowed_raw, params_version: u32, weights, event_windows: [TimeWindow; 8], event_window_count: u8, corporate_action: TimeWindow, bump`, then (valuation, appended) `last_multiplier: u64, corporate_action_until: i64, corporate_action_multiplier: u64, deviation_limit_bps: u16, band_margin_bps: u16, corporate_action_threshold_bps: u16`, then (hedging, appended) `hedge: HedgeParams` (26 bytes). Borsh data, not fixed offsets: `valuation` is an enum written at its variant's size (`PhoenixIndex` 5 bytes, `RateTimesIndex` 37), so a `PhoenixIndex` asset's data is 32 bytes shorter than the account and ends in zeros. An asset listed before the hedging slice (508 bytes) therefore still loads, with `hedge` all zero (not hedgeable), and `set_weight_table` writes `hedge` into the same 508 bytes (502 used): no reallocation (`tests/hedge.rs`) |
 | `Calendar` | `9df0ba39d593972e` | 311 | `pool, first_day, last_day, closure_count, early_close_count, closures: [u32; 48], early_closes: [u32; 16], revision: u32, bump` |
 | `Allowed` | `de9ed0cca806d147` | 73 | `pool, owner, bump` |
@@ -400,7 +400,7 @@ Discriminator `9c838e7492f7a278`.
 |---|---|---|---|---|
 | 0 | `owner` | w | s | payer of the escrow's rent on first deposit |
 | 1 | `pool` | | | PDA `["pool", usdc_mint]` |
-| 2 | `margin_account` | w | | PDA `["margin", pool, owner]`, layout version 4 |
+| 2 | `margin_account` | w | | PDA `["margin", pool, owner]`, layout version 5 |
 | 3 | `allowed` | | | PDA `["allowed", pool, owner]`; may not exist; read only while `pool.guarded` |
 | 4 | `asset` | w | | PDA `["asset", pool, mint]`; may not exist (then 6030) |
 | 5 | `mint` | | | the asset's mint |
@@ -410,7 +410,7 @@ Discriminator `9c838e7492f7a278`.
 | 9 | `system_program` | | | System |
 
 Checks, in order: `amount > 0` (6000); pool deposits not paused (6033); allowlisted if guarded
-(6034); margin layout version 4 (6047; a version 1, 2 or 3 account fails earlier with Anchor 3003
+(6034); margin layout version 5 (6047; a version 1, 2, 3 or 4 account fails earlier with Anchor 3003
 `AccountDidNotDeserialize`: call `migrate_margin_account`); asset listed (6030), not delisted
 (6032), deposits not paused (6031); `total_escrowed_raw + amount ≤ cap_raw` (6042); token program
 (6036); mint owned by the asset's token program (6035), parses (6037), no transfer-hook program
@@ -446,19 +446,21 @@ after the withdrawal (6089). A position that reaches 0 frees its slot (its carry
 | 13 | `health.hawkeye_program` | | | fixed |
 | 14.. | pairs after the withdrawal, GTI list, ATB list | | | remaining accounts, read with debt only |
 
-Checks, in order: `amount > 0` (6000); layout version 4 (6047); a position of the mint holding at
+Checks, in order: `amount > 0` (6000); layout version 5 (6047); a position of the mint holding at
 least `amount` (6044); destination (6046); escrow valid (6041), not frozen (6040); the transfer;
-then, with debt, the corporate-action rule (6091) and the health check (6089, and every error of
+then, with debt, no sweep open or done (6104, recovery slice: with no debt the collateral leaves
+whatever the recovery state), the corporate-action rule (6091) and the health check (6089, and every error of
 "Health accounts"). Errors also 6003, 6030 (`asset.mint` ≠ `mint`), 6036, Anchor 2006 if signed by
 another wallet. Event: `CollateralWithdrawn`.
 
 ### `migrate_margin_account()` — anyone
 
 Reallocates a version 1 margin account (the G0 layout, 189 bytes), a version 2 one (collateral
-side, 510 bytes, recognised by its length and its layout byte, 2) or a version 3 one (lender pool,
-526 bytes, layout byte 3) to version 4 (542 bytes, hedging slice): the payer tops up the rent,
-every existing byte is kept except the layout byte (now 4), the added bytes are zero (version 1:
-empty positions; versions 1 and 2: `debt_shares = 0`; all: `hedge_floor_bps = 0`).
+side, 510 bytes, recognised by its length and its layout byte, 2), a version 3 one (lender pool,
+526 bytes, layout byte 3) or a version 4 one (hedging slice, 542 bytes, layout byte 4) to version 5
+(543 bytes, recovery slice): the payer tops up the rent, every existing byte is kept except the
+layout byte (now 5), the added bytes are zero (version 1: empty positions; versions 1 and 2:
+`debt_shares = 0`; versions 1 to 3: `hedge_floor_bps = 0`; all: `recovery = Active`).
 Discriminator `707996058631057d`.
 
 | # | Account | w | s | Derivation / rule |
@@ -466,9 +468,9 @@ Discriminator `707996058631057d`.
 | 0 | `payer` | w | s | pays the added rent |
 | 1 | `pool` | | | PDA `["pool", usdc_mint]` |
 | 2 | `owner` | | | any key: the margin account's owner |
-| 3 | `margin_account` | w | | PDA `["margin", pool, owner]`; owned by Vigil, 189 bytes, or 510 bytes with layout byte 2, or 526 bytes with layout byte 3, `MarginAccount` discriminator, pool and owner fields matching |
+| 3 | `margin_account` | w | | PDA `["margin", pool, owner]`; owned by Vigil, 189 bytes, or 510 bytes with layout byte 2, or 526 bytes with layout byte 3, or 542 bytes with layout byte 4, `MarginAccount` discriminator, pool and owner fields matching |
 
-Errors: 6048 (already version 4), 6049 (anything else; its message still says "version 1": error
+Errors: 6048 (already version 5), 6049 (anything else; its message still says "version 1": error
 messages are left as they were). Event: `MarginAccountMigrated`.
 
 ### The exit clock and the credit function (pure functions)
@@ -574,7 +576,7 @@ Values every collateral position of a margin account and returns the result with
 | # | Account | w | s | Derivation / rule |
 |---|---|---|---|---|
 | 0 | `pool` | | | PDA `["pool", usdc_mint]` |
-| 1 | `margin_account` | | | PDA `["margin", pool, margin_account.owner]`, `margin_account.pool` = pool, layout version 4 (6047) |
+| 1 | `margin_account` | | | PDA `["margin", pool, margin_account.owner]`, `margin_account.pool` = pool, layout version 5 (6047) |
 | 2 | `calendar` | | | PDA `["calendar", pool]` |
 | 3 | `perp_asset_map` | | | `pool.perp_asset_map`, owned by Phoenix (6069) |
 | 4.. | `asset_k`, `mint_k` | | | remaining accounts: one pair per position whose mint is not the default key, in slot order (k = 0, 1, …); `asset_k` owned by Vigil with `pool` = pool and `mint` = the position's mint (6030); `mint_k` = `asset_k.mint` (6072), owned by its token program (6035). Exactly one pair per position (6072) |
@@ -671,8 +673,9 @@ is refused (6079) rather than taking the funds.
 
 `LendingParams { curve: RateCurve { base_rate_bps: u16, slope_below_bps: u16,
 kink_utilisation_bps: u16, slope_above_bps: u16 }, reserve_factor_bps: u16, max_total_lent: u64,
-max_total_debt: u64, max_debt_per_account: u64, max_utilisation_bps: u16 }` (the last field
-appended with the health slice: `Pool` grew from 468 to 470 bytes).
+max_total_debt: u64, max_debt_per_account: u64, max_utilisation_bps: u16, sweep_slippage_bps:
+u16 }` (`max_utilisation_bps` appended with the health slice: `Pool` grew from 468 to 470 bytes;
+`sweep_slippage_bps` with the recovery slice: 472 bytes).
 
 | Bound (checked by `set_lending_params`) | Error |
 |---|---|
@@ -681,10 +684,12 @@ appended with the health slice: `Pool` grew from 468 to 470 bytes).
 | `reserve_factor_bps ≤ 10,000` | 6075 |
 | each cap ≤ 10,000,000 USDC (`CAP_LIMIT` = 10^13 atoms) | 6076 |
 | `max_utilisation_bps ≤ 10,000` | 6087 |
+| `sweep_slippage_bps ≤ 2,000` (`MAX_HEDGE_SLIPPAGE_BPS`) | 6102 |
 
 Launch values (`init_pool`): base 200, below 1,000, kink 8,000, above 6,000 (2% at 0, 12% at the
 kink, 72% at 100%), reserve factor 1,000, `max_total_lent` 200 USDC, `max_total_debt` 0,
-`max_debt_per_account` 0 (no borrowing until the admin sets them), `max_utilisation_bps` 5,000.
+`max_debt_per_account` 0 (no borrowing until the admin sets them), `max_utilisation_bps` 5,000,
+`sweep_slippage_bps` 100 (the limit of `sweep`'s closing orders, see "Recovery").
 
 **Borrowing ceiling (spec 4.7).** `borrow` is refused (6088) when the pool's utilisation after it,
 `debt / (cash + debt)` rounded up, exceeds `max_utilisation_bps`. The hedge is not bound by it
@@ -847,7 +852,7 @@ One account list (`OwnerCash`). Discriminators `e4fd83cacf745912` (`borrow`), `e
 | 25.. | remaining accounts | | | see "Remaining accounts" |
 
 **`borrow`.** Checks and effects, in order: `amount > 0` (6000); allowlisted while guarded (6034);
-the cash path (6003, 6004, 6007); the lists (6026 to 6029, 6072); accrue and book the debt
+the cash path (6003, 6004, 6007); no sweep open or done (6104, recovery slice); the lists (6026 to 6029, 6072); accrue and book the debt
 (`add_debt`: 6083 paused, 6081 cash, 6084/6085 caps); the borrowing ceiling on the utilisation after
 (6088); the USDC to the **trading** account; then `C_init + E ≥ D` (6089, and the health-account
 errors). Event `Borrowed`.
@@ -858,10 +863,12 @@ wallet the pool's USDC account and mint (6003); accrue; a debt above 0 (6093). T
 wallet; from the trading account only that much is withdrawn from Phoenix. **The excess stays where
 it was** (the wallet, or the trading account). The debt then falls by exactly the USDC that reached
 the pool (measured on the pool's USDC account). Never blocked by a pause, a freeze, a corporate
-action, a delisting, a revoked allowlist entry or a revoked delegate, and never health-checked.
+action, a delisting, a revoked allowlist entry, a sweep (open or done) or a revoked delegate, and
+never health-checked.
 Event `Repaid`.
 
-**`withdraw_from_trade`.** `amount > 0` (6000); the cash path; `owner_usdc` is a USDC account of the
+**`withdraw_from_trade`.** `amount > 0` (6000); the cash path; no sweep open or done (6104,
+recovery slice); `owner_usdc` is a USDC account of the
 owner (6046); the lists; Phoenix withdraw, Ember, the pool's USDC account, then on to `owner_usdc`
 (the pool's books never hold it); then `C_init + E ≥ D` (6089). Spec 4.3: that cash was never
 counted, so its departure changes no health figure; it is refused only when the account is already
@@ -1060,7 +1067,7 @@ The carry floor of the owner's position of `asset`: the minimum hedged share of 
 |---|---|---|---|---|
 | 0 | `owner` | | s | the margin account's owner (another signer derives another margin account: Anchor 2006 or 3012) |
 | 1 | `pool` | | | PDA `["pool", usdc_mint]` |
-| 2 | `margin_account` | w | | PDA `["margin", pool, owner]`, layout version 4 (6047) |
+| 2 | `margin_account` | w | | PDA `["margin", pool, owner]`, layout version 5 (6047) |
 | 3 | `asset` | | | PDA `["asset", pool, asset.mint]`, `asset.mint` = `mint` |
 | 4 | `mint` | | | read when the floor rises |
 | 5 | `calendar` | | | the pool's calendar; read when the floor rises |
@@ -1096,6 +1103,158 @@ larger GTI and ATB about 0.5k per CPI, and Hawkeye's `ViewMargin` (two or three 
 measured on mainnet: wave 2 measured `view_bbo` at 171k to 251k there. If `ViewMargin` costs as much,
 three of them alone add up to 750k and eight positions would not fit the 1.4M transaction maximum:
 the limits above are [I] until a mainnet simulation, which must come before the guarded deploy.
+
+## Recovery (2026-12-02): `sweep`, `restore_delegate`, `liquidate`
+
+Spec 4.4 ("How the three defences are built", points 6 and 7) and 8.6 ("For the last slice"). The
+pure rules are `programs/vigil/src/recovery.rs`; the instructions
+`programs/vigil/src/instructions/recovery.rs`. Receipt: `docs/recovery.md`.
+
+### The order of the three defences, as a keeper runs them
+
+1. **`rebalance_hedge`** first, whenever an account is unhealthy at maintenance (or in the `PRE`
+   window, see "Hedging"). If a full hedge restores maintenance, the sweep is refused (6103).
+2. **`sweep`** second, when the account would be unhealthy at maintenance **even if every position
+   were fully hedged**: `Σ floor(V_maint · w_hedged(maintenance, applicable rows)) + E < D`. Call it
+   with no market (step A), then once per market the trading account holds a position or an order
+   on (step B; a market can need more than one call when a fill is partial), then with no market
+   until it answers step C. The trading account's markets are read from Phoenix: perp entries of its
+   position map (an entry at zero base lots means resting orders) and the HOT capability bit (set
+   while any order rests).
+3. **`liquidate`** last, in `OPEN` only, on a swept account (or one never linked), with a
+   `rebalance_hedge` in the same transaction when the account is hedged: the liquidation does not
+   trade, the rebalance trims the short to the collateral left and returns the margin it frees.
+4. **Write-off**: `sweep` with no market on a swept account with no collateral left, no position
+   and less than 1 USDC withdrawable in the hedge account, and debt owed.
+
+### State machine (`MarginAccount.recovery`)
+
+```
+          sweep A (condition)              sweep C (flat)
+ Active ─────────────────────▶ Sweeping ────────────────────▶ Swept ──▶ sweep: C again or write-off
+   ▲                              │  │ sweep B (per market)      │
+   │      restore_delegate        │  └──────────┘                │
+   └──── (owner, C_init+E ≥ D) ───┴──────────────────────────────┘
+```
+
+While `Sweeping` or `Swept`: `borrow`, `withdraw_from_trade` and `withdraw_collateral` with debt are
+refused (6104); `repay`, `deposit_collateral`, `rebalance_hedge`, `set_hedge_floor` and (once
+`Swept`) `liquidate` work.
+
+### `sweep(market: Option<u32>)` — anyone
+
+Discriminator `2817eaaf0e3d9ab1`. `market` is an entry index of Phoenix's perp asset map (step B
+only; the same index `PerpLink.perp_asset_index` uses).
+
+| # | Account | w | s | Derivation / rule |
+|---|---|---|---|---|
+| 0 | `caller` | | s | anyone |
+| 1 | `pool` | w | | PDA `["pool", usdc_mint]` |
+| 2 | `margin_account` | w | | PDA `["margin", pool, margin_account.owner]`, linked (6007), layout version 5 |
+| 3 | `trade_authority` | | | PDA `["trade", pool, owner]` |
+| 4..19 | `cash.*` | | | the cash path, as `borrow` |
+| 20..22 | `health.calendar`, `health.hedge_trader`, `health.hawkeye_program` | | | as `borrow` |
+| 23 | `orderbook` | w | | optional (Anchor: pass the program id for none); step B: the market account of entry `market` |
+| 24 | `spline_collection` | w | | optional; step B: that market's spline collection (Phoenix checks it) |
+| 25.. | remaining accounts | | | pairs, GTI list, ATB list (writable) |
+
+The step comes from the state and the argument:
+
+| State | `market` | Step | Checks (refusals) | Effects |
+|---|---|---|---|---|
+| `Active` | any | **A** | sweep condition (6103) | `DelegateTrader(trade authority → itself)`, read back (6019); state `Sweeping` |
+| `Sweeping` | `Some(i)` | **B** | both market accounts given and `orderbook` = entry `i`'s market account, owned by Phoenix (6107; also an index past the map); the trading account has an entry for that perp or is HOT (6105); when closing, a price that is not stale by the entry's own rules (6108) | `CancelAll` on the market, then a reduce-only IOC of `|base lots|`, the opposite side, limit = the entry's price (index; internal regime `min(mark, last index)`) moved `pool.lending.sweep_slippage_bps` against the account (`hedge::limit_ticks`), both signed by the trade authority. A partial fill is accepted |
+| `Sweeping` | `None` | **C** | trading account flat: no perp entry and HOT clear (6106) | Hawkeye `ViewMargin` of the trading account; `requested = min(withdrawable_collateral, D)`; when above 0, Phoenix withdraw, Ember, the pool's USDC account; the debt falls by what arrived; the rest stays in the trading account; state `Swept` |
+| `Swept` | `None` | **C again** | as C, when `requested ≥ 1 USDC` | as C |
+| `Swept` | `None` | **write-off** | otherwise: debt above 0 (6109); no collateral position (6110); the hedge account (recorded, 6004) holds no open position and less than 1 USDC withdrawable (6110) | `Pool::write_off_debt`: every debt share removed, the insurance reserve absorbs first, the lenders' assets fall by the rest (the share price) |
+| `Swept` | `Some(_)` | | 6109 | |
+
+Other errors: the cash path and lists (6003, 6004, 6026 to 6029, 6072), health accounts (as
+`borrow`), Phoenix's own (`MarginInsufficient`, `IncorrectAuthority`), 6007 when the account is not
+linked, 6047 when it is not migrated. Events: `SweepProgress` (A, B, C) or `DebtWrittenOff`.
+
+### `restore_delegate()` — the margin account's owner
+
+Discriminator `e39aa0d682dd3abb`. Accounts: exactly `borrow`'s (`OwnerCash`; `owner_usdc` and
+`allowed` unused), remaining accounts the pairs then the GTI and ATB lists (read-only accepted).
+Allowed in `Sweeping` or `Swept` (6111 in `Active`) when `C_init + E ≥ D` with frozen collateral
+excluded (6089). `DelegateTrader(trade authority → owner)`, read back (6019); state `Active`. Event
+`DelegateRestored`. Anchor 2006 when signed by another wallet (it names its own margin account).
+
+### `liquidate(repay_amount: u64)` — anyone
+
+Discriminator `dfb3e27d302e274a`.
+
+| # | Account | w | s | Derivation / rule |
+|---|---|---|---|---|
+| 0 | `liquidator` | | s | anyone; signs the USDC transfer |
+| 1 | `pool` | w | | PDA `["pool", usdc_mint]` |
+| 2 | `margin_account` | w | | PDA `["margin", pool, margin_account.owner]` |
+| 3 | `asset` | w | | PDA `["asset", pool, asset.mint]`, `asset.mint` = `mint` (6030) |
+| 4 | `mint` | | | the collateral mint |
+| 5 | `escrow` | w | | PDA `["escrow", margin_account, mint]` |
+| 6 | `collateral_token_program` | | | `asset.token_program` (6036): SPL Token or Token-2022 |
+| 7 | `liquidator_collateral` | w | | receives the collateral (a token account of `mint`; the token program checks it) |
+| 8 | `liquidator_usdc` | w | | pays `repay_amount` (the token program checks signature and mint) |
+| 9 | `usdc_mint` | | | `pool.usdc_mint` (6003) |
+| 10 | `usdc_vault` | w | | `pool.usdc_vault` (6003) |
+| 11 | `token_program` | | | SPL Token (USDC) |
+| 12..14 | `phoenix.*` | | | as `withdraw_collateral` |
+| 15..17 | `health.*` | | | as `withdraw_collateral` |
+| 18.. | remaining accounts | | | pairs, GTI list, ATB list (read-only accepted) |
+
+Checks, in order: swept, or never linked (6116); the health accounts; a position of the asset
+(6044); exit clock `OPEN` (its last 15 minutes included: the `PRE` overlay only lowers weights),
+Phoenix pricing the perp externally and the two clocks agreeing (6112); the price fresh and within
+the deviation limit (6113); no corporate-action window, admin or detected (6114); unhealthy at
+maintenance (6115); `repay_amount` at most the cap (6117, the cap is logged) and buying at least one
+raw unit (6000); escrow valid and not frozen (6041, 6040), holding the seizure (6044); the mint not
+paused (6039). Then the USDC from the liquidator to the pool (the debt falls by it), the collateral
+from the escrow to the liquidator with the mint's own token program, signed by the margin account
+PDA; position and `asset.total_escrowed_raw` reduced (an emptied slot is cleared, its floor reset);
+finally `C_maint + E − D` must not be lower than before (6118). Event `Liquidated`.
+
+- **Seizure**: `floor(repay · (10,000 + liq_bonus_bps) · 10^decimals · 10^12 / (10,000 · P_maint ·
+  m))` raw units, at most the position: collateral worth `repay · (1 + bonus)` at the maintenance
+  valuation price and the effective multiplier, rounded down.
+- **Cap**: the smallest repayment that restores `C_init + E ≥ D` (frozen collateral counted, as the
+  hedge measures it) **after** the trim `rebalance_hedge` then performs (the short cut to
+  `floor(V_init' / lot)` lots, at the asset's worst trade cost), found by the hedge target's binary
+  search; at most the debt and at most `ceil(q · C / A)`, the repayment that buys the whole position
+  (no dust is left). When even that does not restore the condition, the cap is that repayment
+  (`restores_initial = false`).
+- No Phoenix trade; no caller fee (the bonus is the incentive).
+
+### Events
+
+| Event | Fields |
+|---|---|
+| `SweepProgress` | margin_account, caller (pubkey), step (u8: 1 A, 2 B, 3 C), asset_id (u32, B), base_before, base_after (i64, B), limit_ticks (u64, B; 0 when nothing to close), withdrawable, requested, received (u64, C), debt_before, debt_after (u64), maint_margin, maint_margin_fully_hedged (i64, A; 0 otherwise) |
+| `DebtWrittenOff` | margin_account, caller (pubkey), debt, absorbed_by_reserve (rounded down), borne_by_lenders (rounded up) (u64) |
+| `DelegateRestored` | margin_account, position_authority (pubkey), initial_excess (i64) |
+| `Liquidated` | margin_account, liquidator, mint (pubkey), repay, received, cap (u64), restores_initial (bool), seized, position_after, price_maint, multiplier, debt_before, debt_after (u64), maint_margin_before, maint_margin_after, initial_excess_before, initial_excess_after (i64; the last after the trim) |
+
+### Compute units
+
+Measured on LiteSVM 0.16 with the mainnet Phoenix binaries on the fixture exchange, the 695,688 B
+binary at opt-level "z" (`tests/recovery.rs::compute_units_for_one_four_and_eight_positions`): TSLAx
+on SOL, the other positions synthetic legacy mints on the three fixture perps, the owner long 5 SOL;
+step B closes it against two book levels; `liquidate` repays 1,000 USDC.
+
+| Instruction | 1 position | 4 positions | 8 positions | Recommended limit (1 / 4 / 8) |
+|---|---|---|---|---|
+| `sweep` A (health, revoke) | 98,739 | 152,723 | 223,143 | 300,000 / 400,000 / 550,000 |
+| `sweep` B (cancel, close) | 140,239 | 142,150 | 144,698 | 400,000 |
+| `sweep` C (view, withdraw) | 110,858 | 112,769 | 115,317 | 300,000 |
+| `sweep` write-off (no position) | 69,477 | | | 300,000 |
+| `liquidate` | 352,851 | 406,449 | 471,099 | 700,000 / 800,000 / 950,000 |
+| `restore_delegate` | 98,533 | 152,514 | 222,930 | 300,000 / 400,000 / 550,000 |
+
+`liquidate` spends most of its units in the cap's binary search (about 34 evaluations of the
+position's credit). A `liquidate` and a `rebalance_hedge` in one transaction (the scenario, one
+position) add the rebalance's 323,472 CU: about 680k on the fixture; with eight positions about
+1.0M on the fixture, and mainnet costs more (see "Hedging": Hawkeye's view and Phoenix's order are
+not measured there). Send them in separate transactions when the sum does not fit 1.4M.
 
 ## Errors
 
@@ -1205,6 +1364,23 @@ Anchor custom errors, `6000 + index`, appended only (never reordered).
 | 6099 | `HedgePerpShared` | An earlier collateral position holds the hedge of this perp |
 | 6100 | `HedgeShrinkUnsafe` | Shrinking the hedge now would leave the account below its initial level |
 | 6101 | `InvalidHedgeFloor` | Hedge floor must be at most 10,000 bps, on a position the account holds |
+| 6102 | `InvalidSweepSlippage` | Sweep slippage cap above its maximum |
+| 6103 | `SweepNotAllowed` | Sweep refused: healthy at maintenance if fully hedged |
+| 6104 | `AccountInRecovery` | Refused while a sweep is open or done |
+| 6105 | `NothingToSweepOnMarket` | No position or order on this market |
+| 6106 | `TradeAccountNotFlat` | Trading account not flat: sweep its markets first |
+| 6107 | `SweepMarketMismatch` | Market accounts do not match the map entry |
+| 6108 | `SweepPriceUnavailable` | No fresh price to limit the closing order |
+| 6109 | `NothingToSweep` | Swept: nothing left to do |
+| 6110 | `WriteOffNotAllowed` | Write-off refused: value can still come back |
+| 6111 | `RestoreNotAllowed` | No sweep to restore from |
+| 6112 | `LiquidationOutsideOpen` | Liquidation only in OPEN, external pricing |
+| 6113 | `LiquidationPriceUnreliable` | Liquidation refused: stale or deviating price |
+| 6114 | `LiquidationCorporateAction` | Liquidation refused: corporate action |
+| 6115 | `LiquidationAccountHealthy` | Liquidation refused: account healthy |
+| 6116 | `LiquidationNotSwept` | Liquidation refused: not swept |
+| 6117 | `LiquidationAboveCap` | Repay above the liquidation cap (in the logs) |
+| 6118 | `LiquidationLowersHealth` | Liquidation would lower health |
 
 6023 `InvalidOrder` is no longer raised (its only raiser, `hedge_order`, is removed); the code
 stays reserved. 6067 is not raised by an instruction: `view_collateral` reports an uncovered instant as the
@@ -1226,7 +1402,6 @@ Emitted with Anchor's `emit!` (program log, base64, 8-byte discriminator then Bo
 | `PoolInitialized` | `6476ad570cc6fee5` | pool, admin, usdc_mint, phusd_mint (pubkey) |
 | `MarginAccountOpened` | `bdfa0da0fdcddbfb` | margin_account, pool, owner, trade_authority, hedge_authority (pubkey) |
 | `PhoenixLinked` | `34b8d80cbc4c74e1` | margin_account, trade_trader, hedge_trader, position_authority (pubkey) |
-| `DelegateRevoked` | `0ac8851deecfc17c` | margin_account, trade_trader (pubkey) |
 | `PoolSwitchesSet` | `21e97a301f34407e` | pool (pubkey), guarded, deposits_paused, borrowing_paused (bool) |
 | `OwnerAllowed` | `9058a5bbbdd4d140` | pool, owner (pubkey) |
 | `OwnerRevoked` | `d08ccfaffbd028d6` | pool, owner (pubkey) |
@@ -1254,10 +1429,15 @@ Emitted with Anchor's `emit!` (program log, base64, 8-byte discriminator then Bo
 | `WithdrawnFromTrade` | `e1a99a2446b35e48` | margin_account (pubkey), requested, received (u64) |
 | `HedgeRebalanced` | `a8451ff66be121ee` | see "Hedging" |
 | `HedgeFloorSet` | `003842a15d97f7b7` | margin_account, mint (pubkey), floor_bps (u16) |
+| `SweepProgress` | `fcd41d78b2651303` | see "Recovery" |
+| `DebtWrittenOff` | `d1026e52c3e0f044` | see "Recovery" |
+| `DelegateRestored` | `18389f2dd26dd345` | see "Recovery" |
+| `Liquidated` | `e739374b00aaf644` | see "Recovery" |
 
 Removed with the health slice: `TradeFunded` (`83e8236d6ffb4725`), `TradeDefunded`
 (`7c5f5ebbdea42edd`). Removed with the hedging slice: `MovedToHedge` (`f200045b40fa9013`),
-`MovedFromHedge` (`fbd89493a4d5f036`), `HedgeOrderPlaced` (`d8244fa6b05a1b6e`).
+`MovedFromHedge` (`fbd89493a4d5f036`), `HedgeOrderPlaced` (`d8244fa6b05a1b6e`). Removed with the
+recovery slice: `DelegateRevoked` (`0ac8851deecfc17c`).
 
 Accounts: `Pool` (discriminator `f19a6d0411b16dbc`), `MarginAccount` (`85dcadd5b3d32bee`), `Asset`
 (`eab4f1fc8be0a008`), `Calendar` (`9df0ba39d593972e`), `Allowed` (`de9ed0cca806d147`); fields in
@@ -1284,11 +1464,11 @@ the limit requested, so do not inflate it further).
 | `open_margin_account` | 40,526 (G0); 38,403 for an allowlisted owner in `tests/collateral.rs` | 30,164 | 70,000 |
 | `link_phoenix` | 31,835 | 24,889 | 60,000 |
 | `rebalance_hedge` (replaces `move_to_hedge`, `hedge_order`, `move_from_hedge`): see "Hedging" | | | |
-| `revoke_delegate` | 22,770 | 17,532 | 50,000 |
+| `sweep`, `restore_delegate`, `liquidate` (replace `revoke_delegate`): see "Recovery" | | | |
 
 Ranges are the same instruction in different states (open positions or not). (`fund_trade`,
-`defund`, `move_to_hedge`, `move_from_hedge` and `hedge_order`, measured in earlier slices, are
-removed.)
+`defund`, `move_to_hedge`, `move_from_hedge`, `hedge_order` and `revoke_delegate`, measured in
+earlier slices, are removed.)
 
 Collateral side, measured the same way (`tests/collateral.rs`, binary of 485,960 B at opt-level
 "z"; no opt-level 3 figure). Token CPIs go to the SPL Token and Token-2022 (11.0.0) programs LiteSVM

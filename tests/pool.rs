@@ -202,10 +202,12 @@ fn init_pool_writes_the_launch_parameters_and_empty_books() {
         [
             // 468 before the health slice added `max_utilisation_bps`.
             // MarginAccount 526 (version 3) before the hedging slice added
-            // `hedge_floor_bps` (version 4).
-            ("Pool", 470),
+            // `hedge_floor_bps` (version 4). Pool 470 and MarginAccount 542
+            // before the recovery slice added `sweep_slippage_bps` and
+            // `recovery` (version 5).
+            ("Pool", 472),
             ("LenderPosition", 89),
-            ("MarginAccount", 542)
+            ("MarginAccount", 543)
         ]
     );
     assert_eq!(MARGIN_ACCOUNT_V2_LEN, 510);
@@ -988,11 +990,13 @@ fn a_version_2_margin_account_is_migrated_to_version_3_and_keeps_its_positions()
         &v2[MARGIN_ACCOUNT_V1_LEN + 1..]
     );
     let m: MarginAccount = client::read_account(&b.world, &keys.margin_account);
-    // Since the hedging slice the migration goes to version 4 in one step
-    // (version 3's `debt_shares` and version 4's floors, both zero).
-    assert_eq!(m.layout_version, 4);
+    // Since the recovery slice the migration goes to version 5 in one step
+    // (version 3's `debt_shares`, version 4's floors, both zero, and
+    // version 5's recovery state, `Active`).
+    assert_eq!(m.layout_version, 5);
     assert_eq!(m.debt_shares, 0);
     assert_eq!(m.hedge_floor_bps, [0; 8]);
+    assert_eq!(m.recovery, vigil::RecoveryState::Active);
     assert_eq!(m.positions, margin.positions);
     assert_eq!((m.usdc_funded, m.usdc_defunded), (9, 9));
     b.err(

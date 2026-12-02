@@ -101,3 +101,7 @@ path = "hedge.rs"
 [[test]]
 name = "risk_params"
 path = "risk_params.rs"
+
+[[test]]
+name = "recovery"
+path = "recovery.rs"

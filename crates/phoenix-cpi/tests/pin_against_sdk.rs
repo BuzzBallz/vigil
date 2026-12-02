@@ -1123,3 +1123,67 @@ fn trader_position_decoder_matches_the_sdk() {
         Err(trader::TraderHeaderError::WrongDiscriminant)
     );
 }
+
+#[test]
+fn perp_entry_and_activity_scans_match_the_sdk() {
+    use phoenix_rise_accounts::discriminants::PhoenixAccount;
+    use phoenix_rise_accounts::trader::{Trader, TraderHeader as SdkHeader};
+
+    let mut header: SdkHeader = bytemuck::Zeroable::zeroed();
+    header.discriminant = PhoenixAccount::Trader.tag();
+    header.max_positions = 8;
+    let base = bytemuck::bytes_of(&header).to_vec();
+    let entry = |key: u64, base: i64| -> Vec<u8> {
+        let mut e = vec![0u8; trader::TRADER_POSITION_ENTRY_LEN];
+        e[..8].copy_from_slice(&key.to_le_bytes());
+        e[8..16].copy_from_slice(&base.to_le_bytes());
+        e
+    };
+    let account = |entries: &[(u64, i64)], extra: &[(u64, i64)]| -> Vec<u8> {
+        let mut a = base.clone();
+        a.extend_from_slice(&(entries.len() as u64).to_le_bytes());
+        a.extend_from_slice(&((entries.len() + extra.len()) as u64).to_le_bytes());
+        for (k, b) in entries.iter().chain(extra) {
+            a.extend(entry(*k, *b));
+        }
+        a
+    };
+    // A resting order on perp 2 (an entry at zero base lots, as Phoenix
+    // writes it), a long on perp 0, spot collateral and a locked deposit
+    // (not perps), then a stale slot past `len`.
+    let a = account(
+        &[(2, 0), (0, 50), (0xFFFE_0003, 9), (0xFFFF_0001, 7)],
+        &[(5, -3)],
+    );
+    let sdk: Vec<(u64, i128)> = Trader::try_from_account_bytes(&a)
+        .unwrap()
+        .positions()
+        .map(|(id, p)| (id, p.base_lot_position().as_i128()))
+        .collect();
+    assert_eq!(
+        sdk,
+        vec![(2, 0), (0, 50)],
+        "the SDK lists the zero entry too"
+    );
+    assert_eq!(trader::trader_perp_activity(&a), Ok((2, 1)));
+    assert_eq!(trader::trader_perp_entry(&a, 2), Ok(Some((0, 0))));
+    assert_eq!(trader::trader_perp_entry(&a, 0), Ok(Some((50, 0))));
+    for absent in [1u32, 5, 0xFFFE_0003, 0xFFFF_0001] {
+        assert_eq!(
+            trader::trader_perp_entry(&a, absent),
+            Ok(None),
+            "{absent:#x}"
+        );
+    }
+    // Flat: no perp entry (collateral entries do not count).
+    let flat = account(&[(0xFFFE_0003, 9)], &[(2, -1)]);
+    assert_eq!(trader::trader_perp_activity(&flat), Ok((0, 0)));
+    assert_eq!(trader::trader_perp_entry(&flat, 2), Ok(None));
+    // Malformed: an error, never a panic.
+    let mut over = a.clone();
+    over[224..232].copy_from_slice(&9u64.to_le_bytes());
+    assert_eq!(
+        trader::trader_perp_activity(&over),
+        Err(trader::TraderHeaderError::PositionMapInvalid)
+    );
+}

@@ -27,7 +27,7 @@ use crate::instructions::pool_admin::require_allowlisted;
 // Glob: Anchor's derive for a struct that nests `PhoenixRead` and
 // `HealthAccounts` needs their generated client modules in scope.
 use crate::instructions::view_health::*;
-use crate::state::{Asset, CollateralPosition, MarginAccount, Pool};
+use crate::state::{Asset, CollateralPosition, MarginAccount, Pool, RecoveryState};
 use crate::token_ext::{parse_mint, parse_token_account, ACCOUNT_STATE_FROZEN};
 use crate::valuation::assess_multiplier;
 
@@ -133,7 +133,7 @@ pub struct WithdrawCollateral<'info> {
 
 /// `TransferChecked` of either token program.
 #[allow(clippy::too_many_arguments)]
-fn transfer_checked<'info>(
+pub(crate) fn transfer_checked<'info>(
     token_program: &AccountInfo<'info>,
     source: &AccountInfo<'info>,
     mint: &AccountInfo<'info>,
@@ -271,7 +271,7 @@ pub(crate) fn create_escrow<'info>(
 
 /// Balance of an existing escrow, after checking that it is the margin
 /// account's token account of `mint` under `token_program` and not frozen.
-fn escrow_balance(
+pub(crate) fn escrow_balance(
     escrow: &AccountInfo,
     token_program: &Pubkey,
     mint: &Pubkey,
@@ -446,7 +446,8 @@ fn corporate_action_open(asset: &Asset, mint: &AccountInfo, now: i64) -> Result<
 /// 2 Dec): with debt owed, the asset must be outside any corporate-action
 /// window and `C_init + E ≥ D` must hold **after** the withdrawal. With no
 /// debt it always succeeds. Never paused; works after revocation and
-/// delisting. Remaining accounts (read only with debt): one `(asset, mint)`
+/// delisting. With debt, refused while the account is being swept or swept
+/// (`AccountInRecovery`, until `restore_delegate`). Remaining accounts (read only with debt): one `(asset, mint)`
 /// pair per non-empty position **after** the withdrawal, in slot order, then
 /// Phoenix's GTI list then ATB list.
 pub fn handle_withdraw_collateral<'info>(
@@ -534,6 +535,10 @@ pub fn handle_withdraw_collateral<'info>(
     let now = Clock::get()?.unix_timestamp;
     let debt = accounts.pool.debt_of(&accounts.margin_account, now)?;
     if debt > 0 {
+        require!(
+            accounts.margin_account.recovery == RecoveryState::Active,
+            VigilError::AccountInRecovery
+        );
         require!(
             !corporate_action_open(&accounts.asset, accounts.mint.as_ref(), now)?,
             VigilError::CorporateActionWithdrawalBlocked

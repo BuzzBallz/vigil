@@ -110,7 +110,12 @@ fn the_repository_excludes_exactly_its_out_of_line_test_modules() {
     names.sort();
     assert_eq!(
         names,
-        ["health/tests.rs", "hedge/tests.rs", "lending/tests.rs"]
+        [
+            "health/tests.rs",
+            "hedge/tests.rs",
+            "lending/tests.rs",
+            "recovery/tests.rs"
+        ]
     );
     for file in &files {
         assert!(file.exists(), "{}", file.display());

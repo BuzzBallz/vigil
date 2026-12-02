@@ -447,6 +447,45 @@ impl Desk {
         self.freshen_oracles();
     }
 
+    /// Move the SOL market to `ticks`: the forged oracle price
+    /// ([`Desk::set_price`]) and the fixture's maker levels, cancelled and
+    /// placed again around the new price (bids 40 and 50 SOL at $0.50 and
+    /// $1 below, asks the same above, as the fixture places them around
+    /// $150), so the book follows the price as it does on mainnet. A forged
+    /// oracle alone leaves the makers at $150, and the fixture's spline holds
+    /// no liquidity of its own (`tests/recovery.rs`).
+    pub fn move_price(&mut self, symbol: &str, ticks: u64) {
+        assert_eq!(symbol, "SOL", "maker levels are written for SOL only");
+        // Phoenix's own oracle state first (its mark keeps components the
+        // forged bytes do not reach), then the forged writes on top.
+        let usd = ticks as f64 / 1_000.0;
+        self.world.ctx.update_oracle_prices(&[
+            phoenix_rise_litesvm_test::FixtureOraclePriceUpdate::mark_and_spot_usd(symbol, usd),
+        ]);
+        self.set_price(symbol, Some(ticks));
+        let maker = self.world.ctx.actor_pubkey("orderbookTrader");
+        let trader = self.world.ctx.actor_trader("orderbookTrader");
+        let m = self.world.market(symbol);
+        let cancel = phoenix_cpi::ix::cancel_all(
+            &maker,
+            &trader,
+            &self.world.perp_asset_map,
+            self.world.trader_index.index(),
+            &m.orderbook,
+            &m.spline_collection,
+        );
+        let mut ixs = vec![cancel];
+        for (offset, lots) in [(500u64, 4_000u64), (1_000, 5_000)] {
+            for (bid, price) in [(true, ticks - offset), (false, ticks + offset)] {
+                ixs.push(maker_level(self, &maker, &trader, symbol, bid, price, lots));
+            }
+        }
+        self.world
+            .send_ok("maker levels moved", ixs, "orderbook-trader");
+        // Phoenix rewrote the mark while placing the levels: forge it again.
+        self.freshen_oracles();
+    }
+
     /// Entry index of a fixture perp by symbol.
     pub fn entry_index(&self, symbol: &str) -> u32 {
         let map = self.world.account_data(&self.world.perp_asset_map);
@@ -624,6 +663,46 @@ impl Desk {
         )
     }
 
+    /// `sweep` of the owner's margin account, sent by the keeper; with
+    /// `market`, that fixture market's entry and accounts (step B).
+    pub fn sweep_ix(&self, market: Option<&str>) -> Instruction {
+        let market = market.map(|symbol| (self.entry_index(symbol), self.world.market(symbol)));
+        client::sweep(&self.world, &self.keeper, &self.user, &self.held, market)
+    }
+
+    /// `restore_delegate`, signed by the owner.
+    pub fn restore_ix(&self) -> Instruction {
+        client::restore_delegate(&self.world, &self.user, &self.held)
+    }
+
+    /// The keeper's token account of `mint` (created empty on first use).
+    pub fn keeper_token(&mut self, mint: &MintFixture) -> Pubkey {
+        let keeper = self.keeper;
+        let ata = crate::mints::associated_token_address_for(&keeper, &mint.address, &mint.owner);
+        if self.world.account(&ata).is_none() {
+            self.world
+                .forge_token_balance(SEEDS.keeper, &keeper, &keeper, mint, 0);
+        }
+        ata
+    }
+
+    /// `liquidate(repay)` of the owner's position of `mint`, by the keeper
+    /// (USDC from `keeper_usdc`, collateral into its account of `mint`).
+    pub fn liquidate_ix(&mut self, mint: &MintFixture, repay: u64) -> Instruction {
+        let collateral = self.keeper_token(mint);
+        client::liquidate(
+            &self.world,
+            &self.keeper,
+            &self.keeper_usdc,
+            &collateral,
+            &self.user,
+            &mint.address,
+            &mint.owner,
+            &self.held,
+            repay,
+        )
+    }
+
     /// `set_hedge_floor` of the owner's position of `mint`.
     pub fn floor_ix(&self, mint: &Pubkey, floor_bps: u16) -> Instruction {
         client::set_hedge_floor(&self.world, &self.user, mint, floor_bps)
@@ -646,7 +725,14 @@ impl Desk {
     /// `view_health` as a transaction; returns the decoded answer and its CU.
     pub fn view(&mut self, session_override: Option<u8>) -> (HealthView, u64) {
         let ix = self.view_ix(session_override);
-        let meta = self.world.send_ok("view_health", vec![ix], SEEDS.user);
+        // A budget first (eight positions and a hedge exceed the default
+        // 200,000 units); the view stays last, so its return data is the
+        // transaction's.
+        let meta = self.world.send_ok(
+            "view_health",
+            vec![crate::harness::compute_unit_limit(1_400_000), ix],
+            SEEDS.user,
+        );
         assert_eq!(
             meta.return_data.program_id,
             vigil::ID,
@@ -672,4 +758,36 @@ impl Desk {
     pub fn snapshot(&self, keys: &[Pubkey]) -> Vec<Option<Account>> {
         keys.iter().map(|k| self.world.account(k)).collect()
     }
+}
+
+/// A resting limit order of `trader` (signed by `signer`) on `symbol`.
+fn maker_level(
+    d: &Desk,
+    signer: &Pubkey,
+    trader: &Pubkey,
+    symbol: &str,
+    bid: bool,
+    ticks: u64,
+    lots: u64,
+) -> Instruction {
+    use phoenix_rise_ix::limit_order::{create_place_limit_order_ix, LimitOrderParams};
+    use phoenix_rise_ix::types::Side;
+    let m = d.world.market(symbol);
+    let params = LimitOrderParams::builder()
+        .trader(*signer)
+        .trader_account(*trader)
+        .perp_asset_map(d.world.perp_asset_map)
+        .orderbook(m.orderbook)
+        .spline_collection(m.spline_collection)
+        .global_trader_index(d.world.trader_index.global_trader_index.clone())
+        .active_trader_buffer(d.world.trader_index.active_trader_buffer.clone())
+        .side(if bid { Side::Bid } else { Side::Ask })
+        .price_in_ticks(ticks)
+        .num_base_lots(lots)
+        .symbol(symbol)
+        .build()
+        .expect("limit order params");
+    create_place_limit_order_ix(params)
+        .expect("limit order")
+        .into()
 }

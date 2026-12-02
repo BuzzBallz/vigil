@@ -964,13 +964,15 @@ fn an_asset_listed_before_the_hedging_slice_loads_and_takes_hedge_parameters() {
 }
 
 #[test]
-fn a_version_3_margin_account_is_migrated_to_version_4_with_no_floor() {
+fn a_version_3_margin_account_is_migrated_to_the_current_version_with_no_floor() {
+    // Migrated with the recovery slice: the current layout is version 5
+    // (543 bytes, `recovery` appended), one step from version 3 as before.
     let (mut d, tsla) = desk(100_000 * USDC, 100);
     d.ok("borrow", d.borrow_ix(1_000 * USDC), SEEDS.user);
     let address = d.keys.margin_account;
-    let v4 = d.world.account(&address).unwrap();
-    assert_eq!(v4.data.len(), 542);
-    let mut v3 = v4.clone();
+    let current = d.world.account(&address).unwrap();
+    assert_eq!(current.data.len(), 543);
+    let mut v3 = current.clone();
     v3.data.truncate(vigil::constants::MARGIN_ACCOUNT_V3_LEN);
     v3.data[vigil::constants::MARGIN_ACCOUNT_V1_LEN] = 3;
     v3.lamports = d.world.ctx.svm.minimum_balance_for_rent_exemption(526);
@@ -982,12 +984,12 @@ fn a_version_3_margin_account_is_migrated_to_version_4_with_no_floor() {
     assert!(vigil_tests::harness::instruction_error(&failed).is_some());
     let (keeper, user) = (d.keeper, d.user);
     d.ok(
-        "migrate v3 -> v4",
+        "migrate v3 -> v5",
         client::migrate_margin_account(&d.world, &keeper, &user),
         SEEDS.keeper,
     );
     let migrated = d.world.account(&address).unwrap();
-    assert_eq!(migrated.data.len(), 542);
+    assert_eq!(migrated.data.len(), 543);
     assert_eq!(
         &migrated.data[..vigil::constants::MARGIN_ACCOUNT_V1_LEN],
         &v3.data[..vigil::constants::MARGIN_ACCOUNT_V1_LEN]
@@ -997,7 +999,8 @@ fn a_version_3_margin_account_is_migrated_to_version_4_with_no_floor() {
         &v3.data[vigil::constants::MARGIN_ACCOUNT_V1_LEN + 1..]
     );
     let m = d.margin_state();
-    assert_eq!((m.layout_version, m.hedge_floor_bps), (4, [0; 8]));
+    assert_eq!((m.layout_version, m.hedge_floor_bps), (5, [0; 8]));
+    assert_eq!(m.recovery, vigil::RecoveryState::Active);
     assert!(m.debt_shares > 0, "the debt survived");
     d.ok(
         "floor after migration",

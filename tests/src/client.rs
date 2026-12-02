@@ -403,22 +403,91 @@ pub fn set_hedge_floor(
     )
 }
 
-pub fn revoke_delegate(world: &World, admin: &Pubkey, owner: &Pubkey) -> Instruction {
+/// `sweep(market)` of `owner`'s margin account, sent by `caller`; `held`
+/// are the margin account's non-empty positions in slot order. With
+/// `market`, the perp asset map entry index and its orderbook and spline
+/// collection (step B); without, Anchor's placeholder (the program id) for
+/// both optional accounts.
+pub fn sweep(
+    world: &World,
+    caller: &Pubkey,
+    owner: &Pubkey,
+    held: &[Pubkey],
+    market: Option<(u32, crate::harness::MarketKeys)>,
+) -> Instruction {
     let pool = PoolKeys::derive(&world.usdc_mint);
     let keys = MarginKeys::derive(&pool.pool, owner);
-    instruction(
-        vigil::accounts::RevokeDelegate {
-            admin: *admin,
+    let mut ix = instruction(
+        vigil::accounts::Sweep {
+            caller: *caller,
             pool: pool.pool,
             margin_account: keys.margin_account,
             trade_authority: keys.trade_authority,
-            trade_trader: keys.trade_trader,
-            phoenix_program: PHOENIX_PROGRAM_ID,
-            phoenix_log_authority: PHOENIX_LOG_AUTHORITY,
-            phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
+            cash: cash_path(world, owner),
+            health: health_accounts(world, owner),
+            orderbook: market.map(|(_, m)| m.orderbook),
+            spline_collection: market.map(|(_, m)| m.spline_collection),
         },
-        vigil::instruction::RevokeDelegate {},
-    )
+        vigil::instruction::Sweep {
+            market: market.map(|(i, _)| i),
+        },
+    );
+    ix.accounts.extend(position_pairs(world, held));
+    ix.accounts.extend(world.trader_index.remaining_metas());
+    ix
+}
+
+/// `restore_delegate`, signed by `owner` (the `OwnerCash` accounts;
+/// `owner_usdc` unused).
+pub fn restore_delegate(world: &World, owner: &Pubkey, held: &[Pubkey]) -> Instruction {
+    let mut ix = instruction(
+        owner_cash(world, owner, owner),
+        vigil::instruction::RestoreDelegate {},
+    );
+    ix.accounts.extend(position_pairs(world, held));
+    ix.accounts.extend(index_readonly(&world.trader_index));
+    ix
+}
+
+/// `liquidate(repay_amount)` of `owner`'s position of `mint` (token program
+/// `token_program`), by `liquidator` paying from `liquidator_usdc` and
+/// receiving into `liquidator_collateral`; `held` as [`sweep`].
+#[allow(clippy::too_many_arguments)]
+pub fn liquidate(
+    world: &World,
+    liquidator: &Pubkey,
+    liquidator_usdc: &Pubkey,
+    liquidator_collateral: &Pubkey,
+    owner: &Pubkey,
+    mint: &Pubkey,
+    token_program: &Pubkey,
+    held: &[Pubkey],
+    repay_amount: u64,
+) -> Instruction {
+    let pool = PoolKeys::derive(&world.usdc_mint);
+    let keys = MarginKeys::derive(&pool.pool, owner);
+    let mut ix = instruction(
+        vigil::accounts::Liquidate {
+            liquidator: *liquidator,
+            pool: pool.pool,
+            margin_account: keys.margin_account,
+            asset: asset_address(&pool.pool, mint),
+            mint: *mint,
+            escrow: escrow_address(&keys.margin_account, mint),
+            collateral_token_program: *token_program,
+            liquidator_collateral: *liquidator_collateral,
+            liquidator_usdc: *liquidator_usdc,
+            usdc_mint: world.usdc_mint,
+            usdc_vault: pool.usdc_vault,
+            token_program: SPL_TOKEN_PROGRAM_ID,
+            phoenix: phoenix_read(world),
+            health: health_accounts(world, owner),
+        },
+        vigil::instruction::Liquidate { repay_amount },
+    );
+    ix.accounts.extend(position_pairs(world, held));
+    ix.accounts.extend(index_readonly(&world.trader_index));
+    ix
 }
 
 /// Deserialize an Anchor account of the Vigil program from the world.

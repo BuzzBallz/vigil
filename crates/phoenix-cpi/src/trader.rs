@@ -106,6 +106,12 @@ pub fn trader_base_lots(data: &[u8], asset_id: u32) -> Result<i64, TraderHeaderE
 /// `asset_id` (entry bytes 8..16 and 16..24, both i64); `(0, 0)` when it has
 /// none. Same checks as [`trader_base_lots`].
 pub fn trader_position(data: &[u8], asset_id: u32) -> Result<(i64, i64), TraderHeaderError> {
+    Ok(trader_perp_entry(data, asset_id)?.unwrap_or((0, 0)))
+}
+
+/// The active entries of the position map (header checked as in
+/// [`decode_trader_header`]), 40 bytes each.
+fn position_entries(data: &[u8]) -> Result<&[u8], TraderHeaderError> {
     decode_trader_header(data)?;
     let map = data
         .get(TRADER_POSITION_MAP_OFFSET..TRADER_POSITION_ENTRIES_START)
@@ -120,22 +126,59 @@ pub fn trader_position(data: &[u8], asset_id: u32) -> Result<(i64, i64), TraderH
         .and_then(|n| n.checked_mul(TRADER_POSITION_ENTRY_LEN))
         .and_then(|n| n.checked_add(TRADER_POSITION_ENTRIES_START))
         .ok_or(TraderHeaderError::PositionMapInvalid)?;
-    let entries = data
-        .get(TRADER_POSITION_ENTRIES_START..end)
-        .ok_or(TraderHeaderError::PositionMapInvalid)?;
+    data.get(TRADER_POSITION_ENTRIES_START..end)
+        .ok_or(TraderHeaderError::PositionMapInvalid)
+}
+
+/// Perp entries of the position map as `(asset id, base lots, virtual quote lots)`.
+fn perp_entries(
+    data: &[u8],
+) -> Result<impl Iterator<Item = (u32, i64, i64)> + '_, TraderHeaderError> {
     // `as_chunks` would need a newer toolchain than the SBF one.
     #[allow(clippy::chunks_exact_to_as_chunks)]
-    for entry in entries.chunks_exact(TRADER_POSITION_ENTRY_LEN) {
-        // Truncation to the low 32 bits is the SDK's own reading of the key.
-        let key = u64::from_le_bytes(read_array(entry, 0)) as u32;
-        if key < TRADER_POSITION_ASSET_BOUND && key == asset_id {
-            return Ok((
-                i64::from_le_bytes(read_array(entry, 8)),
-                i64::from_le_bytes(read_array(entry, 16)),
-            ));
+    let entries = position_entries(data)?
+        .chunks_exact(TRADER_POSITION_ENTRY_LEN)
+        .filter_map(|entry| {
+            // Truncation to the low 32 bits is the SDK's own reading of the key.
+            let key = u64::from_le_bytes(read_array(entry, 0)) as u32;
+            (key < TRADER_POSITION_ASSET_BOUND).then(|| {
+                (
+                    key,
+                    i64::from_le_bytes(read_array(entry, 8)),
+                    i64::from_le_bytes(read_array(entry, 16)),
+                )
+            })
+        });
+    Ok(entries)
+}
+
+/// `Some((base lots, virtual quote lots))` when the position map holds an
+/// entry for perp `asset_id`, even at zero base lots (Phoenix keeps one
+/// while the trader has resting orders on that market, executed on the
+/// mainnet binary, `tests/recovery.rs`); `None` when it holds none.
+pub fn trader_perp_entry(
+    data: &[u8],
+    asset_id: u32,
+) -> Result<Option<(i64, i64)>, TraderHeaderError> {
+    Ok(perp_entries(data)?
+        .find(|(key, _, _)| *key == asset_id)
+        .map(|(_, base, quote)| (base, quote)))
+}
+
+/// `(perp entries, perp entries with a non-zero position)` of the position
+/// map. A trader with no perp entry and the HOT capability clear holds no
+/// position and no resting order (Phoenix keeps an entry per market with
+/// resting orders and sets HOT while any order rests).
+pub fn trader_perp_activity(data: &[u8]) -> Result<(u32, u32), TraderHeaderError> {
+    let mut entries = 0u32;
+    let mut open = 0u32;
+    for (_, base, _) in perp_entries(data)? {
+        entries = entries.saturating_add(1);
+        if base != 0 {
+            open = open.saturating_add(1);
         }
     }
-    Ok((0, 0))
+    Ok((entries, open))
 }
 
 /// The header fields Vigil reads.

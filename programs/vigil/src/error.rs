@@ -217,6 +217,41 @@ pub enum VigilError {
     HedgeShrinkUnsafe,
     #[msg("Hedge floor must be at most 10,000 bps, on a position the account holds")]
     InvalidHedgeFloor,
+    // Added with the recovery slice (P09, P11), 2026-12-02. Append only.
+    #[msg("Sweep slippage cap above its maximum")]
+    InvalidSweepSlippage,
+    #[msg("Sweep refused: healthy at maintenance if fully hedged")]
+    SweepNotAllowed,
+    #[msg("Refused while a sweep is open or done")]
+    AccountInRecovery,
+    #[msg("No position or order on this market")]
+    NothingToSweepOnMarket,
+    #[msg("Trading account not flat: sweep its markets first")]
+    TradeAccountNotFlat,
+    #[msg("Market accounts do not match the map entry")]
+    SweepMarketMismatch,
+    #[msg("No fresh price to limit the closing order")]
+    SweepPriceUnavailable,
+    #[msg("Swept: nothing left to do")]
+    NothingToSweep,
+    #[msg("Write-off refused: value can still come back")]
+    WriteOffNotAllowed,
+    #[msg("No sweep to restore from")]
+    RestoreNotAllowed,
+    #[msg("Liquidation only in OPEN, external pricing")]
+    LiquidationOutsideOpen,
+    #[msg("Liquidation refused: stale or deviating price")]
+    LiquidationPriceUnreliable,
+    #[msg("Liquidation refused: corporate action")]
+    LiquidationCorporateAction,
+    #[msg("Liquidation refused: account healthy")]
+    LiquidationAccountHealthy,
+    #[msg("Liquidation refused: not swept")]
+    LiquidationNotSwept,
+    #[msg("Repay above the liquidation cap (in the logs)")]
+    LiquidationAboveCap,
+    #[msg("Liquidation would lower health")]
+    LiquidationLowersHealth,
 }
 
 impl From<crate::sessions::SessionError> for VigilError {

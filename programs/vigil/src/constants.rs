@@ -72,9 +72,10 @@ pub const MAX_CALENDAR_EARLY_CLOSES: usize = 16;
 /// Layout of `MarginAccount` written by this program. Version 1 is the G0
 /// layout without collateral positions, version 2 adds the positions,
 /// version 3 (lender pool) adds `debt_shares`, version 4 (hedging slice)
-/// adds `hedge_floor_bps`; `migrate_margin_account` reallocates a version 1,
-/// 2 or 3 account to this one.
-pub const MARGIN_LAYOUT_VERSION: u8 = 4;
+/// adds `hedge_floor_bps`, version 5 (recovery slice) adds `recovery`;
+/// `migrate_margin_account` reallocates a version 1, 2, 3 or 4 account to
+/// this one.
+pub const MARGIN_LAYOUT_VERSION: u8 = 5;
 /// Size of a version 1 `MarginAccount`, discriminator included: five keys,
 /// two u64 counters, `linked`, four bumps.
 pub const MARGIN_ACCOUNT_V1_LEN: usize = 8 + 5 * 32 + 2 * 8 + 1 + 4;
@@ -83,6 +84,8 @@ pub const MARGIN_ACCOUNT_V1_LEN: usize = 8 + 5 * 32 + 2 * 8 + 1 + 4;
 pub const MARGIN_ACCOUNT_V2_LEN: usize = MARGIN_ACCOUNT_V1_LEN + 1 + MAX_COLLATERAL_POSITIONS * 40;
 /// Size of a version 3 `MarginAccount`: version 2 and `debt_shares: u128`.
 pub const MARGIN_ACCOUNT_V3_LEN: usize = MARGIN_ACCOUNT_V2_LEN + 16;
+/// Size of a version 4 `MarginAccount`: version 3 and `hedge_floor_bps: [u16; 8]`.
+pub const MARGIN_ACCOUNT_V4_LEN: usize = MARGIN_ACCOUNT_V3_LEN + 2 * MAX_COLLATERAL_POSITIONS;
 
 /// Basis points in one.
 pub const BPS: u16 = 10_000;
@@ -147,6 +150,9 @@ pub const LAUNCH_RESERVE_FACTOR_BPS: u16 = 1_000;
 /// pool's utilisation above this, so that hedges keep pool liquidity for
 /// their margin; the hedge instructions are not bound by it.
 pub const LAUNCH_MAX_UTILISATION_BPS: u16 = 5_000;
+/// `sweep`'s slippage cap at launch, bps of the reference price (the hedge
+/// tests' 1%); the admin sets it with `set_lending_params`.
+pub const LAUNCH_SWEEP_SLIPPAGE_BPS: u16 = 100;
 
 // ---------------------------------------------------------------------------
 // Hedging (P10, P12), added 2026-12-02. The seed is frozen like the ones
@@ -164,7 +170,7 @@ pub const MAX_HEDGE_MARGIN_BPS: u16 = 50_000;
 pub const MAX_HEDGE_SLIPPAGE_BPS: u16 = 2_000;
 /// Highest fee `rebalance_hedge` pays its caller, bps of the notional traded.
 pub const MAX_REBALANCE_FEE_BPS: u16 = 100;
-/// Highest liquidation bonus (stored for the liquidation slice), bps.
+/// Highest liquidation bonus, bps.
 pub const MAX_LIQ_BONUS_BPS: u16 = 2_000;
 /// Allowance for Phoenix's taker fee in the cost of a hedge trade, bps of
 /// the notional (mainnet charges 3.5 bps on equity perps, research wave 2).

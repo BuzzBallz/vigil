@@ -65,6 +65,7 @@ use crate::constants::{MARGIN_LAYOUT_VERSION, MAX_COLLATERAL_POSITIONS};
 use crate::error::VigilError;
 use crate::instructions::asset_admin::TOKEN_2022_ID;
 use crate::phoenix::{read_trader, TraderIndexAccounts};
+use crate::recovery::fully_hedged_credit;
 use crate::sessions::{session_state, Session, SessionState};
 use crate::state::{Asset, Calendar, MarginAccount, Pool};
 use crate::valuation::{assess_position, flag, Assessed, ClockInputs, PositionValue, WhatIf};
@@ -87,6 +88,9 @@ pub struct Health {
     pub credit_init_all: u64,
     /// Phoenix's withdrawable collateral of the hedge account (0 when not linked).
     pub withdrawable: u64,
+    /// Maintenance credit with every position fully hedged (the sweep
+    /// condition, `recovery::fully_hedged_credit`).
+    pub credit_maint_hedged: u64,
 }
 
 impl Health {
@@ -144,6 +148,11 @@ impl Health {
     /// `C_maint + E ≥ D`.
     pub fn healthy(&self) -> bool {
         self.margin(self.credit_maint) >= 0
+    }
+
+    /// `C_maint + E − D`.
+    pub fn maint_margin(&self) -> i128 {
+        self.margin(self.credit_maint)
     }
 
     /// `C_init + E − D` with frozen collateral counted: the initial
@@ -313,17 +322,24 @@ pub fn hedge_view<'info>(
     accounts: &HealthAccountInfos<'_, 'info>,
     index: &TraderIndexAccounts<'_, 'info>,
 ) -> Result<ViewMargin> {
-    let instruction = phoenix_cpi::hawkeye::view_margin(
-        accounts.perp_asset_map.key,
-        accounts.hedge_trader.key,
-        index.index(),
-    );
+    view_margin_of(accounts, accounts.hedge_trader, index)
+}
+
+/// Phoenix's margin view of `trader` (the hedge account, or the trading
+/// account for `sweep`), by CPI to Hawkeye `ViewMargin`.
+pub fn view_margin_of<'info>(
+    accounts: &HealthAccountInfos<'_, 'info>,
+    trader: &AccountInfo<'info>,
+    index: &TraderIndexAccounts<'_, 'info>,
+) -> Result<ViewMargin> {
+    let instruction =
+        phoenix_cpi::hawkeye::view_margin(accounts.perp_asset_map.key, trader.key, index.index());
     let mut infos = Vec::with_capacity(5usize.saturating_add(index.len()));
     infos.push(accounts.phoenix_program.clone());
     infos.push(accounts.global_config.clone());
     index.extend_infos(&mut infos);
     infos.push(accounts.perp_asset_map.clone());
-    infos.push(accounts.hedge_trader.clone());
+    infos.push(trader.clone());
     infos.push(accounts.hawkeye_program.clone());
     invoke(&instruction, &infos)?;
     let (program, data) = get_return_data().ok_or(VigilError::HedgeEquityUnavailable)?;
@@ -474,6 +490,14 @@ pub fn evaluate(
         let hedged = apply_hedge(&assessed, &asset, short_lots, entry.tick_size)
             .map_err(|code| error!(code))?;
         health.add(&hedged.value).map_err(|code| error!(code))?;
+        health.credit_maint_hedged = health
+            .credit_maint_hedged
+            .checked_add(fully_hedged_credit(
+                &asset.weights,
+                assessed.rows,
+                assessed.value,
+            ))
+            .ok_or(VigilError::MathOverflow)?;
         if let Some(f) = focus.as_deref_mut() {
             if asset.perp.perp_asset_index == f.perp_index && f.perp_owner.is_none() {
                 f.perp_owner = Some(position.mint);

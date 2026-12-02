@@ -12,7 +12,7 @@ pub mod migrate_margin_account;
 pub mod open_margin_account;
 pub mod pool_admin;
 pub mod rebalance_hedge;
-pub mod revoke_delegate;
+pub mod recovery;
 pub mod valuation;
 pub mod view_health;
 
@@ -28,6 +28,6 @@ pub use migrate_margin_account::*;
 pub use open_margin_account::*;
 pub use pool_admin::*;
 pub use rebalance_hedge::*;
-pub use revoke_delegate::*;
+pub use recovery::*;
 pub use valuation::*;
 pub use view_health::*;

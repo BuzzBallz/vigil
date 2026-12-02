@@ -5,8 +5,9 @@
 //! owner's, gated by the health engine (P07, P08: `health`, `borrow`,
 //! `repay`, `withdraw_from_trade`, `view_health`). The hedge is
 //! `rebalance_hedge`, permissionless, with the owner's carry floor
-//! (`set_hedge_floor`) (P10, P12: `hedge`); `revoke_delegate` stays admin
-//! scaffolding until `sweep` (P09).
+//! (`set_hedge_floor`) (P10, P12: `hedge`). The two recovery paths after the
+//! hedge are `sweep` (with the owner's `restore_delegate`) and `liquidate`
+//! (P09, P11: `recovery`).
 //!
 //! PDAs:
 //! - pool            `["pool", usdc_mint]`
@@ -48,6 +49,7 @@ pub mod hedge;
 pub mod instructions;
 pub mod lending;
 pub mod phoenix;
+pub mod recovery;
 pub mod registry;
 pub mod sessions;
 pub mod state;
@@ -55,7 +57,7 @@ pub mod token_ext;
 pub mod valuation;
 
 pub use instructions::*;
-pub use state::{AssetStatus, HedgeParams, LendingParams, TimeWindow, WeightTable};
+pub use state::{AssetStatus, HedgeParams, LendingParams, RecoveryState, TimeWindow, WeightTable};
 
 // Public key of target/deploy/vigil-keypair.json, the keypair `cargo build-sbf`
 // generated for this spike. Replace it together with the keypair before any
@@ -83,11 +85,6 @@ pub mod vigil {
     /// authority of the trading account. One-shot.
     pub fn link_phoenix(ctx: Context<LinkPhoenix>) -> Result<()> {
         instructions::link_phoenix::handle_link_phoenix(ctx)
-    }
-
-    /// Admin: remove the owner as position authority of the trading account.
-    pub fn revoke_delegate(ctx: Context<RevokeDelegate>) -> Result<()> {
-        instructions::revoke_delegate::handle_revoke_delegate(ctx)
     }
 
     // -- Collateral side ---------------------------------------------------
@@ -350,5 +347,34 @@ pub mod vigil {
     /// Owner: the carry floor of the position of `asset`, bps of its value.
     pub fn set_hedge_floor(ctx: Context<SetHedgeFloor>, floor_bps: u16) -> Result<()> {
         instructions::rebalance_hedge::handle_set_hedge_floor(ctx, floor_bps)
+    }
+
+    // -- Recovery (P09, P11) ------------------------------------------------------
+
+    /// Anyone, called until done: A (healthy at maintenance even fully
+    /// hedged refused) revokes the delegate; B with `market` cancels and
+    /// closes that market of the trading account reduce-only; C with no
+    /// market, once flat, pulls the cash into the pool against the debt; once
+    /// swept with nothing left, writes the debt off. Remaining accounts:
+    /// `(asset, mint)` pairs of the non-empty positions, then GTI list then
+    /// ATB list.
+    pub fn sweep<'info>(ctx: Context<'info, Sweep<'info>>, market: Option<u32>) -> Result<()> {
+        instructions::recovery::handle_sweep(ctx, market)
+    }
+
+    /// Owner: the trading account delegated back once the initial condition
+    /// holds (after a sweep opened). Remaining accounts as `borrow`.
+    pub fn restore_delegate<'info>(ctx: Context<'info, OwnerCash<'info>>) -> Result<()> {
+        instructions::recovery::handle_restore_delegate(ctx)
+    }
+
+    /// Anyone, in `OPEN` on a swept (or never linked) unhealthy account:
+    /// repay up to the cap and receive collateral of `asset` with the bonus.
+    /// Remaining accounts: `(asset, mint)` pairs, then GTI list then ATB list.
+    pub fn liquidate<'info>(
+        ctx: Context<'info, Liquidate<'info>>,
+        repay_amount: u64,
+    ) -> Result<()> {
+        instructions::recovery::handle_liquidate(ctx, repay_amount)
     }
 }

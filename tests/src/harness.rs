@@ -574,7 +574,8 @@ impl World {
     #[allow(clippy::result_large_err)]
     ///
     /// `rebalance_hedge` needs more than the default 200,000 compute units
-    /// (a deposit, an order and up to three Hawkeye views): as any client
+    /// (a deposit, an order and up to three Hawkeye views), and so may
+    /// `sweep`, `liquidate` and `restore_delegate`: as any client
     /// must, a transaction that carries one and no compute-budget
     /// instruction gets `SetComputeUnitLimit(1,400,000)` appended **after**
     /// the others, so instruction indices (and error indices) do not move.
@@ -586,9 +587,14 @@ impl World {
         use anchor_lang::Discriminator;
         let rebalance = instructions.iter().any(|ix| {
             ix.program_id == vigil::ID
-                && ix
-                    .data
-                    .starts_with(vigil::instruction::RebalanceHedge::DISCRIMINATOR)
+                && [
+                    vigil::instruction::RebalanceHedge::DISCRIMINATOR,
+                    vigil::instruction::Sweep::DISCRIMINATOR,
+                    vigil::instruction::Liquidate::DISCRIMINATOR,
+                    vigil::instruction::RestoreDelegate::DISCRIMINATOR,
+                ]
+                .iter()
+                .any(|d| ix.data.starts_with(d))
         });
         let budgeted = instructions
             .iter()
