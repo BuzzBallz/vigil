@@ -1,50 +1,23 @@
 "use client";
 
-import type { MarginAccount } from "@vigil/client";
-import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { fetchMarginAccount } from "../lib/chain.ts";
-import type { Fetched } from "../lib/chain.ts";
 import { shortAddress } from "../lib/format.ts";
-import { useOwner } from "./wallet.tsx";
-
-type State =
-  | { readonly status: "loading" }
-  | { readonly status: "error"; readonly message: string }
-  | { readonly status: "done"; readonly result: Fetched<MarginAccount> };
+import { useOwnerRead } from "./use-owner-read.ts";
 
 export function MarginPanel(): ReactNode {
-  const owner = useOwner();
-  const [state, setState] = useState<State>({ status: "loading" });
-
-  useEffect(() => {
-    if (owner === null) {
-      return;
-    }
-    let current = true;
-    fetchMarginAccount(owner)
-      .then((result) => {
-        if (current) setState({ status: "done", result });
-      })
-      .catch((error: unknown) => {
-        if (current) setState({ status: "error", message: String(error) });
-      });
-    return () => {
-      current = false;
-    };
-  }, [owner]);
-
-  if (owner === null) {
+  const read = useOwnerRead(fetchMarginAccount);
+  if (read.status === "no-wallet") {
     return <p className="muted">Connect a wallet to read your margin account.</p>;
   }
-  if (state.status === "loading") {
+  if (read.status === "loading") {
     return <p className="muted">Reading your margin account…</p>;
   }
-  if (state.status === "error") {
-    return <p className="error">{state.message}</p>;
+  if (read.status === "error") {
+    return <p className="error">{read.message}</p>;
   }
-  const { account, address } = state.result;
+  const { account, address } = read.value;
   if (account === null) {
     return <p className="muted">No margin account yet at {shortAddress(address)}.</p>;
   }

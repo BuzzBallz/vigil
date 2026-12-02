@@ -19,6 +19,7 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
             <nav>
               <strong>Vigil</strong>
               <Link href="/">Home</Link>
+              <Link href="/borrow/clock">Clock</Link>
               <Link href="/risk">Risk</Link>
             </nav>
             <WalletButton />

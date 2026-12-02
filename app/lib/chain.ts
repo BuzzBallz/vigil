@@ -1,16 +1,34 @@
-import { address, createSolanaRpc, fetchEncodedAccount, fetchEncodedAccounts } from "@solana/kit";
+import {
+  address,
+  appendTransactionMessageInstructions,
+  compileTransaction,
+  createSolanaRpc,
+  createTransactionMessage,
+  fetchEncodedAccount,
+  fetchEncodedAccounts,
+  getBase64EncodedWireTransaction,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
 import type { Address, MaybeEncodedAccount } from "@solana/kit";
 import {
   MAINNET_USDC_MINT,
   PROGRAM_ID,
+  buyingPower,
   decodeAsset,
   decodeMarginAccount,
   decodePool,
+  decodeViewCollateral,
   deriveAsset,
+  deriveCalendar,
   deriveMarginAccount,
   derivePool,
+  setComputeUnitLimit,
+  viewCollateralInstruction,
+  viewCollateralUnits,
 } from "@vigil/client";
-import type { Asset, MarginAccount, Pool } from "@vigil/client";
+import type { Asset, BuyingPower, MarginAccount, Pool } from "@vigil/client";
 
 function rpc(): ReturnType<typeof createSolanaRpc> {
   const url = process.env.NEXT_PUBLIC_RPC_URL;
@@ -66,4 +84,66 @@ export async function fetchAssets(mints: readonly string[]): Promise<Fetched<Ass
     address: account.address,
     account: ownedByProgram(account) ? decodeAsset(account.data) : null,
   }));
+}
+
+/**
+ * Simulates `view_collateral` for the owner's margin account and prices the same positions under
+ * the NIGHT and WEEKEND rows. Null: the owner has no margin account.
+ */
+export async function fetchBuyingPower(owner: Address): Promise<BuyingPower | null> {
+  const [{ account: pool }, { account: margin }] = await Promise.all([
+    fetchPool(),
+    fetchMarginAccount(owner),
+  ]);
+  if (pool === null || margin === null) {
+    return null;
+  }
+  const mints = margin.positions.map((position) => position.mint);
+  const assets = await fetchAssets(mints);
+  const listed = assets.map((fetched) => {
+    if (fetched.account === null) {
+      throw new Error(`asset ${fetched.address} is not listed`);
+    }
+    return { address: fetched.address, asset: fetched.account };
+  });
+  const poolPda = await derivePool(programId, MAINNET_USDC_MINT);
+  const marginPda = await deriveMarginAccount(programId, poolPda.address, owner);
+  const calendar = await deriveCalendar(programId, poolPda.address);
+  const { value: blockhash } = await rpc().getLatestBlockhash().send();
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayer(owner, m),
+    (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+    (m) =>
+      appendTransactionMessageInstructions(
+        [
+          setComputeUnitLimit(viewCollateralUnits(mints.length)),
+          viewCollateralInstruction({
+            pool: poolPda.address,
+            marginAccount: marginPda.address,
+            calendar: calendar.address,
+            perpAssetMap: pool.perpAssetMap,
+            positions: listed.map((entry) => ({ asset: entry.address, mint: entry.asset.mint })),
+          }),
+        ],
+        m,
+      ),
+  );
+  const simulation = await rpc()
+    .simulateTransaction(getBase64EncodedWireTransaction(compileTransaction(message)), {
+      encoding: "base64",
+      sigVerify: false,
+      replaceRecentBlockhash: true,
+    })
+    .send();
+  const returned = simulation.value.returnData;
+  if (simulation.value.err !== null || returned === null) {
+    throw new Error(
+      `view_collateral failed: ${(simulation.value.logs ?? []).slice(-3).join(" | ")}`,
+    );
+  }
+  const view = decodeViewCollateral(
+    Uint8Array.from(atob(returned.data[0]), (c) => c.charCodeAt(0)),
+  );
+  return buyingPower(view, new Map(listed.map((entry) => [entry.asset.mint, entry.asset.weights])));
 }
