@@ -16,6 +16,8 @@ export {
 } from "../../../scripts/g0-mainnet/src/pda.ts";
 export type { DerivedAddresses, Pda, Role } from "../../../scripts/g0-mainnet/src/pda.ts";
 
+export const POOL_SEED = "pool";
+export const MARGIN_SEED = "margin";
 export const ASSET_SEED = "asset";
 export const CALENDAR_SEED = "calendar";
 export const ESCROW_SEED = "escrow";
@@ -61,3 +63,14 @@ export const deriveLenderPosition = (
   pool: Address,
   lender: Address,
 ): Promise<Pda> => derive(programId, LENDER_SEED, [pool, lender]);
+
+/** `["pool", usdc_mint]` */
+export const derivePool = (programId: Address, usdcMint: Address): Promise<Pda> =>
+  derive(programId, POOL_SEED, [usdcMint]);
+
+/** `["margin", pool, owner]` */
+export const deriveMarginAccount = (
+  programId: Address,
+  pool: Address,
+  owner: Address,
+): Promise<Pda> => derive(programId, MARGIN_SEED, [pool, owner]);

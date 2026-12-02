@@ -9,6 +9,8 @@ import {
   deriveCalendar,
   deriveEscrow,
   deriveLenderPosition,
+  deriveMarginAccount,
+  derivePool,
 } from "../src/pda.ts";
 import { key } from "./helpers.ts";
 
@@ -21,6 +23,10 @@ describe("addresses of scripts/g0-mainnet", () => {
         address(v.owner),
       );
       expect(derived.pool).toEqual(v.pool);
+      expect(await derivePool(address(v.programId), address(v.usdcMint))).toEqual(v.pool);
+      expect(
+        await deriveMarginAccount(address(v.programId), derived.pool.address, address(v.owner)),
+      ).toEqual(v.marginAccount);
       expect(derived.marginAccount).toEqual(v.marginAccount);
       expect(derived.tradeAuthority).toEqual(v.tradeAuthority);
       expect(derived.hedgeAuthority).toEqual(v.hedgeAuthority);
