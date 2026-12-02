@@ -2,6 +2,10 @@
 
 use anchor_lang::prelude::*;
 
+use crate::constants::{
+    MAX_CALENDAR_CLOSURES, MAX_CALENDAR_EARLY_CLOSES, MAX_COLLATERAL_POSITIONS, MAX_EVENT_WINDOWS,
+};
+
 /// The USDC lender pool and the Phoenix-side addresses it was bound to at creation.
 ///
 /// Gate G0 holds no lending maths yet: no shares, no interest index, no caps.
@@ -31,6 +35,18 @@ pub struct Pool {
     pub bump: u8,
     pub usdc_vault_bump: u8,
     pub phusd_transit_bump: u8,
+    // Collateral side, appended 2026-12-02 (nothing deployed held the old layout).
+    /// Guarded launch: `open_margin_account` and `deposit_collateral` need an
+    /// `Allowed` account. Set at `init_pool`.
+    pub guarded: bool,
+    /// No new collateral deposits. Withdrawals have no pause switch.
+    pub deposits_paused: bool,
+    /// No new borrowing. Stored now; enforced by the borrowing slice (P08).
+    pub borrowing_paused: bool,
+    /// Version of the published `risk-params.json` the weight tables come from (0 = none yet).
+    pub risk_params_version: u32,
+    /// Hash of that `risk-params.json`, set with the weight tables.
+    pub risk_params_hash: [u8; 32],
 }
 
 /// One per (pool, owner): the user's two Phoenix accounts and what was advanced to them.
@@ -55,4 +71,178 @@ pub struct MarginAccount {
     pub trade_bump: u8,
     pub hedge_bump: u8,
     pub trade_phusd_bump: u8,
+    // Layout version 2 (2026-12-02): everything below. A version 1 account
+    // ends here (`MARGIN_ACCOUNT_V1_LEN`) and is brought to version 2 by
+    // `migrate_margin_account`.
+    /// `MARGIN_LAYOUT_VERSION` once written by this program.
+    pub layout_version: u8,
+    /// Escrowed collateral, one slot per mint; an empty slot has the default mint and 0.
+    pub positions: [CollateralPosition; MAX_COLLATERAL_POSITIONS],
+}
+
+/// Raw amount of one collateral mint held in the margin account's escrow for it.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct CollateralPosition {
+    pub mint: Pubkey,
+    /// Raw token units (no decimals, no multiplier) recorded as deposited and not withdrawn.
+    pub amount: u64,
+}
+
+/// What kind of collateral an asset is (spec 6.1).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum AssetClass {
+    Stock,
+    Etf,
+    LeveragedEtf,
+    StakedSol,
+    Gold,
+    TBill,
+}
+
+/// Where the valuation price of an asset comes from (spec 4.1, 4.6).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum ValuationKind {
+    /// Phoenix's index of perp `perp_asset_index` in `PerpAssetMap` (tier 1).
+    PhoenixIndex { perp_asset_index: u32 },
+    /// A rate (e.g. a stake pool's SOL per token) times a Phoenix index (tier 2).
+    /// Laid out now so that `Asset` keeps its size; `list_asset` refuses it
+    /// until the valuation slice reads `rate_account`.
+    RateTimesIndex {
+        perp_asset_index: u32,
+        rate_account: Pubkey,
+    },
+}
+
+/// The Phoenix perp an asset is hedged on. Recorded, not yet verified against
+/// Phoenix (the hedging slice binds orders to it).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub struct PerpLink {
+    /// Index of the perp's entry in Phoenix's `PerpAssetMap`.
+    pub perp_asset_index: u32,
+    pub orderbook: Pubkey,
+    pub spline_collection: Pubkey,
+}
+
+/// Status switches of one asset.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct AssetStatus {
+    /// No new deposits of this asset.
+    pub deposits_paused: bool,
+    /// No new borrowing against this asset (enforced by the borrowing slice).
+    pub borrowing_frozen: bool,
+    /// Withdraw only: no deposit, no borrowing.
+    pub delisted: bool,
+}
+
+/// `[start, end)` in unix seconds.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct TimeWindow {
+    pub start: i64,
+    pub end: i64,
+}
+
+impl TimeWindow {
+    pub fn contains(&self, ts: i64) -> bool {
+        self.start <= ts && ts < self.end
+    }
+}
+
+/// Initial and maintenance weight, in basis points of value.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct WeightPair {
+    pub initial: u16,
+    pub maintenance: u16,
+}
+
+/// One row of the weight table: the unhedged weight per size tier, and the
+/// weight of the hedged slice.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct WeightRow {
+    /// Tier 0: value below `size_thresholds_usd[0]`; tier 1: below
+    /// `size_thresholds_usd[1]`; tier 2: the rest.
+    pub tiers: [WeightPair; 3],
+    /// `w_hedged` (rule B): applies to the slice offset by the hedge.
+    pub hedged: WeightPair,
+}
+
+/// Per-asset weight table (rule A). Rows in the order of `registry::Row`:
+/// `OPEN`, `EXTENDED`, `NIGHT`, `WEEKEND`, `EVENT`.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct WeightTable {
+    /// The two USD thresholds between the three size tiers, in micro-USD
+    /// (USDC atoms), strictly increasing and above zero.
+    pub size_thresholds_usd: [u64; 2],
+    pub rows: [WeightRow; 5],
+}
+
+/// One collateral mint accepted by a pool (spec 4.1). Created and updated by the pool admin.
+#[account]
+#[derive(InitSpace)]
+pub struct Asset {
+    pub pool: Pubkey,
+    pub mint: Pubkey,
+    /// Legacy SPL Token or Token-2022: the owner of `mint`, checked at listing.
+    pub token_program: Pubkey,
+    pub decimals: u8,
+    pub class: AssetClass,
+    /// Issuer, for per-issuer caps (an id the admin assigns; 0 = unassigned).
+    pub issuer_id: u16,
+    pub valuation: ValuationKind,
+    pub perp: PerpLink,
+    pub status: AssetStatus,
+    /// Maximum raw amount escrowed across all margin accounts.
+    pub cap_raw: u64,
+    /// Raw amount escrowed across all margin accounts.
+    pub total_escrowed_raw: u64,
+    /// `risk_params_version` of the pool when `weights` were last written (0 = never).
+    pub params_version: u32,
+    pub weights: WeightTable,
+    /// Scheduled events (earnings), sorted by start; the first
+    /// `event_window_count` entries are set.
+    pub event_windows: [TimeWindow; MAX_EVENT_WINDOWS],
+    pub event_window_count: u8,
+    /// No new borrowing inside it (spec 4.5 `CORPORATE_ACTION`). `{0, 0}` = none.
+    pub corporate_action: TimeWindow,
+    pub bump: u8,
+}
+
+/// NYSE full closures and 13:00 early closes for one pool's exit clock.
+/// Dates are day numbers (days since 1970-01-01, ET calendar days).
+#[account]
+#[derive(InitSpace)]
+pub struct Calendar {
+    pub pool: Pubkey,
+    /// Coverage: every weekday in `[first_day, last_day]` is a trading day
+    /// unless listed. Outside it the exit clock refuses to answer.
+    pub first_day: u32,
+    pub last_day: u32,
+    pub closure_count: u8,
+    pub early_close_count: u8,
+    pub closures: [u32; MAX_CALENDAR_CLOSURES],
+    pub early_closes: [u32; MAX_CALENDAR_EARLY_CLOSES],
+    /// Incremented on every write.
+    pub revision: u32,
+    pub bump: u8,
+}
+
+/// Guarded launch: this owner may open a margin account and deposit.
+/// Revoked by closing it.
+#[account]
+#[derive(InitSpace)]
+pub struct Allowed {
+    pub pool: Pubkey,
+    pub owner: Pubkey,
+    pub bump: u8,
 }

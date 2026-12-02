@@ -69,3 +69,117 @@ pub struct TradeDefunded {
     /// USDC that reached the pool. Lower than `requested` by Phoenix's withdrawal fee, if any.
     pub usdc_received: u64,
 }
+
+// ---------------------------------------------------------------------------
+// Collateral side, 2026-12-02.
+// ---------------------------------------------------------------------------
+
+#[event]
+pub struct PoolSwitchesSet {
+    pub pool: Pubkey,
+    pub guarded: bool,
+    pub deposits_paused: bool,
+    pub borrowing_paused: bool,
+}
+
+#[event]
+pub struct OwnerAllowed {
+    pub pool: Pubkey,
+    pub owner: Pubkey,
+}
+
+#[event]
+pub struct OwnerRevoked {
+    pub pool: Pubkey,
+    pub owner: Pubkey,
+}
+
+#[event]
+pub struct AssetListed {
+    pub pool: Pubkey,
+    pub asset: Pubkey,
+    pub mint: Pubkey,
+    pub token_program: Pubkey,
+    pub decimals: u8,
+}
+
+#[event]
+pub struct AssetConfigSet {
+    pub asset: Pubkey,
+    pub deposits_paused: bool,
+    pub borrowing_frozen: bool,
+    pub delisted: bool,
+    pub cap_raw: u64,
+}
+
+#[event]
+pub struct WeightTableSet {
+    pub asset: Pubkey,
+    pub risk_params_version: u32,
+    pub risk_params_hash: [u8; 32],
+}
+
+/// The pool's published risk parameters changed (a higher version).
+#[event]
+pub struct RiskParamsUpdated {
+    pub pool: Pubkey,
+    pub risk_params_version: u32,
+    pub risk_params_hash: [u8; 32],
+}
+
+#[event]
+pub struct EventWindowsSet {
+    pub asset: Pubkey,
+    pub count: u8,
+}
+
+#[event]
+pub struct EventWindowsPruned {
+    pub asset: Pubkey,
+    pub removed: u8,
+    pub remaining: u8,
+}
+
+#[event]
+pub struct CorporateActionWindowSet {
+    pub asset: Pubkey,
+    pub start: i64,
+    pub end: i64,
+}
+
+#[event]
+pub struct CalendarUpdated {
+    pub calendar: Pubkey,
+    pub first_day: u32,
+    pub last_day: u32,
+    pub closures: u8,
+    pub early_closes: u8,
+    pub revision: u32,
+}
+
+#[event]
+pub struct MarginAccountMigrated {
+    pub margin_account: Pubkey,
+    pub layout_version: u8,
+}
+
+#[event]
+pub struct CollateralDeposited {
+    pub margin_account: Pubkey,
+    pub mint: Pubkey,
+    /// Raw amount the owner sent.
+    pub amount: u64,
+    /// Raw amount that reached the escrow and was recorded.
+    pub received: u64,
+    /// The position after the deposit.
+    pub position: u64,
+}
+
+#[event]
+pub struct CollateralWithdrawn {
+    pub margin_account: Pubkey,
+    pub mint: Pubkey,
+    pub amount: u64,
+    /// The position after the withdrawal.
+    pub position: u64,
+}

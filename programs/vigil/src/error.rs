@@ -66,4 +66,91 @@ pub enum VigilError {
     TraderIndexNotOwnedByPhoenix,
     #[msg("A global trader index or active trader buffer account is not writable")]
     TraderIndexNotWritable,
+    // Added with the collateral side (registry, calendar, escrow, allowlist), 2026-12-02. Append only.
+    #[msg("No asset account is listed for this mint in this pool")]
+    AssetNotListed,
+    #[msg("Deposits of this asset are paused")]
+    AssetDepositsPaused,
+    #[msg("This asset is delisted: withdrawals only")]
+    AssetDelisted,
+    #[msg("Collateral deposits are paused for the pool")]
+    PoolDepositsPaused,
+    #[msg("The owner is not on the pool's allowlist")]
+    NotAllowlisted,
+    #[msg("Mint account is not owned by the asset's token program")]
+    MintNotOwnedByTokenProgram,
+    #[msg("Token program is not the asset's token program")]
+    TokenProgramMismatch,
+    #[msg("Mint account data is not an initialized SPL Token or Token-2022 mint")]
+    MintDataInvalid,
+    #[msg("The mint has a transfer-hook program set")]
+    TransferHookSet,
+    #[msg("The mint is paused")]
+    MintPaused,
+    #[msg("The escrow token account is frozen")]
+    EscrowFrozen,
+    #[msg("The escrow token account is not the margin account's account for this mint")]
+    EscrowInvalid,
+    #[msg("Deposit would exceed the asset's cap")]
+    CapExceeded,
+    #[msg("The margin account already holds the maximum number of collateral mints")]
+    TooManyCollateralPositions,
+    #[msg("Withdrawal exceeds the collateral recorded for this mint")]
+    InsufficientCollateral,
+    #[msg("USDC advanced to Phoenix has not all come back: withdrawal blocked")]
+    FundingOutstanding,
+    #[msg("Token account is not the owner's account for this mint")]
+    TokenAccountMismatch,
+    #[msg("Margin account has the old layout: call migrate_margin_account first")]
+    MarginLayoutOutdated,
+    #[msg("Margin account already has the current layout")]
+    MarginAlreadyMigrated,
+    #[msg("Account is not a version 1 margin account of this pool and owner")]
+    MarginAccountInvalid,
+    #[msg("Size thresholds must be above zero and strictly increasing")]
+    InvalidSizeThresholds,
+    #[msg("A weight is above 10,000 bps")]
+    WeightAboveOne,
+    #[msg("An initial weight is above its maintenance weight")]
+    InitialAboveMaintenance,
+    #[msg("A weight increases with the size tier")]
+    WeightIncreasesWithSize,
+    #[msg("A hedged weight is below the unhedged weight of its row")]
+    HedgedBelowUnhedged,
+    #[msg("Risk parameters version is older than the pool's")]
+    RiskParamsVersionRegressed,
+    #[msg("Same risk parameters version with a different hash")]
+    RiskParamsHashMismatch,
+    #[msg("A time window must start before it ends")]
+    InvalidTimeWindow,
+    #[msg("Event windows must be sorted by start, starts unique")]
+    EventWindowsNotSorted,
+    #[msg("More event windows than an asset can hold")]
+    TooManyEventWindows,
+    #[msg("Calendar coverage must start on or before its end and may only grow")]
+    InvalidCalendarCoverage,
+    #[msg("Calendar dates must be sorted and unique")]
+    CalendarDatesNotSorted,
+    #[msg("A calendar date falls on a Saturday or Sunday")]
+    CalendarWeekendDate,
+    #[msg("A calendar date is outside the coverage it is written with")]
+    CalendarDateOutsideCoverage,
+    #[msg("A date is both a full closure and an early close")]
+    CalendarDateInBothLists,
+    #[msg("More calendar dates than the account can hold")]
+    CalendarCapacityExceeded,
+    #[msg("Valuation kind not supported yet")]
+    ValuationNotSupported,
+    #[msg("The calendar does not cover this time: no session, borrowing frozen")]
+    CalendarNotCovered,
+    #[msg("The mint's ScaledUiAmount multiplier is not a positive finite number")]
+    InvalidMultiplier,
+}
+
+impl From<crate::sessions::SessionError> for VigilError {
+    fn from(_: crate::sessions::SessionError) -> Self {
+        // Both causes (a weekday outside the coverage, a timestamp outside
+        // 1970 to 9999) mean the same thing to a caller: no session.
+        VigilError::CalendarNotCovered
+    }
 }

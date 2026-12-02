@@ -8,6 +8,183 @@
   },
   "instructions": [
     {
+      "name": "allow_owner",
+      "docs": [
+        "Admin: allowlist `owner` (creates `[\"allowed\", pool, owner]`)."
+      ],
+      "discriminator": [
+        139,
+        245,
+        245,
+        51,
+        210,
+        14,
+        144,
+        251
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "allowed",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "arg",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "owner",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "append_calendar",
+      "docs": [
+        "Admin: extend the calendar's coverage with dates after the old coverage."
+      ],
+      "discriminator": [
+        9,
+        228,
+        74,
+        134,
+        86,
+        177,
+        118,
+        18
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "calendar"
+          ]
+        },
+        {
+          "name": "calendar",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  108,
+                  101,
+                  110,
+                  100,
+                  97,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "new_last_day",
+          "type": "u32"
+        },
+        {
+          "name": "closures",
+          "type": {
+            "vec": "u32"
+          }
+        },
+        {
+          "name": "early_closes",
+          "type": {
+            "vec": "u32"
+          }
+        }
+      ]
+    },
+    {
       "name": "defund",
       "docs": [
         "Admin: Phoenix withdraw from the trading account -> Ember -> pool USDC.",
@@ -174,6 +351,187 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "deposit_collateral",
+      "docs": [
+        "Owner: move `amount` raw tokens of a listed mint into the margin",
+        "account's escrow (created on first deposit)."
+      ],
+      "discriminator": [
+        156,
+        131,
+        142,
+        116,
+        146,
+        247,
+        162,
+        120
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "docs": [
+            "Owner of the margin account and of `source`; pays the escrow's rent on first deposit."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "margin_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "allowed",
+          "docs": [
+            "may not exist."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset",
+          "docs": [
+            "does not exist; read and written by the handler."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "source",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  115,
+                  99,
+                  114,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "margin_account"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": [
@@ -516,6 +874,104 @@
       ]
     },
     {
+      "name": "init_calendar",
+      "docs": [
+        "Admin: create the pool's calendar."
+      ],
+      "discriminator": [
+        178,
+        150,
+        90,
+        163,
+        154,
+        72,
+        222,
+        102
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "calendar",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  108,
+                  101,
+                  110,
+                  100,
+                  97,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "first_day",
+          "type": "u32"
+        },
+        {
+          "name": "last_day",
+          "type": "u32"
+        },
+        {
+          "name": "closures",
+          "type": {
+            "vec": "u32"
+          }
+        },
+        {
+          "name": "early_closes",
+          "type": {
+            "vec": "u32"
+          }
+        }
+      ]
+    },
+    {
       "name": "init_pool",
       "docs": [
         "Create the pool for one USDC mint, with its USDC account and its PhUSD",
@@ -829,6 +1285,181 @@
         {
           "name": "phoenix_global_config",
           "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "list_asset",
+      "docs": [
+        "Admin: list a collateral mint (legacy SPL Token or Token-2022)."
+      ],
+      "discriminator": [
+        11,
+        25,
+        254,
+        205,
+        61,
+        252,
+        23,
+        15
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "ListAssetParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "migrate_margin_account",
+      "docs": [
+        "Anyone: reallocate a version 1 margin account to the current layout."
+      ],
+      "discriminator": [
+        112,
+        121,
+        150,
+        5,
+        134,
+        49,
+        5,
+        125
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "Pays the rent of the added bytes."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner"
+        },
+        {
+          "name": "margin_account",
+          "docs": [
+            "pool and owner fields), and by its seeds here."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": []
@@ -1265,9 +1896,183 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "allowed",
+          "docs": [
+            "may not exist otherwise. Appended last so that the accounts above keep",
+            "their positions."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
         }
       ],
       "args": []
+    },
+    {
+      "name": "prune_event_windows",
+      "docs": [
+        "Anyone: drop an asset's event windows that have ended."
+      ],
+      "discriminator": [
+        8,
+        124,
+        19,
+        180,
+        0,
+        104,
+        219,
+        150
+      ],
+      "accounts": [
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "asset.pool",
+                "account": "Asset"
+              },
+              {
+                "kind": "account",
+                "path": "asset.mint",
+                "account": "Asset"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "replace_calendar",
+      "docs": [
+        "Admin: replace the calendar's coverage and dates."
+      ],
+      "discriminator": [
+        80,
+        9,
+        245,
+        147,
+        210,
+        153,
+        142,
+        132
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "calendar"
+          ]
+        },
+        {
+          "name": "calendar",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  108,
+                  101,
+                  110,
+                  100,
+                  97,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "first_day",
+          "type": "u32"
+        },
+        {
+          "name": "last_day",
+          "type": "u32"
+        },
+        {
+          "name": "closures",
+          "type": {
+            "vec": "u32"
+          }
+        },
+        {
+          "name": "early_closes",
+          "type": {
+            "vec": "u32"
+          }
+        }
+      ]
     },
     {
       "name": "revoke_delegate",
@@ -1387,9 +2192,707 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "revoke_owner",
+      "docs": [
+        "Admin: remove an owner from the allowlist (closes its `Allowed` account)."
+      ],
+      "discriminator": [
+        200,
+        153,
+        193,
+        64,
+        89,
+        13,
+        26,
+        48
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "docs": [
+            "Receives the account's rent."
+          ],
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "allowed"
+          ]
+        },
+        {
+          "name": "allowed",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "allowed.owner",
+                "account": "Allowed"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "set_asset_config",
+      "docs": [
+        "Admin: an asset's status switches and cap."
+      ],
+      "discriminator": [
+        110,
+        198,
+        171,
+        111,
+        60,
+        234,
+        8,
+        197
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "asset.mint",
+                "account": "Asset"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "status",
+          "type": {
+            "defined": {
+              "name": "AssetStatus"
+            }
+          }
+        },
+        {
+          "name": "cap_raw",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_corporate_action_window",
+      "docs": [
+        "Admin: an asset's corporate-action window (`{0, 0}` clears it)."
+      ],
+      "discriminator": [
+        106,
+        7,
+        19,
+        198,
+        90,
+        61,
+        49,
+        137
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "asset.mint",
+                "account": "Asset"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": {
+            "defined": {
+              "name": "TimeWindow"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_event_windows",
+      "docs": [
+        "Admin: replace an asset's event windows (at most 8, sorted)."
+      ],
+      "discriminator": [
+        120,
+        190,
+        140,
+        98,
+        88,
+        25,
+        224,
+        17
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "asset.mint",
+                "account": "Asset"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "windows",
+          "type": {
+            "vec": {
+              "defined": {
+                "name": "TimeWindow"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_pool_switches",
+      "docs": [
+        "Admin: the guarded-launch flag and the pause switches. Withdrawals",
+        "have no switch."
+      ],
+      "discriminator": [
+        125,
+        15,
+        90,
+        117,
+        249,
+        149,
+        139,
+        52
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "guarded",
+          "type": "bool"
+        },
+        {
+          "name": "deposits_paused",
+          "type": "bool"
+        },
+        {
+          "name": "borrowing_paused",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "set_weight_table",
+      "docs": [
+        "Admin: an asset's weight table, under a published risk-parameters version and hash."
+      ],
+      "discriminator": [
+        223,
+        201,
+        232,
+        239,
+        211,
+        104,
+        212,
+        91
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "asset.mint",
+                "account": "Asset"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "table",
+          "type": {
+            "defined": {
+              "name": "WeightTable"
+            }
+          }
+        },
+        {
+          "name": "risk_params_version",
+          "type": "u32"
+        },
+        {
+          "name": "risk_params_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "withdraw_collateral",
+      "docs": [
+        "Owner: move `amount` raw tokens back from the escrow. Interim rule",
+        "until the health engine: allowed only with no USDC outstanding on Phoenix."
+      ],
+      "discriminator": [
+        115,
+        135,
+        168,
+        106,
+        139,
+        214,
+        138,
+        150
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "asset.mint",
+                "account": "Asset"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  115,
+                  99,
+                  114,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "margin_account"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
     }
   ],
   "accounts": [
+    {
+      "name": "Allowed",
+      "discriminator": [
+        222,
+        158,
+        208,
+        204,
+        168,
+        6,
+        209,
+        71
+      ]
+    },
+    {
+      "name": "Asset",
+      "discriminator": [
+        234,
+        180,
+        241,
+        252,
+        139,
+        224,
+        160,
+        8
+      ]
+    },
+    {
+      "name": "Calendar",
+      "discriminator": [
+        157,
+        240,
+        186,
+        57,
+        213,
+        147,
+        151,
+        46
+      ]
+    },
     {
       "name": "MarginAccount",
       "discriminator": [
@@ -1419,6 +2922,84 @@
   ],
   "events": [
     {
+      "name": "AssetConfigSet",
+      "discriminator": [
+        197,
+        187,
+        235,
+        175,
+        228,
+        138,
+        4,
+        78
+      ]
+    },
+    {
+      "name": "AssetListed",
+      "discriminator": [
+        39,
+        64,
+        97,
+        162,
+        189,
+        150,
+        150,
+        2
+      ]
+    },
+    {
+      "name": "CalendarUpdated",
+      "discriminator": [
+        141,
+        237,
+        106,
+        247,
+        70,
+        74,
+        71,
+        64
+      ]
+    },
+    {
+      "name": "CollateralDeposited",
+      "discriminator": [
+        244,
+        62,
+        77,
+        11,
+        135,
+        112,
+        61,
+        96
+      ]
+    },
+    {
+      "name": "CollateralWithdrawn",
+      "discriminator": [
+        51,
+        224,
+        133,
+        106,
+        74,
+        173,
+        72,
+        82
+      ]
+    },
+    {
+      "name": "CorporateActionWindowSet",
+      "discriminator": [
+        206,
+        231,
+        200,
+        69,
+        106,
+        83,
+        199,
+        225
+      ]
+    },
+    {
       "name": "DelegateRevoked",
       "discriminator": [
         10,
@@ -1432,6 +3013,32 @@
       ]
     },
     {
+      "name": "EventWindowsPruned",
+      "discriminator": [
+        226,
+        49,
+        22,
+        33,
+        33,
+        231,
+        28,
+        62
+      ]
+    },
+    {
+      "name": "EventWindowsSet",
+      "discriminator": [
+        27,
+        52,
+        181,
+        69,
+        7,
+        211,
+        81,
+        160
+      ]
+    },
+    {
       "name": "HedgeOrderPlaced",
       "discriminator": [
         216,
@@ -1442,6 +3049,19 @@
         90,
         27,
         110
+      ]
+    },
+    {
+      "name": "MarginAccountMigrated",
+      "discriminator": [
+        244,
+        29,
+        61,
+        94,
+        129,
+        15,
+        140,
+        161
       ]
     },
     {
@@ -1484,6 +3104,32 @@
       ]
     },
     {
+      "name": "OwnerAllowed",
+      "discriminator": [
+        144,
+        88,
+        165,
+        187,
+        189,
+        212,
+        209,
+        64
+      ]
+    },
+    {
+      "name": "OwnerRevoked",
+      "discriminator": [
+        208,
+        140,
+        207,
+        175,
+        251,
+        208,
+        40,
+        214
+      ]
+    },
+    {
       "name": "PhoenixLinked",
       "discriminator": [
         52,
@@ -1510,6 +3156,32 @@
       ]
     },
     {
+      "name": "PoolSwitchesSet",
+      "discriminator": [
+        33,
+        233,
+        122,
+        48,
+        31,
+        52,
+        64,
+        126
+      ]
+    },
+    {
+      "name": "RiskParamsUpdated",
+      "discriminator": [
+        13,
+        201,
+        152,
+        77,
+        10,
+        32,
+        189,
+        242
+      ]
+    },
+    {
       "name": "TradeDefunded",
       "discriminator": [
         124,
@@ -1533,6 +3205,19 @@
         251,
         71,
         37
+      ]
+    },
+    {
+      "name": "WeightTableSet",
+      "discriminator": [
+        173,
+        161,
+        167,
+        100,
+        164,
+        173,
+        140,
+        0
       ]
     }
   ],
@@ -1686,9 +3371,682 @@
       "code": 6029,
       "name": "TraderIndexNotWritable",
       "msg": "A global trader index or active trader buffer account is not writable"
+    },
+    {
+      "code": 6030,
+      "name": "AssetNotListed",
+      "msg": "No asset account is listed for this mint in this pool"
+    },
+    {
+      "code": 6031,
+      "name": "AssetDepositsPaused",
+      "msg": "Deposits of this asset are paused"
+    },
+    {
+      "code": 6032,
+      "name": "AssetDelisted",
+      "msg": "This asset is delisted: withdrawals only"
+    },
+    {
+      "code": 6033,
+      "name": "PoolDepositsPaused",
+      "msg": "Collateral deposits are paused for the pool"
+    },
+    {
+      "code": 6034,
+      "name": "NotAllowlisted",
+      "msg": "The owner is not on the pool's allowlist"
+    },
+    {
+      "code": 6035,
+      "name": "MintNotOwnedByTokenProgram",
+      "msg": "Mint account is not owned by the asset's token program"
+    },
+    {
+      "code": 6036,
+      "name": "TokenProgramMismatch",
+      "msg": "Token program is not the asset's token program"
+    },
+    {
+      "code": 6037,
+      "name": "MintDataInvalid",
+      "msg": "Mint account data is not an initialized SPL Token or Token-2022 mint"
+    },
+    {
+      "code": 6038,
+      "name": "TransferHookSet",
+      "msg": "The mint has a transfer-hook program set"
+    },
+    {
+      "code": 6039,
+      "name": "MintPaused",
+      "msg": "The mint is paused"
+    },
+    {
+      "code": 6040,
+      "name": "EscrowFrozen",
+      "msg": "The escrow token account is frozen"
+    },
+    {
+      "code": 6041,
+      "name": "EscrowInvalid",
+      "msg": "The escrow token account is not the margin account's account for this mint"
+    },
+    {
+      "code": 6042,
+      "name": "CapExceeded",
+      "msg": "Deposit would exceed the asset's cap"
+    },
+    {
+      "code": 6043,
+      "name": "TooManyCollateralPositions",
+      "msg": "The margin account already holds the maximum number of collateral mints"
+    },
+    {
+      "code": 6044,
+      "name": "InsufficientCollateral",
+      "msg": "Withdrawal exceeds the collateral recorded for this mint"
+    },
+    {
+      "code": 6045,
+      "name": "FundingOutstanding",
+      "msg": "USDC advanced to Phoenix has not all come back: withdrawal blocked"
+    },
+    {
+      "code": 6046,
+      "name": "TokenAccountMismatch",
+      "msg": "Token account is not the owner's account for this mint"
+    },
+    {
+      "code": 6047,
+      "name": "MarginLayoutOutdated",
+      "msg": "Margin account has the old layout: call migrate_margin_account first"
+    },
+    {
+      "code": 6048,
+      "name": "MarginAlreadyMigrated",
+      "msg": "Margin account already has the current layout"
+    },
+    {
+      "code": 6049,
+      "name": "MarginAccountInvalid",
+      "msg": "Account is not a version 1 margin account of this pool and owner"
+    },
+    {
+      "code": 6050,
+      "name": "InvalidSizeThresholds",
+      "msg": "Size thresholds must be above zero and strictly increasing"
+    },
+    {
+      "code": 6051,
+      "name": "WeightAboveOne",
+      "msg": "A weight is above 10,000 bps"
+    },
+    {
+      "code": 6052,
+      "name": "InitialAboveMaintenance",
+      "msg": "An initial weight is above its maintenance weight"
+    },
+    {
+      "code": 6053,
+      "name": "WeightIncreasesWithSize",
+      "msg": "A weight increases with the size tier"
+    },
+    {
+      "code": 6054,
+      "name": "HedgedBelowUnhedged",
+      "msg": "A hedged weight is below the unhedged weight of its row"
+    },
+    {
+      "code": 6055,
+      "name": "RiskParamsVersionRegressed",
+      "msg": "Risk parameters version is older than the pool's"
+    },
+    {
+      "code": 6056,
+      "name": "RiskParamsHashMismatch",
+      "msg": "Same risk parameters version with a different hash"
+    },
+    {
+      "code": 6057,
+      "name": "InvalidTimeWindow",
+      "msg": "A time window must start before it ends"
+    },
+    {
+      "code": 6058,
+      "name": "EventWindowsNotSorted",
+      "msg": "Event windows must be sorted by start, starts unique"
+    },
+    {
+      "code": 6059,
+      "name": "TooManyEventWindows",
+      "msg": "More event windows than an asset can hold"
+    },
+    {
+      "code": 6060,
+      "name": "InvalidCalendarCoverage",
+      "msg": "Calendar coverage must start on or before its end and may only grow"
+    },
+    {
+      "code": 6061,
+      "name": "CalendarDatesNotSorted",
+      "msg": "Calendar dates must be sorted and unique"
+    },
+    {
+      "code": 6062,
+      "name": "CalendarWeekendDate",
+      "msg": "A calendar date falls on a Saturday or Sunday"
+    },
+    {
+      "code": 6063,
+      "name": "CalendarDateOutsideCoverage",
+      "msg": "A calendar date is outside the coverage it is written with"
+    },
+    {
+      "code": 6064,
+      "name": "CalendarDateInBothLists",
+      "msg": "A date is both a full closure and an early close"
+    },
+    {
+      "code": 6065,
+      "name": "CalendarCapacityExceeded",
+      "msg": "More calendar dates than the account can hold"
+    },
+    {
+      "code": 6066,
+      "name": "ValuationNotSupported",
+      "msg": "Valuation kind not supported yet"
+    },
+    {
+      "code": 6067,
+      "name": "CalendarNotCovered",
+      "msg": "The calendar does not cover this time: no session, borrowing frozen"
+    },
+    {
+      "code": 6068,
+      "name": "InvalidMultiplier",
+      "msg": "The mint's ScaledUiAmount multiplier is not a positive finite number"
     }
   ],
   "types": [
+    {
+      "name": "Allowed",
+      "docs": [
+        "Guarded launch: this owner may open a margin account and deposit.",
+        "Revoked by closing it."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Asset",
+      "docs": [
+        "One collateral mint accepted by a pool (spec 4.1). Created and updated by the pool admin."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "token_program",
+            "docs": [
+              "Legacy SPL Token or Token-2022: the owner of `mint`, checked at listing."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "decimals",
+            "type": "u8"
+          },
+          {
+            "name": "class",
+            "type": {
+              "defined": {
+                "name": "AssetClass"
+              }
+            }
+          },
+          {
+            "name": "issuer_id",
+            "docs": [
+              "Issuer, for per-issuer caps (an id the admin assigns; 0 = unassigned)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "valuation",
+            "type": {
+              "defined": {
+                "name": "ValuationKind"
+              }
+            }
+          },
+          {
+            "name": "perp",
+            "type": {
+              "defined": {
+                "name": "PerpLink"
+              }
+            }
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "AssetStatus"
+              }
+            }
+          },
+          {
+            "name": "cap_raw",
+            "docs": [
+              "Maximum raw amount escrowed across all margin accounts."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_escrowed_raw",
+            "docs": [
+              "Raw amount escrowed across all margin accounts."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "params_version",
+            "docs": [
+              "`risk_params_version` of the pool when `weights` were last written (0 = never)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "weights",
+            "type": {
+              "defined": {
+                "name": "WeightTable"
+              }
+            }
+          },
+          {
+            "name": "event_windows",
+            "docs": [
+              "Scheduled events (earnings), sorted by start; the first",
+              "`event_window_count` entries are set."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "TimeWindow"
+                  }
+                },
+                8
+              ]
+            }
+          },
+          {
+            "name": "event_window_count",
+            "type": "u8"
+          },
+          {
+            "name": "corporate_action",
+            "docs": [
+              "No new borrowing inside it (spec 4.5 `CORPORATE_ACTION`). `{0, 0}` = none."
+            ],
+            "type": {
+              "defined": {
+                "name": "TimeWindow"
+              }
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AssetClass",
+      "docs": [
+        "What kind of collateral an asset is (spec 6.1)."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Stock"
+          },
+          {
+            "name": "Etf"
+          },
+          {
+            "name": "LeveragedEtf"
+          },
+          {
+            "name": "StakedSol"
+          },
+          {
+            "name": "Gold"
+          },
+          {
+            "name": "TBill"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AssetConfigSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "deposits_paused",
+            "type": "bool"
+          },
+          {
+            "name": "borrowing_frozen",
+            "type": "bool"
+          },
+          {
+            "name": "delisted",
+            "type": "bool"
+          },
+          {
+            "name": "cap_raw",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AssetListed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "token_program",
+            "type": "pubkey"
+          },
+          {
+            "name": "decimals",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AssetStatus",
+      "docs": [
+        "Status switches of one asset."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "deposits_paused",
+            "docs": [
+              "No new deposits of this asset."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "borrowing_frozen",
+            "docs": [
+              "No new borrowing against this asset (enforced by the borrowing slice)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "delisted",
+            "docs": [
+              "Withdraw only: no deposit, no borrowing."
+            ],
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Calendar",
+      "docs": [
+        "NYSE full closures and 13:00 early closes for one pool's exit clock.",
+        "Dates are day numbers (days since 1970-01-01, ET calendar days)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "first_day",
+            "docs": [
+              "Coverage: every weekday in `[first_day, last_day]` is a trading day",
+              "unless listed. Outside it the exit clock refuses to answer."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "last_day",
+            "type": "u32"
+          },
+          {
+            "name": "closure_count",
+            "type": "u8"
+          },
+          {
+            "name": "early_close_count",
+            "type": "u8"
+          },
+          {
+            "name": "closures",
+            "type": {
+              "array": [
+                "u32",
+                48
+              ]
+            }
+          },
+          {
+            "name": "early_closes",
+            "type": {
+              "array": [
+                "u32",
+                16
+              ]
+            }
+          },
+          {
+            "name": "revision",
+            "docs": [
+              "Incremented on every write."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CalendarUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "calendar",
+            "type": "pubkey"
+          },
+          {
+            "name": "first_day",
+            "type": "u32"
+          },
+          {
+            "name": "last_day",
+            "type": "u32"
+          },
+          {
+            "name": "closures",
+            "type": "u8"
+          },
+          {
+            "name": "early_closes",
+            "type": "u8"
+          },
+          {
+            "name": "revision",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CollateralDeposited",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "docs": [
+              "Raw amount the owner sent."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "received",
+            "docs": [
+              "Raw amount that reached the escrow and was recorded."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "position",
+            "docs": [
+              "The position after the deposit."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CollateralPosition",
+      "docs": [
+        "Raw amount of one collateral mint held in the margin account's escrow for it."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "docs": [
+              "Raw token units (no decimals, no multiplier) recorded as deposited and not withdrawn."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CollateralWithdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "position",
+            "docs": [
+              "The position after the withdrawal."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CorporateActionWindowSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "start",
+            "type": "i64"
+          },
+          {
+            "name": "end",
+            "type": "i64"
+          }
+        ]
+      }
+    },
     {
       "name": "DelegateRevoked",
       "type": {
@@ -1701,6 +4059,42 @@
           {
             "name": "trade_trader",
             "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EventWindowsPruned",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "removed",
+            "type": "u8"
+          },
+          {
+            "name": "remaining",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EventWindowsSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "count",
+            "type": "u8"
           }
         ]
       }
@@ -1733,6 +4127,49 @@
           {
             "name": "reduce_only",
             "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ListAssetParams",
+      "docs": [
+        "Arguments of `list_asset`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "class",
+            "type": {
+              "defined": {
+                "name": "AssetClass"
+              }
+            }
+          },
+          {
+            "name": "issuer_id",
+            "type": "u16"
+          },
+          {
+            "name": "valuation",
+            "type": {
+              "defined": {
+                "name": "ValuationKind"
+              }
+            }
+          },
+          {
+            "name": "perp",
+            "type": {
+              "defined": {
+                "name": "PerpLink"
+              }
+            }
+          },
+          {
+            "name": "cap_raw",
+            "type": "u64"
           }
         ]
       }
@@ -1809,6 +4246,45 @@
           },
           {
             "name": "trade_phusd_bump",
+            "type": "u8"
+          },
+          {
+            "name": "layout_version",
+            "docs": [
+              "`MARGIN_LAYOUT_VERSION` once written by this program."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "positions",
+            "docs": [
+              "Escrowed collateral, one slot per mint; an empty slot has the default mint and 0."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "CollateralPosition"
+                  }
+                },
+                8
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarginAccountMigrated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "layout_version",
             "type": "u8"
           }
         ]
@@ -1887,6 +4363,65 @@
           },
           {
             "name": "Ask"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OwnerAllowed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OwnerRevoked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PerpLink",
+      "docs": [
+        "The Phoenix perp an asset is hedged on. Recorded, not yet verified against",
+        "Phoenix (the hedging slice binds orders to it)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "perp_asset_index",
+            "docs": [
+              "Index of the perp's entry in Phoenix's `PerpAssetMap`."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "orderbook",
+            "type": "pubkey"
+          },
+          {
+            "name": "spline_collection",
+            "type": "pubkey"
           }
         ]
       }
@@ -2004,6 +4539,47 @@
           {
             "name": "phusd_transit_bump",
             "type": "u8"
+          },
+          {
+            "name": "guarded",
+            "docs": [
+              "Guarded launch: `open_margin_account` and `deposit_collateral` need an",
+              "`Allowed` account. Set at `init_pool`."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "deposits_paused",
+            "docs": [
+              "No new collateral deposits. Withdrawals have no pause switch."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "borrowing_paused",
+            "docs": [
+              "No new borrowing. Stored now; enforced by the borrowing slice (P08)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "risk_params_version",
+            "docs": [
+              "Version of the published `risk-params.json` the weight tables come from (0 = none yet)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "risk_params_hash",
+            "docs": [
+              "Hash of that `risk-params.json`, set with the weight tables."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
           }
         ]
       }
@@ -2028,6 +4604,77 @@
           {
             "name": "phusd_mint",
             "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PoolSwitchesSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "guarded",
+            "type": "bool"
+          },
+          {
+            "name": "deposits_paused",
+            "type": "bool"
+          },
+          {
+            "name": "borrowing_paused",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RiskParamsUpdated",
+      "docs": [
+        "The pool's published risk parameters changed (a higher version)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "risk_params_version",
+            "type": "u32"
+          },
+          {
+            "name": "risk_params_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "TimeWindow",
+      "docs": [
+        "`[start, end)` in unix seconds."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "start",
+            "type": "i64"
+          },
+          {
+            "name": "end",
+            "type": "i64"
           }
         ]
       }
@@ -2070,6 +4717,161 @@
           {
             "name": "usdc_amount",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ValuationKind",
+      "docs": [
+        "Where the valuation price of an asset comes from (spec 4.1, 4.6)."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "PhoenixIndex",
+            "fields": [
+              {
+                "name": "perp_asset_index",
+                "type": "u32"
+              }
+            ]
+          },
+          {
+            "name": "RateTimesIndex",
+            "fields": [
+              {
+                "name": "perp_asset_index",
+                "type": "u32"
+              },
+              {
+                "name": "rate_account",
+                "type": "pubkey"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "WeightPair",
+      "docs": [
+        "Initial and maintenance weight, in basis points of value."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "initial",
+            "type": "u16"
+          },
+          {
+            "name": "maintenance",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "WeightRow",
+      "docs": [
+        "One row of the weight table: the unhedged weight per size tier, and the",
+        "weight of the hedged slice."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "tiers",
+            "docs": [
+              "Tier 0: value below `size_thresholds_usd[0]`; tier 1: below",
+              "`size_thresholds_usd[1]`; tier 2: the rest."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "WeightPair"
+                  }
+                },
+                3
+              ]
+            }
+          },
+          {
+            "name": "hedged",
+            "docs": [
+              "`w_hedged` (rule B): applies to the slice offset by the hedge."
+            ],
+            "type": {
+              "defined": {
+                "name": "WeightPair"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "WeightTable",
+      "docs": [
+        "Per-asset weight table (rule A). Rows in the order of `registry::Row`:",
+        "`OPEN`, `EXTENDED`, `NIGHT`, `WEEKEND`, `EVENT`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "size_thresholds_usd",
+            "docs": [
+              "The two USD thresholds between the three size tiers, in micro-USD",
+              "(USDC atoms), strictly increasing and above zero."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                2
+              ]
+            }
+          },
+          {
+            "name": "rows",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "WeightRow"
+                  }
+                },
+                5
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "WeightTableSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "risk_params_version",
+            "type": "u32"
+          },
+          {
+            "name": "risk_params_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
           }
         ]
       }

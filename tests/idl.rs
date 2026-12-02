@@ -102,6 +102,26 @@ fn committed_idl_matches_the_program() {
     let admin = world.add_signer("idl-admin", 1_000_000_000);
     let user = world.add_signer("idl-user", 1_000_000_000);
     let btc = world.market("BTC");
+    let mint = solana_pubkey::Pubkey::new_from_array([9; 32]);
+    let list_params = vigil::ListAssetParams {
+        class: vigil::state::AssetClass::Stock,
+        issuer_id: 0,
+        valuation: vigil::state::ValuationKind::PhoenixIndex {
+            perp_asset_index: 0,
+        },
+        perp: vigil::state::PerpLink {
+            perp_asset_index: 0,
+            orderbook: mint,
+            spline_collection: mint,
+        },
+        cap_raw: 0,
+    };
+    let calendar = client::CalendarArgs {
+        first_day: 0,
+        last_day: 1,
+        closures: Vec::new(),
+        early_closes: Vec::new(),
+    };
     let order = HedgeOrderArgs {
         side: OrderSide::Ask,
         base_lots: 1,
@@ -166,6 +186,109 @@ fn committed_idl_matches_the_program() {
             client::defund(&world, &admin, &user, 1),
             2,
         ),
+        // Collateral side (2026-12-02).
+        (
+            "set_pool_switches",
+            vigil::instruction::SetPoolSwitches::DISCRIMINATOR,
+            client::set_pool_switches(&world, &admin, true, false, false),
+            0,
+        ),
+        (
+            "allow_owner",
+            vigil::instruction::AllowOwner::DISCRIMINATOR,
+            client::allow_owner(&world, &admin, &user),
+            0,
+        ),
+        (
+            "revoke_owner",
+            vigil::instruction::RevokeOwner::DISCRIMINATOR,
+            client::revoke_owner(&world, &admin, &user),
+            0,
+        ),
+        (
+            "list_asset",
+            vigil::instruction::ListAsset::DISCRIMINATOR,
+            client::list_asset(&world, &admin, &mint, list_params),
+            0,
+        ),
+        (
+            "set_asset_config",
+            vigil::instruction::SetAssetConfig::DISCRIMINATOR,
+            client::set_asset_config(&world, &admin, &mint, vigil::AssetStatus::default(), 1),
+            0,
+        ),
+        (
+            "set_weight_table",
+            vigil::instruction::SetWeightTable::DISCRIMINATOR,
+            client::set_weight_table(
+                &world,
+                &admin,
+                &mint,
+                vigil::WeightTable::default(),
+                1,
+                [0; 32],
+            ),
+            0,
+        ),
+        (
+            "set_event_windows",
+            vigil::instruction::SetEventWindows::DISCRIMINATOR,
+            client::set_event_windows(&world, &admin, &mint, Vec::new()),
+            0,
+        ),
+        (
+            "set_corporate_action_window",
+            vigil::instruction::SetCorporateActionWindow::DISCRIMINATOR,
+            client::set_corporate_action_window(
+                &world,
+                &admin,
+                &mint,
+                vigil::TimeWindow::default(),
+            ),
+            0,
+        ),
+        (
+            "prune_event_windows",
+            vigil::instruction::PruneEventWindows::DISCRIMINATOR,
+            client::prune_event_windows(&world, &mint),
+            0,
+        ),
+        (
+            "init_calendar",
+            vigil::instruction::InitCalendar::DISCRIMINATOR,
+            client::init_calendar(&world, &admin, &calendar),
+            0,
+        ),
+        (
+            "replace_calendar",
+            vigil::instruction::ReplaceCalendar::DISCRIMINATOR,
+            client::replace_calendar(&world, &admin, &calendar),
+            0,
+        ),
+        (
+            "append_calendar",
+            vigil::instruction::AppendCalendar::DISCRIMINATOR,
+            client::append_calendar(&world, &admin, 1, Vec::new(), Vec::new()),
+            0,
+        ),
+        (
+            "deposit_collateral",
+            vigil::instruction::DepositCollateral::DISCRIMINATOR,
+            client::deposit_collateral(&world, &user, &mint, &mint, &mint, 1),
+            0,
+        ),
+        (
+            "withdraw_collateral",
+            vigil::instruction::WithdrawCollateral::DISCRIMINATOR,
+            client::withdraw_collateral(&world, &user, &mint, &mint, &mint, 1),
+            0,
+        ),
+        (
+            "migrate_margin_account",
+            vigil::instruction::MigrateMarginAccount::DISCRIMINATOR,
+            client::migrate_margin_account(&world, &admin, &user),
+            0,
+        ),
     ];
     let mut idl_names: Vec<&str> = idl.instructions.iter().map(|ix| ix.name.as_str()).collect();
     let mut code_names: Vec<&str> = expected.iter().map(|(name, ..)| *name).collect();
@@ -225,8 +348,8 @@ fn committed_idl_matches_the_program() {
     assert_eq!(
         (last.name.as_str(), last.code),
         (
-            "TraderIndexNotWritable",
-            error_code(VigilError::TraderIndexNotWritable)
+            "InvalidMultiplier",
+            error_code(VigilError::InvalidMultiplier)
         )
     );
     for (i, error) in idl.errors.iter().enumerate() {
@@ -246,6 +369,15 @@ fn committed_idl_matches_the_program() {
             "GlobalTraderIndexMissing",
             error_code(VigilError::GlobalTraderIndexMissing),
         ),
+        (
+            "TraderIndexNotWritable",
+            error_code(VigilError::TraderIndexNotWritable),
+        ),
+        ("AssetNotListed", error_code(VigilError::AssetNotListed)),
+        (
+            "CalendarNotCovered",
+            error_code(VigilError::CalendarNotCovered),
+        ),
     ] {
         let error = idl
             .errors
@@ -261,20 +393,37 @@ fn committed_idl_matches_the_program() {
     assert_eq!(
         events,
         [
+            "AssetConfigSet",
+            "AssetListed",
+            "CalendarUpdated",
+            "CollateralDeposited",
+            "CollateralWithdrawn",
+            "CorporateActionWindowSet",
             "DelegateRevoked",
+            "EventWindowsPruned",
+            "EventWindowsSet",
             "HedgeOrderPlaced",
+            "MarginAccountMigrated",
             "MarginAccountOpened",
             "MovedFromHedge",
             "MovedToHedge",
+            "OwnerAllowed",
+            "OwnerRevoked",
             "PhoenixLinked",
             "PoolInitialized",
+            "PoolSwitchesSet",
+            "RiskParamsUpdated",
             "TradeDefunded",
             "TradeFunded",
+            "WeightTableSet",
         ]
     );
     let mut accounts: Vec<&str> = idl.accounts.iter().map(|a| a.name.as_str()).collect();
     accounts.sort_unstable();
-    assert_eq!(accounts, ["MarginAccount", "Pool"]);
+    assert_eq!(
+        accounts,
+        ["Allowed", "Asset", "Calendar", "MarginAccount", "Pool"]
+    );
     println!(
         "IDL | {} instructions | {} errors | {} events | {} account types | {} bytes of JSON",
         idl.instructions.len(),

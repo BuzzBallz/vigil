@@ -1,6 +1,7 @@
 # Vigil program interface
 
-State of the program on 2026-12-02, for whoever writes the TypeScript client. Generated from
+State of the program on 2026-12-02 (G0 instructions, then the collateral side: registry, calendar,
+escrow, allowlist), for whoever writes the TypeScript client. Generated from
 `docs/contracts/vigil.idl.json` (account order, flags, PDA seeds, arguments, errors, events,
 discriminators), then completed by hand where the IDL is silent: who may call, remaining accounts,
 the derivations Anchor cannot express, compute units. `tests/idl.rs` rebuilds the IDL from the code
@@ -21,6 +22,16 @@ counterpart (plan items P08, P09, P10) and removed before the guarded deploy (P1
 so these six can be dropped without touching the rest. `init_pool`, `open_margin_account` and
 `link_phoenix` are meant to stay.
 
+**Interim scaffolding in the collateral side: the condition of `withdraw_collateral`.** Until the
+health engine exists (P07), a withdrawal is allowed only when
+`margin_account.usdc_defunded >= margin_account.usdc_funded` (every USDC atom advanced to the
+trading account has come back; error 6045 `FundingOutstanding` otherwise). The margin account has
+no debt field yet, so these two counters are the whole condition. The next slice replaces it by
+the health check `C_init + E >= D` after the withdrawal (spec 4.3); the instruction's accounts and
+arguments are meant to stay. Known consequence: Phoenix's $0.50 withdrawal fee makes `defund`
+return less than was funded, so on mainnet a margin account that was ever funded cannot withdraw
+collateral under the interim rule (the fixture has no fee).
+
 ## Addresses
 
 ### Vigil PDAs (seeds frozen: mainnet Phoenix accounts are tied to them)
@@ -34,9 +45,17 @@ so these six can be dropped without touching the rest. `init_pool`, `open_margin
 | trade authority | `"trade"`, pool, owner | Vigil |
 | hedge authority | `"hedge"`, pool, owner | Vigil |
 | trade authority's PhUSD account | `"trade_phusd"`, margin_account | Vigil |
+| asset (one per collateral mint) | `"asset"`, pool, mint | Vigil |
+| calendar (one per pool) | `"calendar"`, pool | Vigil |
+| escrow token account (one per margin account and mint) | `"escrow"`, margin_account, mint | Vigil |
+| allowlist entry | `"allowed"`, pool, owner | Vigil |
 
 Seeds are UTF-8 bytes, keys are 32 raw bytes. `scripts/g0-mainnet/pda-vectors.json` holds test
-vectors for all of them; `tests/pda_vectors.rs` and a Vitest test check both implementations.
+vectors for the first seven; `tests/pda_vectors.rs` and a Vitest test check both implementations.
+The last four (added 2026-12-02) are frozen by `tests/collateral_pda_vectors.rs` (literal addresses
+for the mainnet USDC pool under the spike's program id); there is no TypeScript vector for them yet.
+The escrow is a token account of the asset's token program whose token **authority** is the margin
+account PDA; its address is the Vigil PDA above, not an associated token account.
 
 ### Derived elsewhere
 
@@ -61,6 +80,7 @@ vectors for all of them; `tests/pda_vectors.rs` and a Vitest test check both imp
 | Ember state | `6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz` |
 | Ember vault | `FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq` |
 | SPL Token | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
+| Token-2022 (collateral mints only) | `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb` |
 
 Mainnet only (keypair accounts or real mints; `crates/phoenix-cpi/src/ids.rs`, module `mainnet`):
 USDC `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`, PhUSD `PhUsd11YkbjSaWjFncfAAmatntsjx3MgDR9B6g1ks3A`,
@@ -101,7 +121,9 @@ equal the one stored in the pool (at `init_pool`) or margin account (at `link_ph
 
 Creates the pool for one USDC mint, its USDC vault and its PhUSD transit account (both owned by the
 pool PDA). The signer must be the program's upgrade authority and becomes `pool.admin`. A program
-deployed `--final` (no upgrade authority) can never create a pool. Discriminator `74e9c7cc739fab24`.
+deployed `--final` (no upgrade authority) can never create a pool. The pool starts **guarded**
+(`guarded = true`, allowlist required), with `deposits_paused = borrowing_paused = false` and no
+risk parameters (`risk_params_version = 0`). Discriminator `74e9c7cc739fab24`.
 
 | # | Account | w | s | Derivation / rule |
 |---|---|---|---|---|
@@ -123,10 +145,11 @@ Errors: 6024 `NotUpgradeAuthority`, 6025 `ProgramDataMismatch`, 6005 `GlobalVaul
 `PoolAccountMismatch`; Anchor 2014 `ConstraintTokenMint`; the account-already-in-use error if the pool
 exists. Event: `PoolInitialized`.
 
-### `open_margin_account()` — any wallet, once per pool
+### `open_margin_account()` — any allowlisted wallet (any wallet when the pool is not guarded), once per pool
 
-Creates the caller's margin account and the trade authority's PhUSD token account. Discriminator
-`fb3636e9b47dcb6b`.
+Creates the caller's margin account (layout version 2, eight empty collateral positions) and the
+trade authority's PhUSD token account. While `pool.guarded`, the owner's `Allowed` account must
+exist (6034 `NotAllowlisted` otherwise). Discriminator `fb3636e9b47dcb6b`.
 
 | # | Account | w | s | Derivation / rule |
 |---|---|---|---|---|
@@ -139,8 +162,9 @@ Creates the caller's margin account and the trade authority's PhUSD token accoun
 | 6 | `trade_phusd` | w | | PDA `["trade_phusd", margin_account]`, created, authority = trade authority |
 | 7 | `token_program` | | | SPL Token |
 | 8 | `system_program` | | | System |
+| 9 | `allowed` | | | PDA `["allowed", pool, owner]`; may not exist; read only while `pool.guarded` (appended 2026-12-02: accounts 0 to 8 kept their positions) |
 
-Errors: 6003. Event: `MarginAccountOpened`.
+Errors: 6003, 6034. Event: `MarginAccountOpened`.
 
 Between this and `link_phoenix`, both Phoenix trader accounts must exist: `RegisterTrader` for each
 authority PDA (permissionless; the PDA does not sign), then activation by Phoenix's onboarding on
@@ -319,6 +343,230 @@ Phoenix queues instead of paying (6021). Discriminator `40b910c86d613464`.
 Errors: 6000, 6001, 6002, 6003, 6004, 6007, 6020, 6021, 6022, 6026 to 6029, plus Phoenix's and
 Ember's. Event: `TradeDefunded`.
 
+## Collateral side (2026-12-02): registry, calendar, escrow, allowlist
+
+Plan items P02 (registry), P04 (escrow), P06 (exit clock only) and the allowlist of P14. No price is
+read and no health is computed here; the seams for the next slice are listed at the end.
+
+### Units and encodings
+
+| Quantity | Encoding |
+|---|---|
+| Token amounts (`amount`, `cap_raw`, positions) | raw token units: no decimals, no ScaledUiAmount multiplier |
+| Weights | basis points, `u16`, 0 to 10,000 |
+| USD values and size thresholds | micro-USD (`u64`, 1 = 10^-6 USD, the unit of a USDC atom) |
+| Dates of the calendar | day numbers, `u32`: days since 1970-01-01 of the **ET calendar day** (`Math.floor(Date.UTC(y, m - 1, d) / 86_400_000)`) |
+| Time windows | `TimeWindow { start: i64, end: i64 }`, unix seconds, `[start, end)` |
+| Effective multiplier (read side, not stored) | `floor(m * 10^12)` as `u64` (rounded toward zero: never overvalues) |
+
+### Pool fields added
+
+`guarded: bool`, `deposits_paused: bool`, `borrowing_paused: bool`, `risk_params_version: u32`,
+`risk_params_hash: [u8; 32]`, appended after `phusd_transit_bump`. `borrowing_paused` is stored now
+and enforced by the borrowing slice. There is no switch that pauses withdrawals.
+
+### Accounts
+
+| Account | Discriminator | Size (bytes, with discriminator) | Content |
+|---|---|---|---|
+| `Pool` | `f19a6d0411b16dbc` | 322 | as above |
+| `MarginAccount` | `85dcadd5b3d32bee` | 510 (version 2); 189 (version 1) | G0 fields, then `layout_version: u8` (2), `positions: [CollateralPosition { mint, amount }; 8]` (empty slot: default mint, 0) |
+| `Asset` | `eab4f1fc8be0a008` | 478 | `pool, mint, token_program, decimals, class, issuer_id: u16, valuation, perp, status, cap_raw, total_escrowed_raw, params_version: u32, weights, event_windows: [TimeWindow; 8], event_window_count: u8, corporate_action: TimeWindow, bump` |
+| `Calendar` | `9df0ba39d593972e` | 311 | `pool, first_day, last_day, closure_count, early_close_count, closures: [u32; 48], early_closes: [u32; 16], revision: u32, bump` |
+| `Allowed` | `de9ed0cca806d147` | 73 | `pool, owner, bump` |
+
+Types (Borsh, in the IDL): `AssetClass` = `Stock` 0, `Etf` 1, `LeveragedEtf` 2, `StakedSol` 3,
+`Gold` 4, `TBill` 5. `ValuationKind` = `PhoenixIndex { perp_asset_index: u32 }` 0,
+`RateTimesIndex { perp_asset_index: u32, rate_account: pubkey }` 1 (laid out, refused at listing
+with 6066 until the valuation slice reads `rate_account`). `PerpLink { perp_asset_index: u32,
+orderbook, spline_collection }`: recorded, not verified against Phoenix yet. `AssetStatus {
+deposits_paused, borrowing_frozen, delisted }` (delisted = withdraw only). `WeightTable {
+size_thresholds_usd: [u64; 2], rows: [WeightRow; 5] }`, rows in the order `OPEN`, `EXTENDED`,
+`NIGHT`, `WEEKEND`, `EVENT`; `WeightRow { tiers: [WeightPair; 3], hedged: WeightPair }`;
+`WeightPair { initial: u16, maintenance: u16 }`. Tier 0 is a value below `size_thresholds_usd[0]`,
+tier 1 below `size_thresholds_usd[1]`, tier 2 the rest; the tier applies to the whole value of the
+position.
+
+### `set_pool_switches(guarded: bool, deposits_paused: bool, borrowing_paused: bool)` — pool admin
+
+Discriminator `7d0f5a75f9958b34`. Accounts: 0 `admin` (s, must equal `pool.admin`), 1 `pool` (w).
+Errors: 6002. Event: `PoolSwitchesSet`.
+
+### `allow_owner(owner: pubkey)` — pool admin
+
+Creates `["allowed", pool, owner]` (the admin pays the rent). Discriminator `8bf5f533d20e90fb`.
+Accounts: 0 `admin` (w, s), 1 `pool`, 2 `allowed` (w, PDA `["allowed", pool, owner]`, created),
+3 `system_program`. Errors: 6002; the system program's account-already-in-use error if allowed
+already. Event: `OwnerAllowed`.
+
+### `revoke_owner()` — pool admin
+
+Closes the owner's `Allowed` account (rent to the admin). Blocks new deposits (and, once it exists,
+new borrowing) while the pool is guarded; never withdrawals or repayments. Discriminator
+`c899c140590d1a30`. Accounts: 0 `admin` (w, s), 1 `pool`, 2 `allowed` (w, PDA
+`["allowed", pool, allowed.owner]`). Errors: 6002, 6003. Event: `OwnerRevoked`.
+
+### `list_asset(params: ListAssetParams)` — pool admin
+
+`ListAssetParams { class: AssetClass, issuer_id: u16, valuation: ValuationKind, perp: PerpLink,
+cap_raw: u64 }`. Creates the asset of `mint`. The token program is the mint account's owner, which
+must be SPL Token or Token-2022 (6035); the mint must parse (initialized; exactly 82 bytes for SPL
+Token; 82 bytes or account type 1 with TLV extensions for Token-2022) (6037); a set transfer-hook
+program is refused (6038); `RateTimesIndex` is refused (6066). Decimals are read from the mint.
+Status starts all false, weights all zero with `params_version = 0` (weight 0: no credit until a
+table is written), no windows. Discriminator `0b19fecd3dfc170f`.
+
+| # | Account | w | s | Derivation / rule |
+|---|---|---|---|---|
+| 0 | `admin` | w | s | payer; must equal `pool.admin` |
+| 1 | `pool` | | | PDA `["pool", usdc_mint]` |
+| 2 | `mint` | | | owned by SPL Token or Token-2022 |
+| 3 | `asset` | w | | PDA `["asset", pool, mint]`, created |
+| 4 | `system_program` | | | System |
+
+Errors: 6002, 6035, 6037, 6038, 6066. Event: `AssetListed`.
+
+### Admin writes to an asset — pool admin
+
+Four instructions share one account list: 0 `admin` (s, must equal `pool.admin`), 1 `pool` (w, PDA
+`["pool", usdc_mint]`), 2 `asset` (w, PDA `["asset", pool, asset.mint]`, `asset.pool` = pool).
+
+| Instruction | Discriminator | Arguments | Rule | Errors | Event |
+|---|---|---|---|---|---|
+| `set_asset_config` | `6ec6ab6f3cea08c5` | `status: AssetStatus, cap_raw: u64` | overwrites both; a cap below the escrowed total blocks deposits only | 6002, 6003 | `AssetConfigSet` |
+| `set_weight_table` | `dfc9e8efd368d45b` | `table: WeightTable, risk_params_version: u32, risk_params_hash: [u8; 32]` | invariants below; version ≥ 1 and ≥ `pool.risk_params_version`; a higher version replaces the pool's version and hash (`RiskParamsUpdated`), the same version requires the same hash; `asset.params_version` = version | 6002, 6003, 6050 to 6056 | `WeightTableSet` (+ `RiskParamsUpdated`) |
+| `set_event_windows` | `78be8c625819e011` | `windows: Vec<TimeWindow>` | replaces the list: at most 8, each `start < end`, starts strictly increasing | 6002, 6003, 6057, 6058, 6059 | `EventWindowsSet` |
+| `set_corporate_action_window` | `6a0713c65a3d3189` | `window: TimeWindow` | `start < end`, or `{0, 0}` to clear | 6002, 6003, 6057 | `CorporateActionWindowSet` |
+
+Weight-table invariants, checked on write (`registry::validate_weight_table`, in this order per
+row): every weight ≤ 10,000 (6051); `initial ≤ maintenance` in every cell, hedged cells included
+(6052); weights do not increase from tier 0 to tier 2, for either level (6053); `hedged ≥` the tier 0
+(hence every tier) unhedged weight of the same row and level (6054). Before the rows:
+`0 < size_thresholds_usd[0] < size_thresholds_usd[1]` (6050).
+
+### `prune_event_windows()` — anyone
+
+Removes the asset's event windows whose `end ≤ now` (Clock sysvar), keeping the order. Never fails
+for having nothing to remove. Discriminator `087c13b40068db96`. Accounts: 0 `asset` (w, PDA
+`["asset", asset.pool, asset.mint]`). Event: `EventWindowsPruned`.
+
+### Calendar — pool admin
+
+NYSE full closures and 13:00 ET early closes. Every weekday in `[first_day, last_day]` that is not
+listed is a trading day; Saturdays and Sundays are closed whatever the coverage. Validation
+(`registry::validate_calendar`): `first_day ≤ last_day` (6060); each list strictly increasing
+(6061), weekdays only (6062), inside the coverage (6063), at most 48 closures and 16 early closes
+(6065); no date in both lists (6064).
+
+| Instruction | Discriminator | Accounts | Arguments | Rule |
+|---|---|---|---|---|
+| `init_calendar` | `b2965aa39a48de66` | 0 `admin` (w, s), 1 `pool`, 2 `calendar` (w, PDA `["calendar", pool]`, created), 3 `system_program` | `first_day: u32, last_day: u32, closures: Vec<u32>, early_closes: Vec<u32>` | creates, then as `replace_calendar` |
+| `replace_calendar` | `5009f593d2998e84` | 0 `admin` (s), 1 `pool`, 2 `calendar` (w) | same | overwrites coverage and both lists |
+| `append_calendar` | `09e44a8656b17612` | same as `replace_calendar` | `new_last_day: u32, closures: Vec<u32>, early_closes: Vec<u32>` | `new_last_day ≥ last_day` (6060); every new date after the old `last_day` (6063); merged lists validated as above |
+
+Errors: 6002, 6003, 6060 to 6065. Event: `CalendarUpdated` (with `revision`, incremented on every
+write). The tests load 2025-12-01 to 2027-12-31: 21 closures, 4 early closes.
+
+### `deposit_collateral(amount: u64)` — the margin account's owner
+
+`transfer_checked` of `amount` raw units from the owner's token account into the escrow, for SPL
+Token and Token-2022 mints alike. The escrow is created on the first deposit at its PDA, sized by
+the token program (`GetAccountDataSize`, so a Token-2022 mint's required account extensions are
+included: 175 bytes for the xStocks fixtures, 165 for SPL Token), owned by the token program, token
+authority = the margin account PDA. Lamports already sent to the escrow address do not block the
+creation. The position records what reached the escrow (the escrow's balance difference).
+Discriminator `9c838e7492f7a278`.
+
+| # | Account | w | s | Derivation / rule |
+|---|---|---|---|---|
+| 0 | `owner` | w | s | payer of the escrow's rent on first deposit |
+| 1 | `pool` | | | PDA `["pool", usdc_mint]` |
+| 2 | `margin_account` | w | | PDA `["margin", pool, owner]`, layout version 2 |
+| 3 | `allowed` | | | PDA `["allowed", pool, owner]`; may not exist; read only while `pool.guarded` |
+| 4 | `asset` | w | | PDA `["asset", pool, mint]`; may not exist (then 6030) |
+| 5 | `mint` | | | the asset's mint |
+| 6 | `source` | w | | the owner's token account of `mint` (checked by the token program) |
+| 7 | `escrow` | w | | PDA `["escrow", margin_account, mint]`, created on first deposit |
+| 8 | `token_program` | | | must equal `asset.token_program` |
+| 9 | `system_program` | | | System |
+
+Checks, in order: `amount > 0` (6000); pool deposits not paused (6033); allowlisted if guarded
+(6034); margin layout version 2 (6047; a version 1 account fails earlier with Anchor 3003
+`AccountDidNotDeserialize`: call `migrate_margin_account`); asset listed (6030), not delisted
+(6032), deposits not paused (6031); `total_escrowed_raw + amount ≤ cap_raw` (6042); token program
+(6036); mint owned by the asset's token program (6035), parses (6037), no transfer-hook program
+(6038), not paused (6039); a free position slot, 8 mints at most (6043); escrow is the margin
+account's token account of the mint (6041) and not frozen (6040). Token-program errors pass through
+(e.g. insufficient funds). Event: `CollateralDeposited`.
+
+### `withdraw_collateral(amount: u64)` — the margin account's owner
+
+`transfer_checked` of `amount` raw units from the escrow back to a token account of the owner,
+signed by the margin account PDA. Never blocked by the allowlist, the pool's switches or the
+asset's status. **Interim condition** (see "Scaffolding status"): `usdc_defunded >= usdc_funded`.
+A position that reaches 0 frees its slot; the escrow account stays open. Discriminator
+`7387a86a8bd68a96`.
+
+| # | Account | w | s | Derivation / rule |
+|---|---|---|---|---|
+| 0 | `owner` | | s | |
+| 1 | `pool` | | | PDA `["pool", usdc_mint]` |
+| 2 | `margin_account` | w | | PDA `["margin", pool, owner]` |
+| 3 | `asset` | w | | PDA `["asset", pool, asset.mint]`; `asset.pool` = pool, `asset.mint` = mint |
+| 4 | `mint` | | | the asset's mint |
+| 5 | `destination` | w | | token account of `mint` under the asset's token program whose owner field is `owner` |
+| 6 | `escrow` | w | | PDA `["escrow", margin_account, mint]` |
+| 7 | `token_program` | | | must equal `asset.token_program` |
+
+Checks, in order: `amount > 0` (6000); layout version 2 (6047); interim funding condition (6045);
+a position of the mint holding at least `amount` (6044); destination (6046); escrow valid (6041),
+not frozen (6040). Errors also 6003, 6030 (`asset.mint` ≠ `mint`), 6036, Anchor 2006 if signed by
+another wallet. Event: `CollateralWithdrawn`.
+
+### `migrate_margin_account()` — anyone
+
+Reallocates a version 1 margin account (the G0 layout, 189 bytes) to version 2 (510 bytes): the
+payer tops up the rent, the G0 fields are kept byte for byte, `layout_version = 2`, positions
+empty. Discriminator `707996058631057d`.
+
+| # | Account | w | s | Derivation / rule |
+|---|---|---|---|---|
+| 0 | `payer` | w | s | pays the added rent |
+| 1 | `pool` | | | PDA `["pool", usdc_mint]` |
+| 2 | `owner` | | | any key: the margin account's owner |
+| 3 | `margin_account` | w | | PDA `["margin", pool, owner]`; owned by Vigil, 189 bytes, `MarginAccount` discriminator, pool and owner fields matching |
+
+Errors: 6048 (already version 2), 6049 (anything else). Event: `MarginAccountMigrated`.
+
+### The exit clock and the weight lookup (pure functions, no instruction yet)
+
+`sessions::session_state(&calendar.view(), unix_ts)` → `{ session, next_boundary, next_session,
+pre }` or `CalendarNotCovered` (6067). Sessions (ET; US daylight-saving rule computed on chain:
+second Sunday of March 07:00 UTC to first Sunday of November 06:00 UTC):
+
+| Session | When |
+|---|---|
+| `OPEN` | 09:30 to the close (16:00, or 13:00 on an early-close day), trading days |
+| `EXTENDED` | 04:00 to 09:30 on trading days; 16:00 to 20:00 after a regular close |
+| `NIGHT` | 20:00 to 04:00 when the next calendar day is a trading day |
+| `WEEKEND` | from 20:00 (13:00 after an early close) on the last trading day before one or more closed days to 20:00 on the eve of the next trading day: Friday 20:00 to Sunday 20:00, a holiday from 20:00 the evening before to 20:00 on the holiday |
+
+`pre` is `next_boundary - ts <= 900`. A weekday outside `[first_day, last_day]` is never guessed:
+the clock returns an error, and the caller must freeze borrowing.
+
+`Asset::weight_bps(&state, value_usd, level)` → bps: the size tier of `value_usd`, then the lowest
+weight over the rows that apply: the current session's row, the next session's row while `pre`,
+and `EVENT` while an event window contains `state.ts`. `Asset::hedged_weight_bps(&state, level)`
+gives `w_hedged` over the same rows.
+
+**Seams for the next slice.** (1) The second clock: `registry::exit_clock_rows` returns a `RowSet`;
+the valuation slice adds rows to it from Phoenix's price regime (spec 4.5: on disagreement the most
+conservative row) and calls `registry::weight_for_rows`; borrow freezes are its decision.
+(2) `token_ext::parse_mint` + `token_ext::effective_multiplier(scaled, now)` give the effective
+multiplier for `V = (q / 10^d) · m · P` (6068 when it is not a positive finite number).
+(3) `Asset::corporate_action_active(ts)` (admin window) for the `CORPORATE_ACTION` borrow freeze.
+(4) The withdrawal condition above.
+
 ## Errors
 
 Anchor custom errors, `6000 + index`, appended only (never reordered).
@@ -355,6 +603,48 @@ Anchor custom errors, `6000 + index`, appended only (never reordered).
 | 6027 | `ActiveTraderBufferMissing` | Phoenix's active trader buffer header does not follow the global trader index list |
 | 6028 | `TraderIndexNotOwnedByPhoenix` | A global trader index or active trader buffer account is not owned by Phoenix |
 | 6029 | `TraderIndexNotWritable` | A global trader index or active trader buffer account is not writable |
+| 6030 | `AssetNotListed` | No asset account is listed for this mint in this pool |
+| 6031 | `AssetDepositsPaused` | Deposits of this asset are paused |
+| 6032 | `AssetDelisted` | This asset is delisted: withdrawals only |
+| 6033 | `PoolDepositsPaused` | Collateral deposits are paused for the pool |
+| 6034 | `NotAllowlisted` | The owner is not on the pool's allowlist |
+| 6035 | `MintNotOwnedByTokenProgram` | Mint account is not owned by the asset's token program |
+| 6036 | `TokenProgramMismatch` | Token program is not the asset's token program |
+| 6037 | `MintDataInvalid` | Mint account data is not an initialized SPL Token or Token-2022 mint |
+| 6038 | `TransferHookSet` | The mint has a transfer-hook program set |
+| 6039 | `MintPaused` | The mint is paused |
+| 6040 | `EscrowFrozen` | The escrow token account is frozen |
+| 6041 | `EscrowInvalid` | The escrow token account is not the margin account's account for this mint |
+| 6042 | `CapExceeded` | Deposit would exceed the asset's cap |
+| 6043 | `TooManyCollateralPositions` | The margin account already holds the maximum number of collateral mints |
+| 6044 | `InsufficientCollateral` | Withdrawal exceeds the collateral recorded for this mint |
+| 6045 | `FundingOutstanding` | USDC advanced to Phoenix has not all come back: withdrawal blocked |
+| 6046 | `TokenAccountMismatch` | Token account is not the owner's account for this mint |
+| 6047 | `MarginLayoutOutdated` | Margin account has the old layout: call migrate_margin_account first |
+| 6048 | `MarginAlreadyMigrated` | Margin account already has the current layout |
+| 6049 | `MarginAccountInvalid` | Account is not a version 1 margin account of this pool and owner |
+| 6050 | `InvalidSizeThresholds` | Size thresholds must be above zero and strictly increasing |
+| 6051 | `WeightAboveOne` | A weight is above 10,000 bps |
+| 6052 | `InitialAboveMaintenance` | An initial weight is above its maintenance weight |
+| 6053 | `WeightIncreasesWithSize` | A weight increases with the size tier |
+| 6054 | `HedgedBelowUnhedged` | A hedged weight is below the unhedged weight of its row |
+| 6055 | `RiskParamsVersionRegressed` | Risk parameters version is older than the pool's |
+| 6056 | `RiskParamsHashMismatch` | Same risk parameters version with a different hash |
+| 6057 | `InvalidTimeWindow` | A time window must start before it ends |
+| 6058 | `EventWindowsNotSorted` | Event windows must be sorted by start, starts unique |
+| 6059 | `TooManyEventWindows` | More event windows than an asset can hold |
+| 6060 | `InvalidCalendarCoverage` | Calendar coverage must start on or before its end and may only grow |
+| 6061 | `CalendarDatesNotSorted` | Calendar dates must be sorted and unique |
+| 6062 | `CalendarWeekendDate` | A calendar date falls on a Saturday or Sunday |
+| 6063 | `CalendarDateOutsideCoverage` | A calendar date is outside the coverage it is written with |
+| 6064 | `CalendarDateInBothLists` | A date is both a full closure and an early close |
+| 6065 | `CalendarCapacityExceeded` | More calendar dates than the account can hold |
+| 6066 | `ValuationNotSupported` | Valuation kind not supported yet |
+| 6067 | `CalendarNotCovered` | The calendar does not cover this time: no session, borrowing frozen |
+| 6068 | `InvalidMultiplier` | The mint's ScaledUiAmount multiplier is not a positive finite number |
+
+6067 and 6068 are not raised by an instruction yet: they are what the pure functions of the exit
+clock and of the multiplier map to (`impl From<SessionError> for VigilError`), for the next slice.
 
 A failure inside Phoenix or Ember surfaces as that program's error on Vigil's instruction index
 (e.g. Phoenix 20484 `MarginInsufficientCollateral`, 37123 `WithdrawDepositCooldownActive`,
@@ -375,9 +665,24 @@ Emitted with Anchor's `emit!` (program log, base64, 8-byte discriminator then Bo
 | `HedgeOrderPlaced` | `d8244fa6b05a1b6e` | margin_account, orderbook (pubkey), is_ask (bool), base_lots, limit_price_ticks (u64), reduce_only (bool) |
 | `DelegateRevoked` | `0ac8851deecfc17c` | margin_account, trade_trader (pubkey) |
 | `TradeDefunded` | `7c5f5ebbdea42edd` | margin_account (pubkey), requested, usdc_received (u64) |
+| `PoolSwitchesSet` | `21e97a301f34407e` | pool (pubkey), guarded, deposits_paused, borrowing_paused (bool) |
+| `OwnerAllowed` | `9058a5bbbdd4d140` | pool, owner (pubkey) |
+| `OwnerRevoked` | `d08ccfaffbd028d6` | pool, owner (pubkey) |
+| `AssetListed` | `274061a2bd969602` | pool, asset, mint, token_program (pubkey), decimals (u8) |
+| `AssetConfigSet` | `c5bbebafe48a044e` | asset (pubkey), deposits_paused, borrowing_frozen, delisted (bool), cap_raw (u64) |
+| `WeightTableSet` | `ada1a764a4ad8c00` | asset (pubkey), risk_params_version (u32), risk_params_hash ([u8; 32]) |
+| `RiskParamsUpdated` | `0dc9984d0a20bdf2` | pool (pubkey), risk_params_version (u32), risk_params_hash ([u8; 32]) |
+| `EventWindowsSet` | `1b34b54507d351a0` | asset (pubkey), count (u8) |
+| `EventWindowsPruned` | `e231162121e71c3e` | asset (pubkey), removed, remaining (u8) |
+| `CorporateActionWindowSet` | `cee7c8456a53c7e1` | asset (pubkey), start, end (i64) |
+| `CalendarUpdated` | `8ded6af7464a4740` | calendar (pubkey), first_day, last_day (u32), closures, early_closes (u8), revision (u32) |
+| `MarginAccountMigrated` | `f41d3d5e810f8ca1` | margin_account (pubkey), layout_version (u8) |
+| `CollateralDeposited` | `f43e4d0b87703d60` | margin_account, mint (pubkey), amount, received, position (u64) |
+| `CollateralWithdrawn` | `33e0856a4aad4852` | margin_account, mint (pubkey), amount, position (u64) |
 
-Accounts: `Pool` (discriminator `f19a6d0411b16dbc`), `MarginAccount` (`85dcadd5b3d32bee`); fields in
-the IDL.
+Accounts: `Pool` (discriminator `f19a6d0411b16dbc`), `MarginAccount` (`85dcadd5b3d32bee`), `Asset`
+(`eab4f1fc8be0a008`), `Calendar` (`9df0ba39d593972e`), `Allowed` (`de9ed0cca806d147`); fields in
+the IDL, sizes in "Collateral side".
 
 ## Compute units and the limit a client should set
 
@@ -395,8 +700,8 @@ the limit requested, so do not inflate it further).
 
 | Instruction | CU measured (z) | CU at opt-level 3 | Recommended limit |
 |---|---|---|---|
-| `init_pool` | 45,900 | 32,239 | 80,000 |
-| `open_margin_account` | 40,526 | 30,164 | 70,000 |
+| `init_pool` | 45,900 (46,487 with the collateral fields) | 32,239 | 80,000 |
+| `open_margin_account` | 40,526 (G0); 38,403 for an allowlisted owner in `tests/collateral.rs` | 30,164 | 70,000 |
 | `link_phoenix` | 31,835 | 24,889 | 60,000 |
 | `fund_trade` | 62,726 | 48,629 | 150,000 |
 | `move_to_hedge` | 43,406 to 50,619 | 36,531 to 43,744 | 150,000 |
@@ -409,3 +714,27 @@ Ranges are the same instruction in different states (open positions or not). Wit
 arena per list (forged on the fixture): `fund_trade` 65,058, `move_to_hedge` 46,321, `hedge_order`
 77,134, `move_from_hedge` 53,586, `defund` 89,424; with two: 67,423, 49,239, 80,126, 56,504, 92,410
 [E, z].
+
+Collateral side, measured the same way (`tests/collateral.rs`, binary of 485,960 B at opt-level
+"z"; no opt-level 3 figure). Token CPIs go to the SPL Token and Token-2022 (11.0.0) programs LiteSVM
+0.16 ships, with the real mainnet mint accounts; mainnet's Token-2022 build may cost a little more
+[I].
+
+| Instruction | CU measured (z) | Recommended limit |
+|---|---|---|
+| `set_pool_switches` | 8,253 to 8,261 | 20,000 |
+| `allow_owner` | 15,205 | 30,000 |
+| `revoke_owner` | 9,916 | 20,000 |
+| `list_asset` | 27,587 to 29,087 | 50,000 |
+| `set_asset_config` | 22,764 to 22,770 | 40,000 |
+| `set_weight_table` | 27,073 to 27,775 | 50,000 |
+| `set_event_windows` | 23,439 (4 windows) | 40,000 |
+| `set_corporate_action_window` | 22,682 to 22,685 | 40,000 |
+| `prune_event_windows` | 16,742 | 30,000 |
+| `init_calendar` | 30,872 (2025-12 to 2026-11 dates) | 60,000 |
+| `replace_calendar` | 29,674 (26 dates) | 60,000 |
+| `append_calendar` | 28,840 | 60,000 |
+| `deposit_collateral`, first (creates the escrow) | 52,916 to 53,210 (SPL Token); 56,037 to 60,776 (Token-2022) | 100,000 |
+| `deposit_collateral`, escrow exists | 41,234 to 43,247 | 80,000 |
+| `withdraw_collateral` | 38,616 to 41,796 | 80,000 |
+| `migrate_margin_account` | 12,083 | 30,000 |

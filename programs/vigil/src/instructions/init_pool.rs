@@ -191,6 +191,12 @@ pub fn handle_init_pool(ctx: Context<InitPool>) -> Result<()> {
     pool.bump = ctx.bumps.pool;
     pool.usdc_vault_bump = ctx.bumps.usdc_vault;
     pool.phusd_transit_bump = ctx.bumps.phusd_transit;
+    // Guarded launch (P14): allowlist on, nothing paused, no risk parameters yet.
+    pool.guarded = true;
+    pool.deposits_paused = false;
+    pool.borrowing_paused = false;
+    pool.risk_params_version = 0;
+    pool.risk_params_hash = [0; 32];
 
     emit!(PoolInitialized {
         pool: pool_key,

@@ -33,6 +33,22 @@ path = "predeploy.rs"
 name = "idl"
 path = "idl.rs"
 
+[[test]]
+name = "collateral"
+path = "collateral.rs"
+
+[[test]]
+name = "sessions_cross"
+path = "sessions_cross.rs"
+
+[[test]]
+name = "scaled_ui"
+path = "scaled_ui.rs"
+
+[[test]]
+name = "collateral_pda_vectors"
+path = "collateral_pda_vectors.rs"
+
 [dependencies]
 anchor-lang = { workspace = true }
 litesvm = "=0.16.0"
@@ -40,6 +56,8 @@ phoenix-cpi = { workspace = true }
 phoenix-rise-accounts = { workspace = true }
 phoenix-rise-ix = { workspace = true, features = ["solana"] }
 phoenix-rise-litesvm-test = { workspace = true }
+# Reads the calendar and mint fixtures (tests/src/calendar_data.rs, tests/src/mints.rs).
+serde_json = "1"
 sha2 = "0.10"
 solana-account = "4.3"
 solana-clock = "3.1"
@@ -52,4 +70,3 @@ vigil = { path = "../programs/vigil", features = ["no-entrypoint"] }
 [dev-dependencies]
 # The library the Anchor CLI uses to build an IDL, called here without the CLI.
 anchor-lang-idl = { version = "=0.1.4", features = ["build"] }
-serde_json = "1"

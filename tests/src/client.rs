@@ -8,8 +8,8 @@ use phoenix_cpi::{
 use solana_instruction::Instruction;
 use solana_pubkey::Pubkey;
 use vigil::constants::{
-    HEDGE_SEED, MARGIN_SEED, POOL_PHUSD_SEED, POOL_SEED, POOL_USDC_SEED, TRADE_PHUSD_SEED,
-    TRADE_SEED,
+    ALLOWED_SEED, ASSET_SEED, CALENDAR_SEED, ESCROW_SEED, HEDGE_SEED, MARGIN_SEED, POOL_PHUSD_SEED,
+    POOL_SEED, POOL_USDC_SEED, TRADE_PHUSD_SEED, TRADE_SEED,
 };
 use vigil::OrderSide;
 
@@ -137,6 +137,7 @@ pub fn open_margin_account(world: &World, owner: &Pubkey) -> Instruction {
             trade_phusd: keys.trade_phusd,
             token_program: SPL_TOKEN_PROGRAM_ID,
             system_program: SYSTEM_PROGRAM_ID,
+            allowed: allowed_address(&pool.pool, owner),
         },
         vigil::instruction::OpenMarginAccount {},
     )
@@ -350,4 +351,304 @@ pub fn read_account<T: anchor_lang::AccountDeserialize>(world: &World, address: 
     );
     T::try_deserialize(&mut account.data.as_slice())
         .unwrap_or_else(|error| panic!("deserialize {address}: {error:?}"))
+}
+
+// ---------------------------------------------------------------------------
+// Collateral side: PDAs and instruction builders.
+// ---------------------------------------------------------------------------
+
+/// `["allowed", pool, owner]`.
+pub fn allowed_address(pool: &Pubkey, owner: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[ALLOWED_SEED, pool.as_ref(), owner.as_ref()], &vigil::ID).0
+}
+
+/// `["asset", pool, mint]`.
+pub fn asset_address(pool: &Pubkey, mint: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[ASSET_SEED, pool.as_ref(), mint.as_ref()], &vigil::ID).0
+}
+
+/// `["calendar", pool]`.
+pub fn calendar_address(pool: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[CALENDAR_SEED, pool.as_ref()], &vigil::ID).0
+}
+
+/// `["escrow", margin_account, mint]`.
+pub fn escrow_address(margin_account: &Pubkey, mint: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(
+        &[ESCROW_SEED, margin_account.as_ref(), mint.as_ref()],
+        &vigil::ID,
+    )
+    .0
+}
+
+fn pool_of(world: &World) -> Pubkey {
+    PoolKeys::derive(&world.usdc_mint).pool
+}
+
+pub fn set_pool_switches(
+    world: &World,
+    admin: &Pubkey,
+    guarded: bool,
+    deposits_paused: bool,
+    borrowing_paused: bool,
+) -> Instruction {
+    instruction(
+        vigil::accounts::SetPoolSwitches {
+            admin: *admin,
+            pool: pool_of(world),
+        },
+        vigil::instruction::SetPoolSwitches {
+            guarded,
+            deposits_paused,
+            borrowing_paused,
+        },
+    )
+}
+
+pub fn allow_owner(world: &World, admin: &Pubkey, owner: &Pubkey) -> Instruction {
+    let pool = pool_of(world);
+    instruction(
+        vigil::accounts::AllowOwner {
+            admin: *admin,
+            pool,
+            allowed: allowed_address(&pool, owner),
+            system_program: SYSTEM_PROGRAM_ID,
+        },
+        vigil::instruction::AllowOwner { owner: *owner },
+    )
+}
+
+pub fn revoke_owner(world: &World, admin: &Pubkey, owner: &Pubkey) -> Instruction {
+    let pool = pool_of(world);
+    instruction(
+        vigil::accounts::RevokeOwner {
+            admin: *admin,
+            pool,
+            allowed: allowed_address(&pool, owner),
+        },
+        vigil::instruction::RevokeOwner {},
+    )
+}
+
+pub fn list_asset(
+    world: &World,
+    admin: &Pubkey,
+    mint: &Pubkey,
+    params: vigil::ListAssetParams,
+) -> Instruction {
+    let pool = pool_of(world);
+    instruction(
+        vigil::accounts::ListAsset {
+            admin: *admin,
+            pool,
+            mint: *mint,
+            asset: asset_address(&pool, mint),
+            system_program: SYSTEM_PROGRAM_ID,
+        },
+        vigil::instruction::ListAsset { params },
+    )
+}
+
+fn admin_asset(world: &World, admin: &Pubkey, mint: &Pubkey) -> vigil::accounts::AdminAsset {
+    let pool = pool_of(world);
+    vigil::accounts::AdminAsset {
+        admin: *admin,
+        pool,
+        asset: asset_address(&pool, mint),
+    }
+}
+
+pub fn set_asset_config(
+    world: &World,
+    admin: &Pubkey,
+    mint: &Pubkey,
+    status: vigil::AssetStatus,
+    cap_raw: u64,
+) -> Instruction {
+    instruction(
+        admin_asset(world, admin, mint),
+        vigil::instruction::SetAssetConfig { status, cap_raw },
+    )
+}
+
+pub fn set_weight_table(
+    world: &World,
+    admin: &Pubkey,
+    mint: &Pubkey,
+    table: vigil::WeightTable,
+    risk_params_version: u32,
+    risk_params_hash: [u8; 32],
+) -> Instruction {
+    instruction(
+        admin_asset(world, admin, mint),
+        vigil::instruction::SetWeightTable {
+            table,
+            risk_params_version,
+            risk_params_hash,
+        },
+    )
+}
+
+pub fn set_event_windows(
+    world: &World,
+    admin: &Pubkey,
+    mint: &Pubkey,
+    windows: Vec<vigil::TimeWindow>,
+) -> Instruction {
+    instruction(
+        admin_asset(world, admin, mint),
+        vigil::instruction::SetEventWindows { windows },
+    )
+}
+
+pub fn set_corporate_action_window(
+    world: &World,
+    admin: &Pubkey,
+    mint: &Pubkey,
+    window: vigil::TimeWindow,
+) -> Instruction {
+    instruction(
+        admin_asset(world, admin, mint),
+        vigil::instruction::SetCorporateActionWindow { window },
+    )
+}
+
+pub fn prune_event_windows(world: &World, mint: &Pubkey) -> Instruction {
+    instruction(
+        vigil::accounts::PruneEventWindows {
+            asset: asset_address(&pool_of(world), mint),
+        },
+        vigil::instruction::PruneEventWindows {},
+    )
+}
+
+/// Calendar dates as day numbers (days since 1970-01-01).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CalendarArgs {
+    pub first_day: u32,
+    pub last_day: u32,
+    pub closures: Vec<u32>,
+    pub early_closes: Vec<u32>,
+}
+
+pub fn init_calendar(world: &World, admin: &Pubkey, args: &CalendarArgs) -> Instruction {
+    let pool = pool_of(world);
+    instruction(
+        vigil::accounts::InitCalendar {
+            admin: *admin,
+            pool,
+            calendar: calendar_address(&pool),
+            system_program: SYSTEM_PROGRAM_ID,
+        },
+        vigil::instruction::InitCalendar {
+            first_day: args.first_day,
+            last_day: args.last_day,
+            closures: args.closures.clone(),
+            early_closes: args.early_closes.clone(),
+        },
+    )
+}
+
+fn update_calendar(world: &World, admin: &Pubkey) -> vigil::accounts::UpdateCalendar {
+    let pool = pool_of(world);
+    vigil::accounts::UpdateCalendar {
+        admin: *admin,
+        pool,
+        calendar: calendar_address(&pool),
+    }
+}
+
+pub fn replace_calendar(world: &World, admin: &Pubkey, args: &CalendarArgs) -> Instruction {
+    instruction(
+        update_calendar(world, admin),
+        vigil::instruction::ReplaceCalendar {
+            first_day: args.first_day,
+            last_day: args.last_day,
+            closures: args.closures.clone(),
+            early_closes: args.early_closes.clone(),
+        },
+    )
+}
+
+pub fn append_calendar(
+    world: &World,
+    admin: &Pubkey,
+    new_last_day: u32,
+    closures: Vec<u32>,
+    early_closes: Vec<u32>,
+) -> Instruction {
+    instruction(
+        update_calendar(world, admin),
+        vigil::instruction::AppendCalendar {
+            new_last_day,
+            closures,
+            early_closes,
+        },
+    )
+}
+
+pub fn deposit_collateral(
+    world: &World,
+    owner: &Pubkey,
+    mint: &Pubkey,
+    token_program: &Pubkey,
+    source: &Pubkey,
+    amount: u64,
+) -> Instruction {
+    let pool = pool_of(world);
+    let keys = MarginKeys::derive(&pool, owner);
+    instruction(
+        vigil::accounts::DepositCollateral {
+            owner: *owner,
+            pool,
+            margin_account: keys.margin_account,
+            allowed: allowed_address(&pool, owner),
+            asset: asset_address(&pool, mint),
+            mint: *mint,
+            source: *source,
+            escrow: escrow_address(&keys.margin_account, mint),
+            token_program: *token_program,
+            system_program: SYSTEM_PROGRAM_ID,
+        },
+        vigil::instruction::DepositCollateral { amount },
+    )
+}
+
+pub fn withdraw_collateral(
+    world: &World,
+    owner: &Pubkey,
+    mint: &Pubkey,
+    token_program: &Pubkey,
+    destination: &Pubkey,
+    amount: u64,
+) -> Instruction {
+    let pool = pool_of(world);
+    let keys = MarginKeys::derive(&pool, owner);
+    instruction(
+        vigil::accounts::WithdrawCollateral {
+            owner: *owner,
+            pool,
+            margin_account: keys.margin_account,
+            asset: asset_address(&pool, mint),
+            mint: *mint,
+            destination: *destination,
+            escrow: escrow_address(&keys.margin_account, mint),
+            token_program: *token_program,
+        },
+        vigil::instruction::WithdrawCollateral { amount },
+    )
+}
+
+pub fn migrate_margin_account(world: &World, payer: &Pubkey, owner: &Pubkey) -> Instruction {
+    let pool = pool_of(world);
+    instruction(
+        vigil::accounts::MigrateMarginAccount {
+            payer: *payer,
+            pool,
+            owner: *owner,
+            margin_account: MarginKeys::derive(&pool, owner).margin_account,
+            system_program: SYSTEM_PROGRAM_ID,
+        },
+        vigil::instruction::MigrateMarginAccount {},
+    )
 }

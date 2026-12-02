@@ -44,3 +44,44 @@ pub const REQUIRED_TRADER_CAPABILITIES: u32 = CAPABILITY_CAN_PLACE_MARKET
 /// 32 and 128"); the spec says "in range" without giving the range.
 pub const MIN_TRADER_MAX_POSITIONS: u32 = 32;
 pub const MAX_TRADER_MAX_POSITIONS: u32 = 128;
+
+// ---------------------------------------------------------------------------
+// Collateral side (registry, calendar, escrow, allowlist), added 2026-12-02.
+// These seeds are frozen like the ones above (docs/contracts/program-interface.md).
+// ---------------------------------------------------------------------------
+
+/// `Asset` PDA, one per collateral mint: `["asset", pool, mint]`.
+pub const ASSET_SEED: &[u8] = b"asset";
+/// `Calendar` PDA, one per pool: `["calendar", pool]`.
+pub const CALENDAR_SEED: &[u8] = b"calendar";
+/// Escrow token account of one collateral mint for one margin account:
+/// `["escrow", margin_account, mint]`, token authority = the margin account PDA.
+pub const ESCROW_SEED: &[u8] = b"escrow";
+/// `Allowed` PDA of the guarded launch: `["allowed", pool, owner]`.
+pub const ALLOWED_SEED: &[u8] = b"allowed";
+
+/// Collateral positions a margin account can hold (distinct mints).
+pub const MAX_COLLATERAL_POSITIONS: usize = 8;
+/// Event windows stored per asset.
+pub const MAX_EVENT_WINDOWS: usize = 8;
+/// Full-closure days a calendar can hold.
+pub const MAX_CALENDAR_CLOSURES: usize = 48;
+/// Early-close days (13:00 ET) a calendar can hold.
+pub const MAX_CALENDAR_EARLY_CLOSES: usize = 16;
+
+/// Layout of `MarginAccount` written by this program. Version 1 is the G0
+/// layout without collateral positions; `migrate_margin_account` reallocates
+/// a version 1 account to this one.
+pub const MARGIN_LAYOUT_VERSION: u8 = 2;
+/// Size of a version 1 `MarginAccount`, discriminator included: five keys,
+/// two u64 counters, `linked`, four bumps.
+pub const MARGIN_ACCOUNT_V1_LEN: usize = 8 + 5 * 32 + 2 * 8 + 1 + 4;
+
+/// Basis points in one.
+pub const BPS: u16 = 10_000;
+/// Fixed-point scale of an effective ScaledUiAmount multiplier: the stored
+/// integer is `floor(multiplier * 10^12)`.
+pub const MULTIPLIER_SCALE: u64 = 1_000_000_000_000;
+/// The `PRE` overlay: this many seconds before a session boundary, the lower
+/// of the current and the next session's weights applies (spec 4.4, 4.5).
+pub const PRE_WINDOW_SECONDS: i64 = 15 * 60;

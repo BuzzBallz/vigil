@@ -14,6 +14,14 @@
 //!   Phoenix account; the owner's wallet is its position authority.
 //! - hedge authority `["hedge", pool, owner]`: authority of the user's hedge
 //!   Phoenix account; never delegated.
+//!
+//! Collateral side (registry, calendar, escrow, allowlist; plan items P02,
+//! P04, P06 exit clock, P14 allowlist):
+//! - asset           `["asset", pool, mint]`
+//! - calendar        `["calendar", pool]`
+//! - escrow          `["escrow", margin_account, mint]`: token account whose
+//!   authority is the margin account PDA.
+//! - allowed         `["allowed", pool, owner]`
 
 use anchor_lang::prelude::*;
 
@@ -22,9 +30,13 @@ pub mod error;
 pub mod events;
 pub mod instructions;
 pub mod phoenix;
+pub mod registry;
+pub mod sessions;
 pub mod state;
+pub mod token_ext;
 
 pub use instructions::*;
+pub use state::{AssetStatus, TimeWindow, WeightTable};
 
 // Public key of target/deploy/vigil-keypair.json, the keypair `cargo build-sbf`
 // generated for this spike. Replace it together with the keypair before any
@@ -107,5 +119,138 @@ pub mod vigil {
     /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
     pub fn defund<'info>(ctx: Context<'info, Defund<'info>>, amount: u64) -> Result<()> {
         instructions::defund::handle_defund(ctx, amount)
+    }
+
+    // -- Collateral side ---------------------------------------------------
+
+    /// Admin: the guarded-launch flag and the pause switches. Withdrawals
+    /// have no switch.
+    pub fn set_pool_switches(
+        ctx: Context<SetPoolSwitches>,
+        guarded: bool,
+        deposits_paused: bool,
+        borrowing_paused: bool,
+    ) -> Result<()> {
+        instructions::pool_admin::handle_set_pool_switches(
+            ctx,
+            guarded,
+            deposits_paused,
+            borrowing_paused,
+        )
+    }
+
+    /// Admin: allowlist `owner` (creates `["allowed", pool, owner]`).
+    pub fn allow_owner(ctx: Context<AllowOwner>, owner: Pubkey) -> Result<()> {
+        instructions::pool_admin::handle_allow_owner(ctx, owner)
+    }
+
+    /// Admin: remove an owner from the allowlist (closes its `Allowed` account).
+    pub fn revoke_owner(ctx: Context<RevokeOwner>) -> Result<()> {
+        instructions::pool_admin::handle_revoke_owner(ctx)
+    }
+
+    /// Admin: list a collateral mint (legacy SPL Token or Token-2022).
+    pub fn list_asset(ctx: Context<ListAsset>, params: ListAssetParams) -> Result<()> {
+        instructions::asset_admin::handle_list_asset(ctx, params)
+    }
+
+    /// Admin: an asset's status switches and cap.
+    pub fn set_asset_config(
+        ctx: Context<AdminAsset>,
+        status: AssetStatus,
+        cap_raw: u64,
+    ) -> Result<()> {
+        instructions::asset_admin::handle_set_asset_config(ctx, status, cap_raw)
+    }
+
+    /// Admin: an asset's weight table, under a published risk-parameters version and hash.
+    pub fn set_weight_table(
+        ctx: Context<AdminAsset>,
+        table: WeightTable,
+        risk_params_version: u32,
+        risk_params_hash: [u8; 32],
+    ) -> Result<()> {
+        instructions::asset_admin::handle_set_weight_table(
+            ctx,
+            table,
+            risk_params_version,
+            risk_params_hash,
+        )
+    }
+
+    /// Admin: replace an asset's event windows (at most 8, sorted).
+    pub fn set_event_windows(ctx: Context<AdminAsset>, windows: Vec<TimeWindow>) -> Result<()> {
+        instructions::asset_admin::handle_set_event_windows(ctx, windows)
+    }
+
+    /// Admin: an asset's corporate-action window (`{0, 0}` clears it).
+    pub fn set_corporate_action_window(ctx: Context<AdminAsset>, window: TimeWindow) -> Result<()> {
+        instructions::asset_admin::handle_set_corporate_action_window(ctx, window)
+    }
+
+    /// Anyone: drop an asset's event windows that have ended.
+    pub fn prune_event_windows(ctx: Context<PruneEventWindows>) -> Result<()> {
+        instructions::asset_admin::handle_prune_event_windows(ctx)
+    }
+
+    /// Admin: create the pool's calendar.
+    pub fn init_calendar(
+        ctx: Context<InitCalendar>,
+        first_day: u32,
+        last_day: u32,
+        closures: Vec<u32>,
+        early_closes: Vec<u32>,
+    ) -> Result<()> {
+        instructions::calendar::handle_init_calendar(
+            ctx,
+            first_day,
+            last_day,
+            closures,
+            early_closes,
+        )
+    }
+
+    /// Admin: replace the calendar's coverage and dates.
+    pub fn replace_calendar(
+        ctx: Context<UpdateCalendar>,
+        first_day: u32,
+        last_day: u32,
+        closures: Vec<u32>,
+        early_closes: Vec<u32>,
+    ) -> Result<()> {
+        instructions::calendar::handle_replace_calendar(
+            ctx,
+            first_day,
+            last_day,
+            closures,
+            early_closes,
+        )
+    }
+
+    /// Admin: extend the calendar's coverage with dates after the old coverage.
+    pub fn append_calendar(
+        ctx: Context<UpdateCalendar>,
+        new_last_day: u32,
+        closures: Vec<u32>,
+        early_closes: Vec<u32>,
+    ) -> Result<()> {
+        instructions::calendar::handle_append_calendar(ctx, new_last_day, closures, early_closes)
+    }
+
+    /// Owner: move `amount` raw tokens of a listed mint into the margin
+    /// account's escrow (created on first deposit).
+    pub fn deposit_collateral(ctx: Context<DepositCollateral>, amount: u64) -> Result<()> {
+        instructions::collateral::handle_deposit_collateral(ctx, amount)
+    }
+
+    /// Owner: move `amount` raw tokens back from the escrow. Interim rule
+    /// until the health engine: allowed only with no USDC outstanding on Phoenix.
+    pub fn withdraw_collateral(ctx: Context<WithdrawCollateral>, amount: u64) -> Result<()> {
+        instructions::collateral::handle_withdraw_collateral(ctx, amount)
+    }
+
+    /// Anyone: reallocate a version 1 margin account to the current layout.
+    pub fn migrate_margin_account(ctx: Context<MigrateMarginAccount>) -> Result<()> {
+        instructions::migrate_margin_account::handle_migrate_margin_account(ctx)
     }
 }

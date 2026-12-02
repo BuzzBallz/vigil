@@ -3,10 +3,14 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 
-use crate::constants::{HEDGE_SEED, MARGIN_SEED, POOL_SEED, TRADE_PHUSD_SEED, TRADE_SEED};
+use crate::constants::{
+    ALLOWED_SEED, HEDGE_SEED, MARGIN_LAYOUT_VERSION, MARGIN_SEED, POOL_SEED, TRADE_PHUSD_SEED,
+    TRADE_SEED,
+};
 use crate::error::VigilError;
 use crate::events::MarginAccountOpened;
-use crate::state::{MarginAccount, Pool};
+use crate::instructions::pool_admin::require_allowlisted;
+use crate::state::{CollateralPosition, MarginAccount, Pool};
 
 #[derive(Accounts)]
 pub struct OpenMarginAccount<'info> {
@@ -54,9 +58,16 @@ pub struct OpenMarginAccount<'info> {
 
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
+
+    /// CHECK: the owner's allowlist PDA, required while `pool.guarded`; it
+    /// may not exist otherwise. Appended last so that the accounts above keep
+    /// their positions.
+    #[account(seeds = [ALLOWED_SEED, pool.key().as_ref(), owner.key().as_ref()], bump)]
+    pub allowed: UncheckedAccount<'info>,
 }
 
 pub fn handle_open_margin_account(ctx: Context<OpenMarginAccount>) -> Result<()> {
+    require_allowlisted(&ctx.accounts.pool, &ctx.accounts.allowed)?;
     let margin_key = ctx.accounts.margin_account.key();
     let margin = &mut ctx.accounts.margin_account;
     margin.pool = ctx.accounts.pool.key();
@@ -71,6 +82,8 @@ pub fn handle_open_margin_account(ctx: Context<OpenMarginAccount>) -> Result<()>
     margin.trade_bump = ctx.bumps.trade_authority;
     margin.hedge_bump = ctx.bumps.hedge_authority;
     margin.trade_phusd_bump = ctx.bumps.trade_phusd;
+    margin.layout_version = MARGIN_LAYOUT_VERSION;
+    margin.positions = [CollateralPosition::default(); crate::constants::MAX_COLLATERAL_POSITIONS];
 
     emit!(MarginAccountOpened {
         margin_account: margin_key,

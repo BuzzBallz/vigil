@@ -106,6 +106,9 @@ impl Setup {
         setup.vigil_ok("init_pool", init, ADMIN);
         setup.world.mint_usdc(setup.pool.usdc_vault, POOL_DEPOSIT);
 
+        // Guarded launch: the pool starts with its allowlist on.
+        let allow = client::allow_owner(&setup.world, &setup.actors.admin, &setup.actors.user);
+        setup.world.send_ok("allow_owner", vec![allow], ADMIN);
         let open = client::open_margin_account(&setup.world, &setup.actors.user);
         setup.vigil_ok("open_margin_account", open, USER);
         setup

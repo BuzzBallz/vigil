@@ -1,0 +1,35 @@
+{
+ "id": "us-equities-2026-12-01_to_2027-12-31",
+ "read": "2026-12-01",
+ "timezone": "America/New_York",
+ "early_close_et": "13:00",
+ "first_day": "2026-12-01",
+ "last_day": "2027-12-31",
+ "full_closures": [
+  "2026-12-25",
+  "2027-01-01",
+  "2027-01-18",
+  "2027-02-15",
+  "2027-03-26",
+  "2027-05-31",
+  "2027-06-18",
+  "2027-07-05",
+  "2027-09-06",
+  "2027-11-25",
+  "2027-12-24"
+ ],
+ "early_closes": [
+  "2026-12-24",
+  "2027-11-26"
+ ],
+ "notes": [
+  "NYSE full closures and early closes for 2026-12-01 to 2027-12-31, as read on the sources below on 2026-12-01.",
+  "No early close on 2027-07-02 (Independence Day observed Monday 2027-07-05) or 2027-12-23 (Christmas observed Friday 2027-12-24).",
+  "New Year's Day 2028 is a Saturday and is not observed: 2027-12-31 is a full trading day."
+ ],
+ "sources": [
+  "https://www.nyse.com/trade/hours-calendars",
+  "https://www.nasdaq.com/market-activity/stock-market-holiday-schedule",
+  "https://www.nasdaq.com/docs/2027-trading-calendar"
+ ]
+}

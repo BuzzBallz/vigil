@@ -113,6 +113,12 @@ impl Linked {
             ADMIN,
         );
         world.mint_usdc(pool.usdc_vault, POOL_DEPOSIT);
+        // Guarded launch: the pool starts with its allowlist on.
+        world.send_ok(
+            "allow_owner",
+            vec![client::allow_owner(&world, &actors.admin, &actors.user)],
+            ADMIN,
+        );
         world.send_ok(
             "open_margin_account",
             vec![client::open_margin_account(&world, &actors.user)],
@@ -528,6 +534,11 @@ fn move_from_hedge_before_the_link_is_refused() {
     world.send_ok(
         "init_pool",
         vec![client::init_pool(&world, &a.admin)],
+        ADMIN,
+    );
+    world.send_ok(
+        "allow_owner",
+        vec![client::allow_owner(&world, &a.admin, &a.user)],
         ADMIN,
     );
     world.send_ok(
