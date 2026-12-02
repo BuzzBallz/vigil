@@ -1,0 +1,214 @@
+{
+  "schema": "vigil.g0-mainnet.register-receipt/1",
+  "writtenAt": "2026-12-02T23:02:21.299Z",
+  "cluster": "mainnet-beta",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "role": "trade",
+  "addresses": {
+    "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+    "usdcMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+    "pool": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+    "marginAccount": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+    "authority": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+    "authorityBump": 255,
+    "traderAccount": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+    "feePayer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM"
+  },
+  "transaction": {
+    "signature": "2wfNdnb2KxKjSinzATTdmT7WyEfZbQV7KNsEr5ycR3kWc21anpHqwLtcgp15R94D8YdPsqGwzb9AJ8RWM1ux2ttq",
+    "slot": 476745725,
+    "blockTime": 1796252539,
+    "confirmationStatus": "finalized",
+    "messageSha256": "212d6b8a8840f2d6ab45559dfdb0f501a5d14c3a7864e19fc3d6288c0395b780",
+    "feeLamports": "10000",
+    "feePayerDebitLamports": "27889040",
+    "computeUnitsConsumed": 26091
+  },
+  "simulationBeforeSigning": {
+    "slot": 476745720,
+    "feePayerDebitLamports": "27889040",
+    "unitsConsumed": 26091
+  },
+  "traderAccountAfter": {
+    "readAtSlot": 476745732,
+    "lamports": "27879040",
+    "dataLength": 5360,
+    "header": {
+      "key": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+      "authority": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+      "positionAuthority": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+      "delegated": false,
+      "capabilityFlags": 62,
+      "capabilityFlagsHex": "0x3e",
+      "capabilities": [
+        "place-limit",
+        "place-market",
+        "risk-increase",
+        "deposit",
+        "withdraw"
+      ],
+      "preferenceBits": 2,
+      "preferences": [
+        "disable-position-authority-swap"
+      ],
+      "maxPositions": 128,
+      "pdaIndex": 0,
+      "subaccountIndex": 0,
+      "quoteLotCollateral": "0",
+      "lastDepositSlot": "0"
+    },
+    "problems": []
+  },
+  "phoenixApi": {
+    "baseUrl": "https://perp-api.phoenix.trade",
+    "buildRegisterIxsResponse": {
+      "instructions": [
+        {
+          "programId": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+          "keys": [
+            {
+              "pubkey": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+              "isSigner": false,
+              "isWritable": false
+            },
+            {
+              "pubkey": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+              "isSigner": false,
+              "isWritable": false
+            },
+            {
+              "pubkey": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+              "isSigner": false,
+              "isWritable": false
+            },
+            {
+              "pubkey": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+              "isSigner": true,
+              "isWritable": true
+            },
+            {
+              "pubkey": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+              "isSigner": false,
+              "isWritable": false
+            },
+            {
+              "pubkey": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+              "isSigner": false,
+              "isWritable": true
+            },
+            {
+              "pubkey": "11111111111111111111111111111111",
+              "isSigner": false,
+              "isWritable": false
+            }
+          ],
+          "data": [
+            75,
+            243,
+            224,
+            167,
+            1,
+            5,
+            51,
+            32,
+            128,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "programId": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+          "keys": [
+            {
+              "pubkey": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+              "isSigner": false,
+              "isWritable": false
+            },
+            {
+              "pubkey": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+              "isSigner": false,
+              "isWritable": false
+            },
+            {
+              "pubkey": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+              "isSigner": false,
+              "isWritable": false
+            },
+            {
+              "pubkey": "EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z",
+              "isSigner": true,
+              "isWritable": false
+            },
+            {
+              "pubkey": "6UCimUpRW2CGh3ESJm3S59c4WcCaVLYcpPPbbrfX2nzr",
+              "isSigner": false,
+              "isWritable": true
+            },
+            {
+              "pubkey": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+              "isSigner": false,
+              "isWritable": true
+            },
+            {
+              "pubkey": "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK",
+              "isSigner": false,
+              "isWritable": true
+            },
+            {
+              "pubkey": "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok",
+              "isSigner": false,
+              "isWritable": true
+            }
+          ],
+          "data": [
+            207,
+            170,
+            17,
+            21,
+            53,
+            35,
+            88,
+            151,
+            6,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            3,
+            1,
+            2,
+            1,
+            4,
+            1,
+            5,
+            1
+          ]
+        }
+      ],
+      "traderPda": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+      "traderOnboarder": "EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z",
+      "txFeePayer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "maxPositions": 128,
+      "includeRegisterTrader": true
+    },
+    "sendRegisterIxsResponse": {
+      "signature": "2wfNdnb2KxKjSinzATTdmT7WyEfZbQV7KNsEr5ycR3kWc21anpHqwLtcgp15R94D8YdPsqGwzb9AJ8RWM1ux2ttq",
+      "traderPda": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+      "traderOnboarder": "EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z",
+      "txFeePayer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "maxPositions": 128,
+      "includeRegisterTrader": true
+    }
+  }
+}
