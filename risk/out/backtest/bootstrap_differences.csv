@@ -1,0 +1,16 @@
+pair,difference,ci95_lo,ci95_hi,share_of_resamples_below_zero,distinguishable
+C|max - A_class|max,-0.00306834890797,-0.00855282708075,0.000818624393738,0.9105,false
+C|frac80 - A_class|frac80,0.0,0.0,0.0,0.0,false
+C|frac50 - A_class|frac50,0.0,0.0,0.0,0.0,false
+C|max - B|max,0.0001588952211,-0.000361217821618,0.000764224888886,0.3215,false
+C|frac80 - B|frac80,-4.90213493685e-7,-1.48342872246e-6,0.0,0.6535,false
+C|frac50 - B|frac50,0.0,0.0,0.0,0.0,false
+B|max - A_class|max,-0.00322724412907,-0.00922626802225,0.00101741725877,0.8895,false
+B|frac80 - A_class|frac80,4.90213493685e-7,0.0,1.48342872246e-6,0.0,false
+B|frac50 - A_class|frac50,0.0,0.0,0.0,0.0,false
+C|max - A_asset|max,-0.00302121756381,-0.00855433845972,0.000896968358543,0.892,false
+C|frac80 - A_asset|frac80,0.0,0.0,0.0,0.0,false
+C|frac50 - A_asset|frac50,0.0,0.0,0.0,0.0,false
+C_p0|max - B|max,-0.000151709324384,-0.000492991729402,0.000161290311746,0.8185,false
+C_p0|frac80 - B|frac80,-4.90213493685e-7,-1.48342872246e-6,0.0,0.6535,false
+C_p0|frac50 - B|frac50,0.0,0.0,0.0,0.0,false
