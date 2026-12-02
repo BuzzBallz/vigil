@@ -4,6 +4,9 @@ import { accrueDue } from "./accrue.ts";
 import type { Chain } from "./chain.ts";
 import type { KeeperState } from "./state.ts";
 
+/** `rebalance_hedge` refuses with 6096 when neither the size nor the margin has to move. */
+const NOTHING_TO_MOVE = 6096;
+
 /** One pass over what the keeper watches. Returns the state to persist. */
 export async function tick(
   chain: Chain,
@@ -25,6 +28,24 @@ export async function tick(
     lastAccrualSimulatedS = nowS;
   } else {
     log.debug({ pool: found.address }, "no accrual due");
+  }
+  if (found !== null) {
+    const results = await chain.simulateRebalances(found.address, found.pool);
+    for (const result of results) {
+      const nothingToMove = result.code === NOTHING_TO_MOVE;
+      log[result.ok || nothingToMove ? "info" : "warn"](
+        {
+          marginAccount: result.marginAccount,
+          mint: result.mint,
+          ok: result.ok,
+          code: result.code,
+          unitsConsumed: result.unitsConsumed?.toString(),
+        },
+        nothingToMove
+          ? "hedge already at target (simulation)"
+          : "rebalance_hedge simulated (not sent: simulation-only mode)",
+      );
+    }
   }
   return { lastTickS: nowS, lastAccrualSimulatedS };
 }

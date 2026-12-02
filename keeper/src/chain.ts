@@ -20,6 +20,9 @@ import {
 } from "@vigil/client";
 import type { Pool } from "@vigil/client";
 
+import { simulateRebalances } from "./rebalance.ts";
+import type { RebalanceResult } from "./rebalance.ts";
+
 const programId = address(PROGRAM_ID);
 
 export interface Chain {
@@ -31,6 +34,8 @@ export interface Chain {
     readonly unitsConsumed: bigint | undefined;
     readonly logTail: string[];
   }>;
+  /** Simulates `rebalance_hedge` on every hedged position; never signs, never sends. */
+  readonly simulateRebalances: (poolAddress: Address, pool: Pool) => Promise<RebalanceResult[]>;
   readonly nowS: () => Promise<number>;
 }
 
@@ -67,6 +72,7 @@ export function connect(rpcUrl: string, callerAddress: string): Chain {
         logTail: (value.logs ?? []).slice(-3),
       };
     },
+    simulateRebalances: (poolAddress, pool) => simulateRebalances(rpc, caller, poolAddress, pool),
     async nowS() {
       const slot = await rpc.getSlot().send();
       const time = await rpc.getBlockTime(slot).send();
