@@ -210,3 +210,12 @@ export function depositCollateralInstruction(
     data,
   };
 }
+
+/** Anyone: accrue interest up to the Clock's timestamp. */
+export function accrueInstruction(caller: Address, pool: Address): Instruction {
+  return {
+    programAddress: address(PROGRAM_ID),
+    accounts: [meta(caller, AccountRole.READONLY_SIGNER), meta(pool, AccountRole.WRITABLE)],
+    data: INSTRUCTION_DISCRIMINATORS.accrue,
+  };
+}

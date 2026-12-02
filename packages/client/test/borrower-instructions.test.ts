@@ -3,6 +3,7 @@ import type { Instruction, ReadonlyUint8Array } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
 import {
+  accrueInstruction,
   depositCollateralInstruction,
   linkPhoenixInstruction,
   openMarginAccountInstruction,
@@ -125,5 +126,16 @@ describe("deposit_collateral", () => {
       AccountRole.READONLY,
     ]);
     expect(instruction.accounts?.[8]?.address).toBe(key(9));
+  });
+});
+
+describe("accrue", () => {
+  it("takes a read-only signer and the writable pool", () => {
+    const instruction = accrueInstruction(key(1), key(2));
+    expect(hex(instruction.data)).toBe("174c8095e5f748e4");
+    expect(instruction.accounts?.map((account) => account.role)).toEqual([
+      AccountRole.READONLY_SIGNER,
+      AccountRole.WRITABLE,
+    ]);
   });
 });
