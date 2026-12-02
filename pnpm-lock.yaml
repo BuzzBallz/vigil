@@ -201,6 +201,22 @@ importers:
         specifier: 8.74.0
         version: 8.74.0(eslint@10.16.0)(typescript@6.0.3)
 
+  packages/client:
+    dependencies:
+      '@solana/kit':
+        specifier: 8.6.0
+        version: 8.6.0(typescript@6.0.3)
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11))
+
   scripts/g0-mainnet:
     dependencies:
       '@solana/kit':
