@@ -1,5 +1,37 @@
 # Operator tool and deploy runbooks: receipt
 
+> **Addendum, 2026-12-03: the guarded launch at its minimal amounts.** The owner fixed the amounts:
+> a pool capped at 25 USDC by the program and about $25 of one stock token. `GUARDED-LAUNCH.md` now
+> runs: caps 25 lent / 11 debt (pool and account) / ceiling 50% unchanged; TSLAx listed with an
+> escrow cap just above the deposit (0.06 at $423.01); lend 25; deposit about $25 (0.05910026 TSLAx
+> at $423.01); borrow 10; a native 2-lot order; a 25% carry floor (15 TSLA lots, margin 0.623094
+> USDC), a top-up if a move requires it, the release; the wind-down. Wallet beyond the deploy: 0.03
+> SOL, 28 USDC, about $25 of TSLAx; `VIGIL_MAX_USDC_PER_COMMAND=26`. The `plan` command's amounts are
+> constants (`plan.rs`, `LAUNCH_*`) that the new test also uses.
+>
+> Proof [E]: `tools/vigil-cli/tests/minimal_launch.rs` runs the sequence through the tool's commands
+> on LiteSVM (TSLAx on the fixture's SOL perp at $150: 0.16666667 TSLAx, 5 lots, margin 736,500):
+> each cap refuses one atom more and accepts the boundary (lend 6078, escrow 6042, debt 6084, dry
+> runs); the lots and the margin equal the program's `floor_lots` and `required_margin`; a +2.67%
+> move tops up 247,257; back at $150 the 244,640 excess stays (1 USDC band, 6096); the release
+> returns 928,506 and the debt falls by exactly that; at the end the vault holds 195 atoms (reserve
+> 193, rounding 2), the wallet's USDC reconciles to the atom (28,000,000 − 27,922,453 = 195 + 77,352
+> left on Phoenix) and its lamports to the lamport (27 fees + the rent of the 12 accounts that stay).
+> A second test computes mainnet's TSLA, NVDA and SPY figures with the program's functions.
+>
+> Findings: nothing in the program refused these amounts. A 20% floor would give TSLA a 0.498475
+> USDC margin, under Phoenix's 0.50 withdrawal fee if it applies (unproven), hence 25%; SPYx needs
+> 39% for the same. While a hedge lives no margin can be returned at this scale (the 1 USDC band is
+> larger than the margin); only the release returns it, in full. The 50% borrowing ceiling cannot
+> bind under 11 USDC debt caps (it needs a cap above 12.5). Rent locked for good: 0.020645120 SOL.
+> `DEPLOY.md`'s deploy table is for the 695,416-byte binary; the binary is now 697,592 bytes (+2,176:
+> +0.011054080 SOL of ProgramData rent at 5,080, and as much more for the temporary buffer); not
+> changed here. From the repository root: `cargo fmt --all -- --check` exit 0; `cargo build-sbf`
+> exit 0, the same `vigil.so` (697,592 B, sha256 `1448b626...6080`); `cargo test --workspace` exit
+> 0, 296 passed, 0 failed, 0 ignored over 37 binaries (3 new: the two tests of `minimal_launch.rs`
+> and `plan::tests::the_plan_carries_the_launch_amounts`); `cargo clippy --workspace --all-targets`
+> exit 0, no warning. The Python tests under `risk/` were not run.
+
 Run finished 2026-12-02 (UTC afternoon). Builds the operator command line `vigil`
 (`tools/vigil-cli`), the shared instruction builders it uses with the tests (`tools/vigil-ix`), the
 deploy runbook (`scripts/mainnet/DEPLOY.md`), the guarded-launch runbook
