@@ -1,0 +1,630 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{seqsplit}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../risk/figures/}}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.35em}
+
+\newtheorem{proposition}{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+
+\newcommand{\tok}[1]{\textsf{#1}}
+\newcommand{\row}[1]{\textsc{\MakeLowercase{#1}}}
+\newcommand{\lab}[1]{\textsuperscript{\footnotesize[#1]}}
+\newcommand{\labE}{\lab{E}}
+\newcommand{\labR}{\lab{R}}
+\newcommand{\labI}{\lab{I}}
+\newcommand{\labA}{\lab{A}}
+\newcommand{\labD}{\lab{D}}
+\DeclareRobustCommand{\file}[1]{\nolinkurl{#1}}
+
+\input{generated/numbers.tex}
+
+\title{Credit that follows the clock:\\[0.3em]
+\large session-aware collateral weights and a hedge before the dark\\ for tokenized stocks as perp margin}
+\author{Vigil\\[0.2em]\normalsize Working paper, draft of 2 December 2026}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Tokenized stocks trade around the clock on Solana. The stocks they track trade six and a half hours a
+weekday, and the perps on the same stocks trade at an external price on weekday nights but inside a band at
+weekends. A lender that takes the tokens as collateral at one flat weight lends too little on a weekday afternoon
+and too much on the eve of an earnings release. We derive a collateral weight indexed by session, position size and
+confidence level from five terms: the price move over the interval in which nothing can be done, the cost of the
+exit that exists at its end, the token-to-perp basis, the liquidation bonus, and a model-risk margin stated as
+policy. We give a closed form for the weight of a slice hedged by a short on the perp, and a rule that hedges before
+a period whose weight is lower instead of selling. Calibrated on \NUnderlyings{} underlyings from \GapsFirst{} to
+\GapsLast{} and on Phoenix's perps, \NTokensListed{} of \NTokensTested{} tokens pass a mechanical listing rule. Out
+of sample from \OosFirst{} to \OosLast{}, against a flat weight matched to the same borrowing capacity, the product's
+bad debt is \BadC{} of loans a year against \BadAclass{}, a difference that is not distinguishable at 95\%. Against
+session-aware weights without the hedge, the hedge replaces \PreDarkB{} forced sales before a dark period by
+\PreDarkC{}, at a cost of \HedgeCostC{} of the loan a year to a borrower who stays at the limit. We list what this
+evidence supports and what it does not.
+\end{abstract}
+
+\paragraph{Status of this paper.} It is a working paper written during a one-week build, and it says so. Every
+figure computed from the repository's data is generated from its committed outputs by
+\file{paper/scripts/make_tables.py}; the rest are policy constants, illustrative arithmetic, figures read on outside
+sources \labR{}, and two design-phase measurements not yet curated into the repository, which say so. The script also
+re-derives the published weight table from the formulas of section~\ref{sec:model} and fails on the first cell
+that differs (section~\ref{sec:repro}). Claims carry a label: \labE{} executed, \labR{} read on a primary source,
+\labI{} inferred, \labA{} assumption, \labD{} design decision. Parameters are those of calibration version
+\ParamsVersion{}, hash \texttt{\ParamsHashShort\ldots}; the model-risk margin $\kappa$ and the listing threshold are
+policy choices, not measurements, and every weight quoted below includes them.
+
+\section{The problem}\label{sec:problem}
+
+A tokenized stock is an SPL token backed one for one (times a dividend multiplier) by a share held by an issuer.
+Solana lending markets accept such tokens as collateral at one weight per asset, whatever the hour: Kamino lends
+55\% against \tok{NVDAx} and Jupiter Lend 65\% \labR{}. A flat weight has to cover the worst interval the position
+can live through, because the lender does not know when it will need to sell. The worst intervals are long and
+predictable: the weekend, a holiday, the night of an earnings release. During those intervals the stock does not
+trade, its price can gap at the reopening, and the token's own pools trade a fraction of their session volume
+(\tok{NVDAx}: about \$410k an hour in the session, \$149k overnight and \$89k at weekends, a design-phase
+measurement \labE{}).
+
+The perp changes the problem. Phoenix lists perps on \NPerpMarkets{} US equities and equity ETFs \labR{}. On
+weekdays their index is the median of five oracle prices; on the one night we measured, the five oracles kept
+writing all night and a \$100k sale of the \tok{NVDA}, \tok{SPY} or \tok{TSLA} perp cost \NightCostLo{} to
+\NightCostHi{} basis points (Table~\ref{tab:exit}) \labE{}. From Friday 20:00 to Sunday 20:00 New York time, on
+holidays and after 13:00 on early-close days, the perp switches to internal pricing inside a band around the last
+external price and refuses trades outside it \labR{}; we have not yet observed a live internal period. So between
+the close and the next open there is a weekday interval in which the collateral cannot be sold but can be hedged,
+and a weekend interval in which it can be neither sold nor reliably hedged.
+
+Our proposal has three parts. The weight follows the session, the size and the calendar (rule A). A slice of
+collateral offset by a short on the matching perp counts at a higher weight (rule B). When an account would fail
+its maintenance condition, a permissionless instruction shorts the perp for the smallest notional that restores
+the initial condition, instead of selling the collateral; because the next session's weights already apply in the
+15 minutes before a boundary, this places the hedge before the dark, while the perp is externally priced
+(rule C). Sections~\ref{sec:setting} and~\ref{sec:model} define the
+setting and derive the weights; section~\ref{sec:data} describes the data and estimators;
+section~\ref{sec:calibration} gives the calibrated table; section~\ref{sec:backtest} tests the three rules out of
+sample against a flat weight and against session-aware weights without the hedge; section~\ref{sec:limits} lists the
+limits.
+
+\section{Setting}\label{sec:setting}
+
+\subsection{Sessions and the two clocks}
+
+The program assigns every instant to one of five rows (Table~\ref{tab:sessions}). Four come from an on-chain calendar
+of NYSE sessions, holidays and early closes; the fifth, \row{EVENT}, is an overlay per asset over a scheduled earnings
+night. A second clock is read from Phoenix's own state: the perp's internal-pricing flag, its band and the expiry of
+its last external index \labE{}. When the two clocks disagree the lowest row applies and new borrowing freezes. In
+the 15 minutes before a boundary at which the weight falls (the \row{PRE} window), the lower of the current and the
+next row applies, so the account must already be safe for the next session when it starts.
+
+\begin{table}[h]
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llll}
+\toprule
+row & hours (New York) & token sale & hedge on the perp \\
+\midrule
+\row{OPEN} & 09:30--16:00, trading days & deepest & external price \\
+\row{EXTENDED} & 04:00--09:30 and 16:00--20:00 & thin & external price \\
+\row{NIGHT} & 20:00--04:00, Sunday to Thursday & thin & external price, live all night \labE{} \\
+\row{WEEKEND} & Fri 20:00--Sun 20:00, holidays, early closes & thin & internal price inside a band \\
+\row{EVENT} & the earnings night of the asset & thin & as the underlying row \\
+\bottomrule
+\end{tabular}
+\caption{Rows of the weight table. The risk data is labelled by interval (a close-to-open gap), the program by the
+hour; a row's weight must cover the move until the next moment an exit exists.}
+\label{tab:sessions}
+\end{table}
+
+\subsection{Accounts, debt and health}
+
+Each user has a margin account that escrows the tokens and two Phoenix trader accounts whose authorities are
+program-derived addresses: a trading account, of which the user's wallet is the position authority, and a hedge
+account that only the program trades. For an account holding assets $a$ with value $V_a$ at the valuation price,
+hedged notional $H_a$ and weights from the applicable row,
+\begin{equation}
+C = \sum_a \Big[\, w_h(a)\,\min(V_a, H_a) \;+\; \mathcal{W}_a\big(\max(V_a - H_a, 0)\big) \Big], \label{eq:credit}
+\end{equation}
+\begin{align*}
+\text{healthy} &\iff C_{\text{maint}} + E \ge D,\\
+\text{may borrow or withdraw} &\iff C_{\text{init}} + E \ge D \text{ after the action,}
+\end{align*}
+where $D$ is the debt (USDC advanced to either Phoenix account, with interest), $E$ the equity of the \emph{hedge}
+account as Phoenix's own margin view reports it, and $\mathcal{W}_a$ the bracketed credit function of
+section~\ref{sec:brackets}. The valuation price is $\min(\text{mark}, \text{index})$ for borrowing and the index for
+maintenance; Phoenix's index is the median of five oracle prices \labE{}.
+
+The equity of the \emph{trading} account is never counted, and this is a requirement rather than prudence: the
+wallet that trades it as position authority can move value out without a withdrawal, by trading against itself or by
+routing its orders through a builder code it owns (found in the design phase \labE{}). The loan is therefore covered by the escrowed collateral alone. A liquidation in \row{OPEN} leaves the
+trading account alone; only a sweep, allowed when even a full hedge cannot restore maintenance, revokes the
+wallet's delegation, closes the trading account's positions and repays the debt with what comes out.
+
+\section{Model}\label{sec:model}
+
+Throughout, $a$ is an asset, $s$ a row, $k\in\{0,1,2\}$ a size tier and $L\in\{\text{init},\text{maint}\}$ a level.
+All terms are fractions of the collateral's value; the program stores weights in basis points.
+
+\subsection{The unhedged weight}\label{sec:unhedged}
+
+\begin{definition}[Haircut and weight]\label{def:weight}
+For a row in which the perp is externally priced ($s\in\{$\row{OPEN}, \row{EXTENDED}, \row{NIGHT}$\}$),
+\begin{equation}
+h(a,s,k,L) = R(a,s,L) + \lambda_{\text{perp}}(a,s,k) + \beta(a) + T(a) + \kappa_u(L). \label{eq:h}
+\end{equation}
+For \row{OPEN} the direct sale of the token is the alternative path, and the cheaper of the two applies:
+$h \leftarrow \min\{h,\; R(a,\text{\row{OPEN}},L) + \max(T(a),\, \lambda_{\text{tok}}(a,k) + 50\text{ bps}) +
+\kappa_u(L)\}$. For \row{WEEKEND} and \row{EVENT}, $R$ is the move over the whole interval and the exit cost is that
+of the session the calibration assigns after it: $\lambda_{\text{perp}}(a, \text{\row{NIGHT}}, k)$ after a weekend,
+the first externally priced session, and $\lambda_{\text{perp}}(a, \text{\row{OPEN}}, k)$ after an earnings night,
+because the earnings gap is measured to the open \labD{}. The weight is
+$w(a,s,k,L) = \max\big(0,\; 1 - \lceil h \rceil_{\text{bp}}\big)$, the haircut being rounded up to a whole basis
+point.
+\end{definition}
+
+The five terms are: $R$, the adverse price move at level $L$ over the interval in which nothing can be done
+(section~\ref{sec:R}); $\lambda$, the cost of the exit actually used at that size, worst measured pass plus the
+\TakerFeeBps{} bps taker fee; $\beta$, the 1\% lower quantile of the token-to-perp basis; $T$, the liquidation bonus
+the program pays, set to the token's measured \ListingSize{} sale cost in \row{OPEN} plus \BonusAddBps{} bps,
+capped at \BonusCapBps{}; and $\kappa_u$, a model-risk margin of \KappaUInit{} bps at the initial level and
+\KappaUMaint{} at maintenance \labD{}. In the token path the bonus and the token's own sale cost are the same money
+at the clip size, hence the $\max$.
+
+\begin{proposition}[The additive haircut is conservative]\label{prop:additive}
+Let a slice of collateral of value $x$ secure a debt $d \le w x$ with $w = 1 - h$ and $h$ as in~\eqref{eq:h}. If the
+price falls by at most $R$ before an exit exists, and the exit then loses at most a fraction $c = \lambda + \beta$
+of the proceeds and pays the liquidator a bonus $T$ on the collateral it receives, then the proceeds cover $d$ with
+a margin of at least $\kappa_u x$.
+\end{proposition}
+\begin{proof}
+The liquidator repays $r$ and receives collateral worth $r(1+T)$, so the collateral repays at least
+$x(1-R)(1-c)/(1+T)$. For $R, c, T \in [0,1]$, $(1-R)(1-c) \ge 1 - R - c$ and $1/(1+T) \ge 1 - T$, hence the
+proceeds are at least $x(1 - R - c)(1 - T) \ge x(1 - R - c - T) = x(w + \kappa_u) \ge d + \kappa_u x$.
+\end{proof}
+
+The terms dropped in the proof are the conservatism of the additive form; for \tok{NVDAx} over an earnings night
+(tier 0, initial level: $R = \NvdaEventR$, $c + T = \NvdaEventCT$) they amount to \CrossTermNvdaEvent{} of the
+collateral's value, before $\kappa_u$. On the \row{OPEN} token path the liquidator sells the token itself and bears
+its cost, so the pool's side of the same argument has $c = 0$: the collateral repays at least $x(1-R)/(1+T) \ge
+x(1 - R - T)$, and the haircut charges $\max(T, \lambda_{\text{tok}} + 50\text{ bps}) \ge T$.
+
+\subsection{Size tiers are brackets}\label{sec:brackets}
+
+Each slice of a position takes the weight of its own size bracket, as in a tax schedule: with thresholds
+$t_1 = \TierOne$ and $t_2 = \TierTwo$, $\mathcal{W}(x) = \sum_k w_k\, \big|[t_k, t_{k+1}) \cap [0, x)\big|$ with
+$t_0 = 0$, $t_3 = \infty$. The derivative of $\mathcal{W}$ is $w_k \ge 0$, so credit never falls when collateral is
+added; and since the calibration enforces $w_0 \ge w_1 \ge w_2$, $\mathcal{W}$ is concave. A single weight for the
+whole position, as first written, gave \$79,999 of credit for \$99,999 of stock and \$75,000 for \$100,000.
+
+\subsection{Levels and the missed-session floor}\label{sec:levels}
+
+Maintenance weights use the \LevelMaint\% quantile of the reaction-time move and initial weights the \LevelInit\%
+quantile. On the three weekday rows the initial $R$ is in addition floored at the \WholeLevelInit\% quantile of the
+move over the whole session, and the maintenance $R$ at its \WholeLevelMaint\% quantile \labD{}. The floor is a design
+margin \labD{}: an account at the initial limit survives, at 99\%, a keeper that misses a whole session. Missed
+boundaries are what drives bad debt in the backtest (section~\ref{sec:backtest}), but the backtest drops the
+\row{EXTENDED} and \row{NIGHT} rows and does not test the floor on them. The gap between the two levels is the buffer a borrower can lose
+before de-risking starts.
+
+\subsection{The hedged weight}\label{sec:hedged}
+
+A slice of value $H$ offset by a short of notional $H$ on the matching perp, held in the hedge account, is price
+neutral to first order. Its residual costs are the basis, two perp legs and the liquidation bonus:
+$h_0 = \beta + \lambda_{\text{rt}} + T + \kappa_h(L)$, with $\lambda_{\text{rt}}$ twice the worst \$100k perp cost
+plus fees and $\kappa_h$ of \KappaHInit{} and \KappaHMaint{} bps. The risk that remains is a rally: the short loses
+$UH$ in the hedge account's equity at once, while the long's gain counts in $C$ only at the hedged weight.
+
+\begin{proposition}[Hedged weight]\label{prop:hedged}
+Let $U$ be the up-move at level $L$ over the interval in which the short's margin cannot be topped up (plus the band
+on \row{WEEKEND}). The largest weight $w_h$ such that the credit of a hedged slice plus the health a rally of $U$
+removes never exceeds the slice's unwind value is
+\begin{equation}
+w_h = \frac{1 - h_0 - U}{1 - U}, \qquad \text{so that}\qquad 1 - w_h = h_0 + \underbrace{\frac{h_0\,U}{1-U}}_{
+\text{shortfall}}, \label{eq:wh}
+\end{equation}
+and $w_h = 0$ when $U \ge 1 - h_0$.
+\end{proposition}
+\begin{proof}
+After a rise of $U$ with no top-up, $E$ falls by $UH$ and $C$ rises by $w_h U H$, so health falls by
+$(1 - w_h)UH$. Requiring $w_h H + (1 - w_h) U H \le (1 - h_0) H$ and solving the equality for $w_h$ gives
+\eqref{eq:wh}.
+\end{proof}
+
+A rally larger than $U$ is the $(1-L)$ tail. Phoenix may then liquidate the short. The collateral has gained more
+than the margin lost, so the slice is simply unhedged again, with no bad debt, \emph{provided} Phoenix, not the
+hedge account, absorbs any negative equity the short's liquidation leaves \labA{}. That is an assumption still to
+read in Phoenix's liquidation rules; if the negative equity were charged to the hedge account it would be the
+program's debt (section~\ref{sec:limits}). The short is
+margined accordingly: Phoenix's maintenance margin ($1/(2\,\ell)$ for a market of maximum leverage $\ell$), plus the
+band $1/\ell$ on \row{WEEKEND}, plus $U$. That margin is USDC lent by the pool, so $D$ and $E$ rise by the same
+amount and placing it leaves health unchanged; only the trading costs lower it.
+
+\subsection{Rule C: the smallest hedge that restores the initial condition}\label{sec:ruleC}
+
+The permissionless instruction \texttt{rebalance\_hedge} grows a hedge only when the account fails its maintenance
+condition at the rows that apply (in the \row{PRE} window these include the next session's), or when the short is
+below a hedge ratio the owner chose (the carry floor); it does nothing to an account that is healthy and at its
+floor. It runs in any session, and outside \row{OPEN}, where liquidation does not exist, it is the only de-risking
+tool. When it grows a hedge it computes, per asset, the smallest whole number of perp lots $L$ such that
+\begin{equation}
+f(L) = C_{\text{init}}(V, Lq) + \text{base} - \text{cost}\big(|L - L_0|\big) \ge 0, \label{eq:target}
+\end{equation}
+where $q$ is one lot's notional, $L_0$ the current short, \emph{base} the other positions' initial credit plus
+$E - D$, and $\text{cost}(n)$ the worst cost of trading $n$ lots (slippage cap, rebalance fee and a taker allowance,
+\HedgeCostBps{} bps in total at launch). If no hedge reaches the condition it hedges fully. It may shrink a hedge
+only down to the size at which the initial condition still holds with a surplus equal to the cost of rebuilding it,
+which prevents a hedge from flapping at a boundary.
+
+\begin{proposition}[When the search is exact]\label{prop:monotone}
+If $w_h(s) - w_0(s) \ge c$ in every row $s$, where $c$ is the cost rate, then $f$ is non-decreasing on
+$[L_0, L_{\max}]$ up to the rounding of costs to whole micro-dollars, and a binary search returns the smallest hedge.
+\end{proposition}
+\begin{proof}
+One more lot moves $q$ of value from the top bracket of the unhedged slice, whose weight is at most $w_0$, to the
+hedged slice, so $C_{\text{init}}$ rises by at least $(w_h - w_0)q$, while the cost rises by at most $cq$.
+\end{proof}
+
+Table~\ref{tab:monotone} checks the condition on the calibrated table: \NMonotone{} of \NTokensListed{} tokens meet it
+in every row. The exception, \tok{ANT-BP}, has one row in which both its hedged and unhedged weights are zero; there
+the answer still satisfies~\eqref{eq:target} and one lot less still fails it, but a smaller hedge further down may
+exist.
+
+\subsection{What $R$ is not: no square root of time}\label{sec:R}
+
+$R$ is a quantile of an empirical distribution of moves divided by the asset's trailing 60-day daily standard
+deviation ($z$ units), chosen by row and pooled within a group for names with short histories, then multiplied by
+the asset's current standard deviation. It is \emph{not} scaled from one interval to another by the square root of
+time. Over \GapsFirst{} to \GapsLast{}, the 99\% down gap of single names is \QNinetyNineWeekendRaw{} bps over a
+weekend and \QNinetyNineOvernightRaw{} bps over a weekday night, a ratio of \RatioRaw{} (\RatioZ{} in $z$ units),
+against \RatioSqrtTime{} under the square-root rule ($\sqrt{\WeekendHours/\OvernightHours}$, the two intervals'
+lengths in hours). Scaling the weekday night by the square root of time would overstate the weekend's 99\% gap
+by \SqrtOverstate, and it would still misstate the far tail, whose shape differs: a generalized Pareto fit gives a tail
+index $\xi$ of \XiWeekend{} for weekends against \XiOvernight{} for weekday nights (Table~\ref{tab:tails}). The
+length of the interval is not the variable that matters; what happens in it is.
+
+\section{Data and estimation}\label{sec:data}
+
+\paragraph{Gaps, 2012 to 2026.} Daily open and close prices with dividends reinvested for \NUnderlyings{}
+underlyings (the stocks and ETFs behind the tokens tested, and their peers), \GapsFirst{} to \GapsLast{}; each
+close-to-open interval is labelled weekday night, weekend, holiday or earnings night. Earnings nights come from SEC
+8-K item 2.02 filings and, where those are missing, from volume. Each gap is divided by the trailing 60-day standard
+deviation of daily returns known before it. Table~\ref{tab:tails} gives the pooled single-name tails and
+Figure~\ref{fig:tails} their survival curves.
+
+\begin{table}[h]
+\centering\small
+\input{generated/tab_tails.tex}
+\caption{Single names, pooled, down gaps, \GapsFirst{} to \GapsLast{}, earnings excluded except in the last row.
+$z$: gap divided by the trailing 60-day daily standard deviation. $\xi$: tail index of a generalized Pareto fit
+above the worst 10\%, with its 95\% interval. Source: \file{risk/out/gap_stats.md} \labE{}.}
+\label{tab:tails}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.78\textwidth]{01_z_gap_survival_single_names.png}
+\caption{Share of intervals with a down gap at least as large, single names, by interval type \labE{}.}
+\label{fig:tails}
+\end{figure}
+
+\paragraph{Reaction-time moves.} The weekday rows need the move over the 15 minutes it takes to act, not over the
+whole interval. Sources: the stocks' 5-minute bars (\FiveMinFirst{} to \FiveMinLast{}), two years of hourly bars,
+and Phoenix's own 1-minute candles of the perps (\PhoenixFirst{} to \PhoenixLast{}), which cover the nights when the
+stock data has no prints. Per-name intraday samples are short, so the reaction rows always use the group's pooled
+sample.
+
+\paragraph{Estimator.} The empirical quantile when at least 10 observations lie beyond it; otherwise the quantile of
+a generalized Pareto fit above the worst 10\% (at least 30 exceedances); otherwise the next sample in a fixed chain
+(the name's own, its group's). Gap rows use the name's own sample when it has at least 500 intervals. A name with
+fewer than 40 daily returns takes the larger of its own standard deviation and its group's 90th percentile.
+
+\paragraph{Exit costs.} Perp costs are simulated sells against Phoenix's live order books, taken from its own
+margin-view program, at \$1k, \$10k and \$100k. The night measurement ran every 30 minutes through the night of 1 to
+2 December 2026 from \NightFirstUTC{} UTC, \NightPasses{} passes per market in the \row{NIGHT} window
+(Table~\ref{tab:exit}) \labE{}. On the \NNightMarkets{} markets of the table measured at night, the extra cost of
+\$100k over \$1k was \NightImpactLo{} to \NightImpactHi{} bps, except \tok{CRCL} at \NightImpactCrcl{}; every quote
+filled in full. Token
+costs are AMM quotes through Jupiter's router in \row{OPEN}; quotes that include request-for-quote liquidity were
+recorded but not used, because a program cannot reach them. Above \$100k no perp cost was measured outside
+\row{OPEN}: the calibration assumes cost linear in size there \labA{}. Weekend depth has not been measured yet.
+
+\begin{table}[h]
+\centering\small
+\input{generated/tab_exit_perp.tex}
+\caption{Perp sale of \$100k, worst pass, bps of the mark, fee excluded; last column: extra cost of \$100k over \$1k
+at night. A dash: no direct worst-pass cost at \$100k in that session. At night six of these markets have only the
+extra cost over \$1k measured (last column, every quote filled), and the calibration builds their cost from it; the
+other dashes use the calibration's documented fallbacks.
+Source: \file{risk/inputs/exit_costs.csv} \labE{}.}
+\label{tab:exit}
+\end{table}
+
+\paragraph{Basis.} The ratio of the token's price to the multiplier times the perp's index, sampled in three regimes
+(session, overnight, weekend) in the weeks before 1 December 2026 (\file{risk/inputs/basis.csv}) \labE{}. $\beta$ is its 1\% lower quantile, worst over the three; tokens without
+a measurement take the worst measured value.
+
+\section{Calibration}\label{sec:calibration}
+
+\paragraph{Listing.} A token is listed when a program-owned account can escrow it, a Phoenix index values it, and
+its measured \ListingSize{} AMM sale in \row{OPEN} costs at most \ListingMaxBps{} bps \labD{}. Of \NTokensTested{}
+tokens that passed the escrow test by simulation, \NTokensListed{} pass; \UnlistedTokens{} does not, because no AMM
+route quoted its \ListingSize{} sale (Table~\ref{tab:listing}).
+
+\begin{table}[h]
+\centering\small
+\input{generated/tab_listing.tex}
+\caption{Listing rule and liquidation bonus $T$ ($\$100$k \row{OPEN} sale + \BonusAddBps{} bps, capped at
+\BonusCapBps{}). Source: \file{risk/out/risk-params.json} \labE{}.}
+\label{tab:listing}
+\end{table}
+
+\paragraph{How a weight is built.} Table~\ref{tab:components} decomposes the initial haircut of the first tier for
+two tokens. The columns add up to the haircut. On weekdays the move $R$ dominates; over a weekend and an earnings
+night it is almost the whole haircut. \tok{NVDAx}'s trailing standard deviation was \NvdaSigma{} bps a day at the
+calibration date, because the window holds its \NvdaGap{} open of 23 November 2026, which is why its \row{WEEKEND} and
+\row{EVENT} weights are low; this is kept as conservative and shown as a sensitivity in the notebook.
+
+\begin{table}[h]
+\centering\small
+\input{generated/tab_components.tex}
+\caption{Initial haircut, tier 0 (below \TierOne), in bps, before the weekday rows are equalised. ``Exit'' names the
+path; for the token sale the exit column is $\max(T, \lambda_{\text{tok}} + 50)$ and $\beta$ and $T$ do not apply
+separately. Generated from the float components of \file{risk-params.json}, and checked against the published weight
+\labE{}.}
+\label{tab:components}
+\end{table}
+
+\paragraph{One weekday level.} Over 15 minutes the pooled moves alone would put \row{OPEN} slightly above
+\row{EXTENDED} and \row{NIGHT} (Figure~\ref{fig:layers}, model layer); the missed-session floor reverses the order,
+because the cash session moves the most over a whole session, so the final \row{OPEN} row is the lowest. For
+\tok{NVDAx} the tier-0 initial weights before equalisation are \NvdaOpenInitUneq{}, \NvdaExtInitUneq{} and
+\NvdaNightInitUneq{} bps. But the three rows rest on sources of very different lengths (14 years of open-to-close
+moves, two years of hourly bars, six months of Phoenix candles), and distinct rows would hedge an account near the
+limit every morning and unhedge it every evening. The published table therefore gives the three weekday rows the
+lowest of the three, cell by cell \labD{}; \row{OPEN} binds every cell for \NOpenBindsAll{} of \NTokensListed{}
+tokens. Figure~\ref{fig:layers} shows each step: model only, with the floor, with $\kappa$, and final.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{12_layers.png}
+\caption{Tier-0 initial weight by row, layer by layer: the model alone, with the missed-session floor, with the
+model-risk margin $\kappa$, and the published table with the weekday rows equalised \labE{}.}
+\label{fig:layers}
+\end{figure}
+
+\paragraph{The table.} Table~\ref{tab:weights} gives an excerpt; Appendix~\ref{app:table} gives every listed token
+and tier. Figure~\ref{fig:clock} shows what a borrower sees: credit per dollar of collateral through a week.
+
+\begin{table}[h]
+\centering\small
+\input{generated/tab_weights_excerpt.tex}
+\caption{Published weights, bps, initial / maintenance. Tier 0 below \TierOne, tier 2 above \TierTwo. ``Weekday''
+is the common \row{OPEN}, \row{EXTENDED} and \row{NIGHT} row. Calibration version \ParamsVersion{}, hash
+\texttt{\ParamsHashShort\ldots} \labE{}.}
+\label{tab:weights}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.82\textwidth]{11_weekly_clock.png}
+\caption{Tier-0 weights through the week of 7 December 2026, New York time \labE{}.}
+\label{fig:clock}
+\end{figure}
+
+\paragraph{Who pays for a hedge.} The short's margin is USDC the pool lends: over an earnings night at the initial
+level it is \NvdaEventMargin{} bps of notional for \tok{NVDAx} and \SpcxEventMargin{} for \tok{SPCX-BP}. In the
+backtest (section~\ref{sec:backtest}) that margin averaged \MarginAvgC{} of the loans and peaked at \MarginPeakC{},
+so ordinary borrowing stops at a utilisation ceiling and the pool keeps liquidity for hedges \labD{}. For the
+borrower the cost is mostly the perp legs, not the margin: \LegsC{} of legs against \MarginInterestC{} of interest
+on the margin over the backtest, for the borrower at the limit.
+
+\begin{table}[h]
+\centering\small
+\input{generated/tab_monotone.tex}
+\caption{Condition of Proposition~\ref{prop:monotone}: the smallest gap between the hedged and the tier-0 initial
+weight over the five rows, against the \HedgeCostBps{} bps cost rate \labE{}.}
+\label{tab:monotone}
+\end{table}
+
+\section{Backtest}\label{sec:backtest}
+
+\subsection{Design}
+
+Three regimes on the same history and the same borrowers. \textbf{A}: one flat weight per class at all times,
+maintenance \FlatSpreadPoints{} points above, liquidation only in the session, matched to C's average borrowing capacity
+(\FlatSingle{} for single names, \FlatEtf{} for ETFs); a per-asset match is also reported. \textbf{B}: the
+session-aware weights; before a dark period, an account that would fail the next row's maintenance condition is
+liquidated down to its initial condition.
+\textbf{C}: the same weights with the hedge before the dark; a sale happens only when the account is below
+maintenance in \row{OPEN}, or when no hedge can make it healthy.
+
+The test is out of sample: weights are recalibrated every 1 January from the data strictly before it with the
+calibration's own functions, burn-in \BurnFirst{} to \BurnLast{}, results \OosFirst{} to \OosLast{}. The standard
+deviation is the one known at the previous close. Exit costs, basis, bonus, leverage, band and $\kappa$ are held at
+their November--December 2026 values; they are a cost structure, not a forecast of any path. The \row{EXTENDED} and
+\row{NIGHT} rows cannot be recalibrated before their data starts (2024 and 2026) and are dropped: the weekday level
+is the \row{OPEN} row. Only earnings nights announced by an 8-K filing are known in advance.
+
+Accounts hold \AccountUsd{} of one of eight tokens with a full history (\tok{NVDAx}, \tok{TSLAx}, \tok{AAPLx},
+\tok{GOOGLx}, \tok{METAx}, \tok{MU-BP}, \tok{SPYx}, \tok{QQQx}), open at the first open of each month and close a
+month later. The ``max'' borrower draws to the initial limit at every open, the worst case for the lender. The grid
+is daily: a gap, then the session. Weekday nights are treated as dark for every regime, which is conservative for B
+and C. Interest is \LoanRate{} a year on all debt, hedge margin included \labA{}. The keeper misses a hedging boundary
+with probability \PMissHeadline{} in the headline \labA{}; a miss skips both the hedge
+and any pre-close sale. Confidence intervals come from a block bootstrap over calendar years (2,000 resamples,
+paired across regimes).
+
+\subsection{Results}
+
+\begin{table}[h]
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{\input{generated/tab_backtest.tex}}
+\caption{Max borrower, eight single-asset books, \OosFirst{} to \OosLast{}. Bad debt per year of trading loans
+outstanding with its 95\% year-block bootstrap interval; sales are liquidations, in parentheses those made before a
+dark period; hedge cost is both legs, fees and interest on the margin, as a share of the loan a year; lender net is
+the annual return after losses. Source: \file{risk/out/backtest/} \labE{}.}
+\label{tab:backtest}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\input{generated/tab_differences.tex}
+\caption{Paired differences of bad debt per loan-year, max borrower, year-block bootstrap \labE{}.}
+\label{tab:diff}
+\end{table}
+
+\paragraph{What the evidence supports.}
+\begin{itemize}
+\item \emph{The hedge replaces forced sales.} Against B, C makes \PreDarkC{} sales before a dark period instead of
+\PreDarkB{}, \LiqC{} liquidations instead of \LiqB{}, and seizes \SeizedC{} of collateral a year instead of
+\SeizedB{}, with bad debt indistinguishable from B's. A borrower at 80\% of the limit is liquidated \LiqCfrac{} times
+under C and \LiqBfrac{} under B.
+\item \emph{In the largest earnings drop of the sample, the borrower keeps the shares.} On \tok{META}'s \MetaGap{}
+earnings night of 27 October 2022, a fresh account under C ends with \MetaKeptC{} of collateral and no bad debt; under B, \MetaKeptB{} remains
+after a sale the evening before; under A the pool takes \MetaBadA{} of bad debt (Table~\ref{tab:episodes}).
+\item \emph{A borrower who stays below the limit rarely meets the hedge}: at 80\% of the limit it costs
+\HedgeCostCfrac{} of the loan a year.
+\end{itemize}
+
+\paragraph{What it does not support.}
+\begin{itemize}
+\item \emph{Less bad debt than a flat weight.} The point estimate is \RatioAC{} times lower (\BadC{} against
+\BadAclass{}), but the difference, \DiffCA{} [\DiffCALo, \DiffCAHi], is not distinguishable at 95\%; it rests on
+\EventsAclass{} bad-debt events for A in \NYears{} years. \NDistinguishableWord{} of the five differences in
+Table~\ref{tab:diff} is distinguishable.
+\item \emph{Cheaper.} A borrower at the limit pays \HedgeCostC{} of the loan a year in hedge legs (\FundingPayCost{}
+if shorts paid 20\% funding, \FundingRecvCost{} if they keep receiving 16\%), and C seizes more collateral than A:
+at equal hour-weighted capacity, its weekday limit lends more where it lends (utilisation \UtilC{} against
+\UtilAclass{}).
+\item \emph{Safe without its keeper.} If the keeper misses every boundary, bad debt is \KeeperNever{} a year, worse
+than A; at a 5\% miss rate \KeeperFive{}, at 25\% \KeeperQuarter{} (Table~\ref{tab:keeper}). With the keeper down
+for \NBadWeeks{} named bad weeks it is \KeeperDownBad{}.
+\item \emph{Covers the weekend.} At these weights the \row{WEEKEND} maintenance row sits above the debt ratio of an
+account at the weekday limit, so before an ordinary weekend the hedge is not triggered at all. It acts before
+earnings nights and on accounts that have drifted. Under a synthetic weekend gap of 1.5 times each name's worst, C
+loses more than A (\SynthBadC{} against \SynthBadA{} over eight fresh accounts).
+\end{itemize}
+
+\begin{table}[h]
+\centering\footnotesize
+\resizebox{\textwidth}{!}{\input{generated/tab_episodes.tex}}
+\caption{Named episodes on fresh \$50,000 accounts opened the day before, max borrower: bad debt / collateral kept
+after the event's open \labE{}.}
+\label{tab:episodes}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.66\textwidth]{22_flat_frontier.png}
+\caption{Bad debt against utilisation: the flat weight swept from 40\% to 90\% (A), and the three regimes at equal
+capacity with their 95\% intervals \labE{}.}
+\label{fig:frontier}
+\end{figure}
+
+\begin{table}[h]
+\centering\small
+\input{generated/tab_keeper.tex}
+\caption{Keeper miss rate, regime C, max borrower: bad debt per loan-year, mean over seeds \labE{}.}
+\label{tab:keeper}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\input{generated/tab_kappa.tex}
+\caption{The model-risk margin $\kappa$ as a multiple of the policy values, max borrower; A re-matched to C's
+capacity at each multiple; bad debt per loan-year \labE{}.}
+\label{tab:kappa}
+\end{table}
+
+\subsection{Two caveats on the headline}
+
+\paragraph{The headline seed is unfavourable to C.} The headline run of C uses one seed for the keeper's misses
+(\Seed); across \NSeeds{} other seeds at the same 1\% miss rate, C's bad debt averages \KeeperOneMean{}, from
+\KeeperOneLo{} to \KeeperOneHi{} between the 5th and 95th percentiles. The headline \BadC{} is
+\HeadlineSeedPosition{} of that range. We keep it as the headline because it was fixed before the run; the
+seed-averaged figure is the better central estimate.
+
+\paragraph{The program targets the initial condition; the headline backtest does not.} The backtest was designed with
+rule C restoring the \emph{maintenance} condition. After it, the program was built so that, once a maintenance
+breach triggers it, it sizes the hedge to restore the \emph{initial} condition, because a hedge to maintenance leaves
+the account one gap away from a loss \labD{}. The backtest's
+variant ``hedge to initial'' gives \HedgeInitBad{} of bad debt for \HedgeInitCost{} a year of hedge cost, not lower
+than the \BadCzero{} of C without misses. That variant is not the program either: when a full hedge cannot restore
+the initial condition, it sells before the close (\HedgeInitPreDark{} such sales), whereas the program hedges fully
+and sells only if the account is still below maintenance in \row{OPEN}. The program's exact rule has not been
+backtested.
+
+\section{Limits}\label{sec:limits}
+
+\begin{itemize}
+\item \emph{Daily grid.} Liquidations happen at the open or the close, not at the breach; weekday nights are dark for
+every regime; the weekend hedge is held to Monday's open rather than released on Sunday at 20:00. A separate
+in-sample experiment on Phoenix's minute marks (\NIntradayNights{} weekday nights of the eight perps, an account at
+the weekday limit) found \IntradayDailyLosses{} losses on the daily grid and \IntradayPathLosses{} when the keeper
+hedges 15 minutes after the first breach: the daily grid is conservative for B and C.
+\item \emph{One venue with a short history.} There was no Phoenix perp in 2016; its costs, band, leverage and fee are
+applied to 2016--2026. Exit costs come from one afternoon, one evening and one calm night of simulated sells of at
+most \$100k. Weekend depth, the band's behaviour while the internal regime is live, and funding at weekends are
+scheduled to be measured on the weekend of 5 to 7 December 2026.
+\item \emph{Assumptions.} Negative equity of a hedge account after a gap against the short is absorbed by Phoenix,
+not by the program \labA{}; funding is zero in the headline \labA{}; perp cost above \$100k and token cost above
+\$1M are linear in size \labA{}; the basis distribution is interpolated through three published quantiles \labA{}.
+\item \emph{Survivorship and scope.} Eight names that exist and are tokenized today; the pooled samples are today's
+\NUnderlyings{} names. No corporate actions, issuer freezes or open-interest caps in the backtest.
+\item \emph{Policy, not measurement.} $\kappa$ (\KappaUInit/\KappaUMaint{} bps unhedged, \KappaHInit/\KappaHMaint{}
+hedged) and the \ListingMaxBps{} bps listing threshold are choices, and they show how much the
+ranking of the regimes depends on $\kappa$ (Table~\ref{tab:kappa}): at 1.5 times the policy values, B (\KappaOneHalfB) is below C without keeper misses
+(\KappaOneHalfC).
+\end{itemize}
+
+\section{Reproduction}\label{sec:repro}
+
+The calibration and the backtest run from the repository's \file{risk/} package; the raw price caches (about 1~GB)
+are not committed and are fetched once by \file{risk/scripts/fetch_all.py} and \file{fetch_phoenix.py}. Yahoo and
+Phoenix serve data relative to the fetch time, so a new fetch gives new tables and a new hash.
+
+\begin{verbatim}
+cd risk && uv sync
+uv run python scripts/regenerate.py    # calibration, notebook 02
+uv run python scripts/run_backtest.py  # backtest, notebook 03
+uv run pytest
+cd ../paper && ./build.sh              # tables, checks, PDF
+\end{verbatim}
+
+\noindent The parameters this paper describes have the hash (SHA-256 of the canonical form of the hashed part of
+\file{risk-params.json}, the value the program stores on chain):
+
+\smallskip
+\noindent\texttt{\small\seqsplit{\ParamsHash}}
+
+\smallskip
+\noindent \file{paper/generated/inputs.sha256} lists the SHA-256 of every file the tables were generated from. Before
+writing anything, \file{make_tables.py} recomputes all \NTokensListed{} tables from the float components with the
+formulas of section~\ref{sec:model} (both paths of \row{OPEN}, the exits after \row{WEEKEND} and \row{EVENT},
+\eqref{eq:wh} with the band, the rounding, the equalisation of the weekday rows) for the model, floor and $\kappa$
+layers, and compares every cell with the published table; one difference stops the build.
+
+\clearpage
+\appendix
+\section{The published table}\label{app:table}
+
+\begin{table}[h]
+\centering\footnotesize
+\setlength{\tabcolsep}{5pt}
+\input{generated/tab_weights_full.tex}
+\caption{Every listed token, bps, initial / maintenance; tiers are brackets below \TierOne, from \TierOne{} to
+\TierTwo, and above. Calibration version \ParamsVersion{} \labE{}.}
+\label{tab:full}
+\end{table}
+
+\end{document}
