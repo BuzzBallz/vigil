@@ -17,12 +17,12 @@ Python 3.11 or later as `python3` (stdlib only) and `tectonic`.
 No number in the paper is typed by hand when it can be generated. `scripts/make_tables.py` reads only committed
 outputs of `risk/`:
 
-| Input | Gives |
-|---|---|
-| `risk/out/risk-params.json` | weight tables, components, listing, bonus, policy, hash |
-| `risk/out/backtest/*.csv`, `inputs.json` | headline, bootstrap intervals, sensitivities, episodes |
-| `risk/out/gap_stats.md` | pooled tail statistics |
-| `risk/inputs/exit_costs.csv`, `perp_markets.csv`, `universe.csv` | perp exit costs, leverage, universe size |
+| Input                                                            | Gives                                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------- |
+| `risk/out/risk-params.json`                                      | weight tables, components, listing, bonus, policy, hash |
+| `risk/out/backtest/*.csv`, `inputs.json`                         | headline, bootstrap intervals, sensitivities, episodes  |
+| `risk/out/gap_stats.md`                                          | pooled tail statistics                                  |
+| `risk/inputs/exit_costs.csv`, `perp_markets.csv`, `universe.csv` | perp exit costs, leverage, universe size                |
 
 It writes `generated/numbers.tex` (one macro per figure), `generated/tab_*.tex`, and `generated/inputs.sha256` (the
 SHA-256 of every input it read).

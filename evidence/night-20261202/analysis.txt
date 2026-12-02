@@ -1,0 +1,70 @@
+passes: 25  from Tue 16:40 ET to Wed 05:05 ET
+  EXTENDED-post   7 passes  (Tue 16:40 to Tue 19:42 ET)
+  NIGHT-early     8 passes  (Tue 20:10 to Tue 23:43 ET)
+  NIGHT-late      8 passes  (Wed 00:10 to Wed 03:43 ET)
+  EXTENDED-pre    2 passes  (Wed 04:38 to Wed 05:05 ET)
+
+IMPACT of a $100k sale versus a $1k sale, bps (median/worst per session)
+market   EXTENDED-post     NIGHT-early      NIGHT-late    EXTENDED-pre
+AAPL             12/13           12/13           12/12           12/12
+CRCL             52/52           52/53           52/53           54/57
+GOOGL            13/15           13/13           13/13           14/14
+META             13/32           13/14           13/13           13/13
+MU               18/18           17/18           17/17           16/17
+NVDA             14/14           14/15           14/14           12/14
+QQQ              14/17           14/14           14/15           14/14
+SPY              12/13           12/12           12/12           12/12
+TLT              18/19           18/18           18/19           18/18
+TSLA             13/13           13/13           13/14           13/13
+
+IMPACT of a $10k sale versus a $1k sale, bps (median/worst)
+AAPL               2/2             2/3             2/2             2/2
+CRCL             18/18           17/18           17/18           20/23
+GOOGL              2/4             2/3             2/2             3/3
+META              5/22             5/5             5/5             5/5
+MU                 6/6             6/6             6/6             6/6
+NVDA               3/3             3/4             3/3             1/3
+QQQ                4/9             4/4             4/5             4/4
+SPY                4/4             4/4             4/4             4/4
+TLT                3/3             3/3             3/3             3/3
+TSLA               5/5             5/5             5/5             5/5
+
+FILLED fraction of the $100k sale (median/worst = lowest)
+AAPL         1.00/1.00       1.00/1.00       1.00/1.00       1.00/1.00
+CRCL         1.00/1.00       1.00/1.00       1.00/1.00       1.00/1.00
+GOOGL        1.00/1.00       1.00/1.00       1.00/1.00       1.00/1.00
+META         1.00/1.00       1.00/1.00       1.00/1.00       1.00/1.00
+MU           1.00/1.00       1.00/1.00       1.00/1.00       1.00/1.00
+NVDA         1.00/1.00       1.00/1.00       1.00/1.00       1.00/1.00
+QQQ          1.00/1.00       1.00/1.00       1.00/1.00       1.00/1.00
+SPY          1.00/1.00       1.00/1.00       1.00/1.00       1.00/1.00
+TLT          1.00/1.00       1.00/1.00       1.00/1.00       1.00/1.00
+TSLA         1.00/1.00       1.00/1.00       1.00/1.00       1.00/1.00
+
+COST VERSUS MARK, bps (median/worst), markets with a recorded mark
+NVDA  $1000              6/20           -0/11            -0/5             2/3
+NVDA  $10000             9/21            3/13             3/8             3/3
+NVDA  $100000           20/32           14/25           13/19           14/14
+SPY   $1000               3/6             1/3             1/3             2/2
+SPY   $10000              6/9             5/6             5/6             6/6
+SPY   $100000           14/18           13/14           13/15           14/14
+TSLA  $1000              8/12             1/4             2/5             2/3
+TSLA  $10000            13/17             5/9            7/10             7/8
+TSLA  $100000           21/25           14/17           15/18           15/16
+
+BOOK AND ORACLES (median/worst)
+NVDA  spread bps              7.0/10.9         3.9/3.9         3.9/3.9         5.2/6.5
+NVDA  |mark-index| bps         0.6/5.1        8.4/10.9        9.8/12.7         2.0/3.9
+NVDA  3rd-fresh age slot          14/19           16/22           13/17           14/16
+NVDA  writes/min/oracle       17.9/17.7       18.0/17.2       18.0/17.8       18.0/17.9
+SPY   spread bps               1.6/3.1         0.3/0.3         0.3/0.3         1.2/1.2
+SPY   |mark-index| bps         1.6/3.5         0.5/1.0         0.9/2.2         0.8/1.5
+SPY   3rd-fresh age slot          15/20           16/22           13/17           14/16
+SPY   writes/min/oracle       17.9/17.7       18.0/17.2       17.9/17.8       18.0/17.9
+TSLA  spread bps              8.8/12.6         7.9/8.1         7.2/8.1         7.5/7.6
+TSLA  |mark-index| bps         1.2/2.4         2.2/3.3         3.5/4.8         0.0/0.0
+TSLA  3rd-fresh age slot          15/20           16/22           13/17           14/16
+TSLA  writes/min/oracle       17.9/17.7       18.0/17.2       17.9/17.8       18.0/17.9
+
+asset_flags values seen on NVDA/SPY/TSLA over the whole run: [1]
+highest compute units of a $100k quote: 203098

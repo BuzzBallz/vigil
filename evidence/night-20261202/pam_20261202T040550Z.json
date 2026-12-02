@@ -1,0 +1,607 @@
+{
+ "rpc_slot": 476427959,
+ "account_len": 1622064,
+ "header": {
+  "discriminant": "8e3673df7cef6c26",
+  "sequence_number": 1,
+  "last_update_slot": 380798303,
+  "num_assets": 115,
+  "slots_used": 116,
+  "tombstones": 0,
+  "capacity": 1024
+ },
+ "utc": "2026-12-02T04:06:18Z",
+ "assets": {
+  "NVDA": {
+   "symbol": "NVDA",
+   "variant": 0,
+   "tombstoned": 0,
+   "map_index": 0,
+   "market_account": "AzySnZQCNjkQMtm5ZDd2FjKYTjBoNb5Bv5Dsm3WyRkbj",
+   "tick_size": 10,
+   "base_lot_decimals": 3,
+   "asset_id": 39,
+   "price_seq": 27641093,
+   "price_seq_last_update_slot": 476427957,
+   "mark": {
+    "slot": 476427957,
+    "ticks": 15410,
+    "usd": 154.1
+   },
+   "spot_oracles": [
+    {
+     "slot": 476427949,
+     "ticks": 15396,
+     "usd": 153.96
+    },
+    {
+     "slot": 476427950,
+     "ticks": 15395,
+     "usd": 153.95
+    },
+    {
+     "slot": 476427953,
+     "ticks": 15397,
+     "usd": 153.97
+    },
+    {
+     "slot": 476427957,
+     "ticks": 15398,
+     "usd": 153.98
+    },
+    {
+     "slot": 476427951,
+     "ticks": 15397,
+     "usd": 153.97
+    }
+   ],
+   "spot_weight": 100,
+   "spot_stale_threshold": 50,
+   "spot_slot": 476427957,
+   "mid_spot_diff_ema_ticks": 13,
+   "ema_period_slots": 750,
+   "ema_diff_radius": 289,
+   "perp_oracles": [
+    {
+     "slot": 476427949,
+     "ticks": 15396,
+     "usd": 153.96
+    },
+    {
+     "slot": 476427950,
+     "ticks": 15395,
+     "usd": 153.95
+    },
+    {
+     "slot": 476427953,
+     "ticks": 15397,
+     "usd": 153.97
+    },
+    {
+     "slot": 476427957,
+     "ticks": 15398,
+     "usd": 153.98
+    },
+    {
+     "slot": 476427951,
+     "ticks": 15397,
+     "usd": 153.97
+    }
+   ],
+   "perp_weight": 100,
+   "perp_stale_threshold": 50,
+   "book": {
+    "clamped_mid": [
+     476427957,
+     15410
+    ],
+    "best_bid": [
+     476427858,
+     15410
+    ],
+    "best_ask": [
+     476427858,
+     15416
+    ],
+    "last_trade": [
+     476427858,
+     15410
+    ],
+    "weight": 100,
+    "stale_threshold": 600,
+    "price_radius": 289
+   },
+   "oracle_data": [
+    [
+     "DkcfmHmwPem2VvnBVVrAmqzfeuPZJKfB76VuAdbqAAcD",
+     0
+    ],
+    [
+     "CHA5V5cmWKfa99EFJpwtqrih56CSj3yVXNksg2mmrQQ3",
+     0
+    ],
+    [
+     "HBZtx2DHMe99Mb8uvXVebQvziZny9AMBbK9iMAkZJ5dv",
+     0
+    ],
+    [
+     "ADe8ZhhfhWMsS3jmhvi7UiC8RH3f5KnK9DMk5oH8vU74",
+     0
+    ],
+    [
+     "FfVWtidfYnnSmn8busTvySZEbS9zNUqKjotBnsor7jC7",
+     0
+    ]
+   ],
+   "oracle_divergence_radius": 500,
+   "min_oracle_responses": 1,
+   "book_hard_stale_mult": 3,
+   "oracle_hard_stale_mult": 10,
+   "mark_last_validated_slot": [
+    476427959,
+    476413992,
+    0,
+    476284736
+   ],
+   "oracle_last_updated_ts": [
+    1796184374441,
+    1796184374631,
+    1796184375373,
+    1796184376263,
+    1796184374973
+   ],
+   "risk_action_rules_hex": "00000000000000000000000000000000000000000000000000000000000000000202010000000000020201000000000000000000000000000000000000000000020201000000000002020100000000000000000000000000000000000000000002020100000000000202010000000000000000000000000000000000000000000202010000000000020201000000000000000000000000000000000000000000020201000000000002020100000000000000000000000000000000000000000002020100000000000202010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "leverage_tiers": [
+    {
+     "upper_bound_size": 31975443,
+     "max_leverage": 20,
+     "limit_order_risk_factor": 10000
+    },
+    {
+     "upper_bound_size": 31975444,
+     "max_leverage": 1,
+     "limit_order_risk_factor": 10000
+    },
+    {
+     "upper_bound_size": 31975445,
+     "max_leverage": 1,
+     "limit_order_risk_factor": 10000
+    },
+    {
+     "upper_bound_size": 31975446,
+     "max_leverage": 1,
+     "limit_order_risk_factor": 10000
+    }
+   ],
+   "upnl_risk_factor": 10000,
+   "upnl_risk_factor_withdraw": 100,
+   "risk_factors": [
+    5000,
+    2000,
+    1000
+   ],
+   "funding": {
+    "cum_rate": 15473,
+    "start_ts": 1796184000,
+    "last_update_ts": 1796184376,
+    "interval_s": 3600,
+    "period_s": 28800,
+    "max_rate": 329,
+    "flags": 0
+   },
+   "open_interest": 8660018,
+   "open_interest_cap": 31975443,
+   "finalized_mark": {
+    "ticks": 0,
+    "usd": 0.0
+   },
+   "asset_flags": 1,
+   "after_hours_radius": {
+    "ticks": 0,
+    "usd": 0.0,
+    "bps": 500
+   },
+   "last_known_index": {
+    "ticks": 0,
+    "usd": 0.0
+   },
+   "last_index_expiry_ts": 0,
+   "entry_index": 39,
+   "entry_offset": 61824
+  },
+  "TSLA": {
+   "symbol": "TSLA",
+   "variant": 0,
+   "tombstoned": 0,
+   "map_index": 0,
+   "market_account": "9ZKCwuQDRYkxoMhwk8aiKfYmUYfymdtnYhprf995JmD2",
+   "tick_size": 10,
+   "base_lot_decimals": 3,
+   "asset_id": 42,
+   "price_seq": 25276992,
+   "price_seq_last_update_slot": 476427957,
+   "mark": {
+    "slot": 476427957,
+    "ticks": 41933,
+    "usd": 419.33
+   },
+   "spot_oracles": [
+    {
+     "slot": 476427953,
+     "ticks": 41929,
+     "usd": 419.29
+    },
+    {
+     "slot": 476427950,
+     "ticks": 41932,
+     "usd": 419.32
+    },
+    {
+     "slot": 476427949,
+     "ticks": 41929,
+     "usd": 419.29
+    },
+    {
+     "slot": 476427957,
+     "ticks": 41929,
+     "usd": 419.29
+    },
+    {
+     "slot": 476427951,
+     "ticks": 41929,
+     "usd": 419.29
+    }
+   ],
+   "spot_weight": 100,
+   "spot_stale_threshold": 50,
+   "spot_slot": 476427957,
+   "mid_spot_diff_ema_ticks": 5,
+   "ema_period_slots": 750,
+   "ema_diff_radius": 784,
+   "perp_oracles": [
+    {
+     "slot": 476427953,
+     "ticks": 41929,
+     "usd": 419.29
+    },
+    {
+     "slot": 476427950,
+     "ticks": 41932,
+     "usd": 419.32
+    },
+    {
+     "slot": 476427949,
+     "ticks": 41929,
+     "usd": 419.29
+    },
+    {
+     "slot": 476427957,
+     "ticks": 41929,
+     "usd": 419.29
+    },
+    {
+     "slot": 476427951,
+     "ticks": 41929,
+     "usd": 419.29
+    }
+   ],
+   "perp_weight": 100,
+   "perp_stale_threshold": 50,
+   "book": {
+    "clamped_mid": [
+     476427957,
+     41933
+    ],
+    "best_bid": [
+     476427810,
+     41933
+    ],
+    "best_ask": [
+     476427810,
+     41962
+    ],
+    "last_trade": [
+     476427810,
+     41933
+    ],
+    "weight": 100,
+    "stale_threshold": 600,
+    "price_radius": 784
+   },
+   "oracle_data": [
+    [
+     "HBZtx2DHMe99Mb8uvXVebQvziZny9AMBbK9iMAkZJ5dv",
+     0
+    ],
+    [
+     "CHA5V5cmWKfa99EFJpwtqrih56CSj3yVXNksg2mmrQQ3",
+     0
+    ],
+    [
+     "DkcfmHmwPem2VvnBVVrAmqzfeuPZJKfB76VuAdbqAAcD",
+     0
+    ],
+    [
+     "ADe8ZhhfhWMsS3jmhvi7UiC8RH3f5KnK9DMk5oH8vU74",
+     0
+    ],
+    [
+     "FfVWtidfYnnSmn8busTvySZEbS9zNUqKjotBnsor7jC7",
+     0
+    ]
+   ],
+   "oracle_divergence_radius": 500,
+   "min_oracle_responses": 1,
+   "book_hard_stale_mult": 3,
+   "oracle_hard_stale_mult": 10,
+   "mark_last_validated_slot": [
+    476427959,
+    0,
+    0,
+    476342827
+   ],
+   "oracle_last_updated_ts": [
+    1796184375373,
+    1796184374631,
+    1796184374441,
+    1796184376263,
+    1796184374973
+   ],
+   "risk_action_rules_hex": "00000000000000000000000000000000000000000000000000000000000000000202010000000000020201000000000000000000000000000000000000000000020201000000000002020100000000000000000000000000000000000000000002020100000000000202010000000000000000000000000000000000000000000202010000000000020201000000000000000000000000000000000000000000020201000000000002020100000000000000000000000000000000000000000002020100000000000202010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "leverage_tiers": [
+    {
+     "upper_bound_size": 13602112,
+     "max_leverage": 20,
+     "limit_order_risk_factor": 10000
+    },
+    {
+     "upper_bound_size": 13602113,
+     "max_leverage": 1,
+     "limit_order_risk_factor": 10000
+    },
+    {
+     "upper_bound_size": 13602114,
+     "max_leverage": 1,
+     "limit_order_risk_factor": 10000
+    },
+    {
+     "upper_bound_size": 13602115,
+     "max_leverage": 1,
+     "limit_order_risk_factor": 10000
+    }
+   ],
+   "upnl_risk_factor": 10000,
+   "upnl_risk_factor_withdraw": 100,
+   "risk_factors": [
+    5000,
+    2000,
+    1000
+   ],
+   "funding": {
+    "cum_rate": 27094,
+    "start_ts": 1796184000,
+    "last_update_ts": 1796184376,
+    "interval_s": 3600,
+    "period_s": 28800,
+    "max_rate": 908,
+    "flags": 0
+   },
+   "open_interest": 524904,
+   "open_interest_cap": 13602112,
+   "finalized_mark": {
+    "ticks": 0,
+    "usd": 0.0
+   },
+   "asset_flags": 1,
+   "after_hours_radius": {
+    "ticks": 0,
+    "usd": 0.0,
+    "bps": 500
+   },
+   "last_known_index": {
+    "ticks": 0,
+    "usd": 0.0
+   },
+   "last_index_expiry_ts": 0,
+   "entry_index": 42,
+   "entry_offset": 66576
+  },
+  "SPY": {
+   "symbol": "SPY",
+   "variant": 0,
+   "tombstoned": 0,
+   "map_index": 0,
+   "market_account": "FbkK74mnwf51gyccTJxDLWQNw9yN3Ff8jsUXUCEw4LPZ",
+   "tick_size": 10,
+   "base_lot_decimals": 3,
+   "asset_id": 78,
+   "price_seq": 9083475,
+   "price_seq_last_update_slot": 476427957,
+   "mark": {
+    "slot": 476427957,
+    "ticks": 73692,
+    "usd": 736.92
+   },
+   "spot_oracles": [
+    {
+     "slot": 476427953,
+     "ticks": 73691,
+     "usd": 736.91
+    },
+    {
+     "slot": 476427957,
+     "ticks": 73691,
+     "usd": 736.91
+    },
+    {
+     "slot": 476427951,
+     "ticks": 73689,
+     "usd": 736.89
+    },
+    {
+     "slot": 476427950,
+     "ticks": 73778,
+     "usd": 737.78
+    },
+    {
+     "slot": 476427949,
+     "ticks": 73693,
+     "usd": 736.93
+    }
+   ],
+   "spot_weight": 100,
+   "spot_stale_threshold": 50,
+   "spot_slot": 476427957,
+   "mid_spot_diff_ema_ticks": 1,
+   "ema_period_slots": 750,
+   "ema_diff_radius": 1466,
+   "perp_oracles": [
+    {
+     "slot": 476427953,
+     "ticks": 73691,
+     "usd": 736.91
+    },
+    {
+     "slot": 476427957,
+     "ticks": 73691,
+     "usd": 736.91
+    },
+    {
+     "slot": 476427951,
+     "ticks": 73689,
+     "usd": 736.89
+    },
+    {
+     "slot": 476427950,
+     "ticks": 73778,
+     "usd": 737.78
+    },
+    {
+     "slot": 476427949,
+     "ticks": 73693,
+     "usd": 736.93
+    }
+   ],
+   "perp_weight": 100,
+   "perp_stale_threshold": 50,
+   "book": {
+    "clamped_mid": [
+     476427957,
+     73705
+    ],
+    "best_bid": [
+     476427877,
+     73705
+    ],
+    "best_ask": [
+     476427877,
+     73707
+    ],
+    "last_trade": [
+     476427877,
+     73705
+    ],
+    "weight": 100,
+    "stale_threshold": 600,
+    "price_radius": 1466
+   },
+   "oracle_data": [
+    [
+     "HBZtx2DHMe99Mb8uvXVebQvziZny9AMBbK9iMAkZJ5dv",
+     0
+    ],
+    [
+     "ADe8ZhhfhWMsS3jmhvi7UiC8RH3f5KnK9DMk5oH8vU74",
+     0
+    ],
+    [
+     "FfVWtidfYnnSmn8busTvySZEbS9zNUqKjotBnsor7jC7",
+     0
+    ],
+    [
+     "CHA5V5cmWKfa99EFJpwtqrih56CSj3yVXNksg2mmrQQ3",
+     0
+    ],
+    [
+     "DkcfmHmwPem2VvnBVVrAmqzfeuPZJKfB76VuAdbqAAcD",
+     0
+    ]
+   ],
+   "oracle_divergence_radius": 500,
+   "min_oracle_responses": 1,
+   "book_hard_stale_mult": 3,
+   "oracle_hard_stale_mult": 10,
+   "mark_last_validated_slot": [
+    476427959,
+    0,
+    0,
+    0
+   ],
+   "oracle_last_updated_ts": [
+    1796184375373,
+    1796184376263,
+    1796184374973,
+    1796184374631,
+    1796184374441
+   ],
+   "risk_action_rules_hex": "00000000000000000000000000000000000000000000000000000000000000000202010000000000020201000000000000000000000000000000000000000000020201000000000002020100000000000000000000000000000000000000000002020100000000000202010000000000000000000000000000000000000000000202010000000000020201000000000000000000000000000000000000000000020201000000000002020100000000000000000000000000000000000000000002020100000000000202010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "leverage_tiers": [
+    {
+     "upper_bound_size": 3920000,
+     "max_leverage": 20,
+     "limit_order_risk_factor": 10000
+    },
+    {
+     "upper_bound_size": 3921000,
+     "max_leverage": 1,
+     "limit_order_risk_factor": 10000
+    },
+    {
+     "upper_bound_size": 3922000,
+     "max_leverage": 1,
+     "limit_order_risk_factor": 10000
+    },
+    {
+     "upper_bound_size": 3923000,
+     "max_leverage": 1,
+     "limit_order_risk_factor": 10000
+    }
+   ],
+   "upnl_risk_factor": 10000,
+   "upnl_risk_factor_withdraw": 100,
+   "risk_factors": [
+    5000,
+    2000,
+    1000
+   ],
+   "funding": {
+    "cum_rate": 18653,
+    "start_ts": 1796184000,
+    "last_update_ts": 1796184376,
+    "interval_s": 3600,
+    "period_s": 28800,
+    "max_rate": 1588,
+    "flags": 0
+   },
+   "open_interest": 131176,
+   "open_interest_cap": 3920000,
+   "finalized_mark": {
+    "ticks": 0,
+    "usd": 0.0
+   },
+   "asset_flags": 1,
+   "after_hours_radius": {
+    "ticks": 0,
+    "usd": 0.0,
+    "bps": 500
+   },
+   "last_known_index": {
+    "ticks": 0,
+    "usd": 0.0
+   },
+   "last_index_expiry_ts": 0,
+   "entry_index": 78,
+   "entry_offset": 123600
+  }
+ }
+}
