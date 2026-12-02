@@ -1454,6 +1454,17 @@ IDL: layout in "Lender pool".
 
 ## Compute units and the limit a client should set
 
+**Order of instructions for the views [E, 2026-12-02, found with the operator tool].** A transaction's
+return data is that of the **last** instruction that set it or ran after it: when `view_collateral` or
+`view_health` is followed by another instruction, the simulation returns no data. Put the compute-budget
+instruction **before** the view, never after, and keep the view last in the transaction.
+
+**Cost of Phoenix's margin view on mainnet [E, 2026-12-02, read-only simulation on 14 real accounts].**
+Every instruction that reads health calls Hawkeye `ViewMargin` on the hedge account: about 7.5k compute
+units with no position there, 13.5k to 15.6k with one, 19k with two, up to 110k with six. The fixture
+figures below include that view at 5k to 10k, so add the difference per call (`rebalance_hedge` makes up
+to three calls) when the hedge account holds several positions.
+
 Measured on LiteSVM 0.16 with the mainnet Phoenix binaries on the SDK fixture exchange, binary built
 with the committed profile (`opt-level = "z"`), one Vigil instruction per transaction, no
 compute-budget instruction; the figure is Vigil's whole invocation, Phoenix and Ember CPIs included
