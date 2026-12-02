@@ -19,11 +19,11 @@ The program binary is `target/deploy/vigil.so`, **695,416 bytes** at opt-level "
 
 ### Accounts a first deploy creates [R]
 
-| Account | Data size | Source |
-|---|---|---|
+| Account            | Data size                    | Source                                                               |
+| ------------------ | ---------------------------- | -------------------------------------------------------------------- |
 | Buffer (temporary) | program + 37 bytes = 695,453 | `size_of_buffer_metadata()` = 37, `loader-v3-interface/src/state.rs` |
-| ProgramData | program + 45 bytes = 695,461 | `size_of_programdata_metadata()` = 45, same file |
-| Program | 36 bytes | `size_of_program()` = 36, same file |
+| ProgramData        | program + 45 bytes = 695,461 | `size_of_programdata_metadata()` = 45, same file                     |
+| Program            | 36 bytes                     | `size_of_program()` = 36, same file                                  |
 
 ProgramData is sized to the program exactly: with no `--max-len`, `process_program_deploy` in
 `cli/src/program.rs` takes the program length (Agave v4.4.2), and the CLI's help says the default
@@ -58,16 +58,16 @@ rate on 2026-12-02** [E: read-only `getMinimumBalanceForRentExemption` on
 (the G0 runbook's trader account), 3,533,592,120 for 695,461 bytes, 833,120 for 36 bytes, i.e.
 `(bytes + 128) × 5,080`. Both are shown; re-read the live figure just before deploying (section 4).
 
-| Item | At 6,960 lamports per byte (spec) | At 5,080 (mainnet, 2026-12-02) |
-|---|---|---|
-| ProgramData rent, 695,461 bytes (locked while deployed) | 4,841,299,440 (4.841299440 SOL) | 3,533,592,120 (3.533592120 SOL) |
-| Program account rent, 36 bytes (never recoverable, see section 8) | 1,141,440 | 833,120 |
-| Buffer rent, 695,453 bytes (temporary, recycled) | 4,841,243,760 | 3,533,551,480 |
-| Fees, 692 transactions at 5,000 lamports per signature [I] | 3,460,000 | 3,460,000 |
-| A system account must stay rent-exempt after a transaction: keep the 0-byte minimum [I] | 890,880 | 650,240 |
-| **Must be in the wallet when the deploy starts** | **4,846,791,760 (4.85 SOL)** | **3,538,535,480 (3.54 SOL)** |
-| Spent for good after the deploy | 1,141,440 + 3,460,000 | 833,120 + 3,460,000 |
-| Locked while deployed, recoverable by closing ProgramData | 4,841,299,440 | 3,533,592,120 |
+| Item                                                                                    | At 6,960 lamports per byte (spec) | At 5,080 (mainnet, 2026-12-02)  |
+| --------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------- |
+| ProgramData rent, 695,461 bytes (locked while deployed)                                 | 4,841,299,440 (4.841299440 SOL)   | 3,533,592,120 (3.533592120 SOL) |
+| Program account rent, 36 bytes (never recoverable, see section 8)                       | 1,141,440                         | 833,120                         |
+| Buffer rent, 695,453 bytes (temporary, recycled)                                        | 4,841,243,760                     | 3,533,551,480                   |
+| Fees, 692 transactions at 5,000 lamports per signature [I]                              | 3,460,000                         | 3,460,000                       |
+| A system account must stay rent-exempt after a transaction: keep the 0-byte minimum [I] | 890,880                           | 650,240                         |
+| **Must be in the wallet when the deploy starts**                                        | **4,846,791,760 (4.85 SOL)**      | **3,538,535,480 (3.54 SOL)**    |
+| Spent for good after the deploy                                                         | 1,141,440 + 3,460,000             | 833,120 + 3,460,000             |
+| Locked while deployed, recoverable by closing ProgramData                               | 4,841,299,440                     | 3,533,592,120                   |
 
 The fee line is inferred: a write transaction carries at most 1,012 bytes of program when the
 authority is the payer (1,232-byte packet less the message's own 219 bytes and one byte of
@@ -298,17 +298,17 @@ solana program close --buffers --url https://api.mainnet-beta.solana.com --keypa
 
 ## 9. When something fails
 
-| What you see | What it means | What to do |
-|---|---|---|
-| `solana-keygen pubkey` of the program keypair is not `declare_id!` | wrong file | stop; never deploy at another id |
-| the CLI refuses before any transaction for lack of funds | `check_payer`: the wallet holds less than ProgramData rent + fees | fund the wallet (section 4); nothing was spent |
-| `Account allocation failed` | the buffer could not be created | usually funds or a network error; nothing written yet; check `program show --buffers` |
-| `Data writes to account failed` / `N write transactions failed` | some writes did not land | resume: recover the buffer keypair with the printed seed phrase (`solana-keygen recover -o <path>`), then run section 5's command again with `--buffer <path>`: chunks already written are skipped |
-| `Deploying program failed` | the final transaction failed; most often the Program account's rent was missing (the CLI's check omits it, section 1) | fund the wallet with the Program rent and resume with `--buffer`, or close the buffer (section 8) to get its lamports back |
-| blockhash expired, `--max-sign-attempts` reached | congestion | rerun with `--buffer`; consider `--with-compute-unit-price` (raises the fee) |
-| `program show` authority is not the wallet | the deploy used another authority | `init-pool` will refuse; fix with `solana program set-upgrade-authority` before anything else |
-| dump hash differs from the build | another binary is deployed | do not create a pool; redeploy the verified binary (section 7) |
-| `vigil program-check` says `program refused` | hash, id or cluster differ from `.env` | read the message: it names the expected and found values |
+| What you see                                                       | What it means                                                                                                         | What to do                                                                                                                                                                                         |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `solana-keygen pubkey` of the program keypair is not `declare_id!` | wrong file                                                                                                            | stop; never deploy at another id                                                                                                                                                                   |
+| the CLI refuses before any transaction for lack of funds           | `check_payer`: the wallet holds less than ProgramData rent + fees                                                     | fund the wallet (section 4); nothing was spent                                                                                                                                                     |
+| `Account allocation failed`                                        | the buffer could not be created                                                                                       | usually funds or a network error; nothing written yet; check `program show --buffers`                                                                                                              |
+| `Data writes to account failed` / `N write transactions failed`    | some writes did not land                                                                                              | resume: recover the buffer keypair with the printed seed phrase (`solana-keygen recover -o <path>`), then run section 5's command again with `--buffer <path>`: chunks already written are skipped |
+| `Deploying program failed`                                         | the final transaction failed; most often the Program account's rent was missing (the CLI's check omits it, section 1) | fund the wallet with the Program rent and resume with `--buffer`, or close the buffer (section 8) to get its lamports back                                                                         |
+| blockhash expired, `--max-sign-attempts` reached                   | congestion                                                                                                            | rerun with `--buffer`; consider `--with-compute-unit-price` (raises the fee)                                                                                                                       |
+| `program show` authority is not the wallet                         | the deploy used another authority                                                                                     | `init-pool` will refuse; fix with `solana program set-upgrade-authority` before anything else                                                                                                      |
+| dump hash differs from the build                                   | another binary is deployed                                                                                            | do not create a pool; redeploy the verified binary (section 7)                                                                                                                                     |
+| `vigil program-check` says `program refused`                       | hash, id or cluster differ from `.env`                                                                                | read the message: it names the expected and found values                                                                                                                                           |
 
 After any failure, `solana program show --buffers` lists what is left; nothing is lost while a
 buffer exists, and its lamports come back when it is closed.

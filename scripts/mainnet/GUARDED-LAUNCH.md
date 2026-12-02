@@ -508,18 +508,18 @@ account that is unhealthy, which this launch does not create. `accrue`, `refresh
 
 ## 9. When something fails
 
-| Message | Meaning | What to do |
-|---|---|---|
-| `configuration refused: ...` (exit 2) | a value is missing or wrong | fix `.env` as listed |
-| `wrong cluster: ...` | the endpoint is not mainnet-beta | fix `SOLANA_RPC_URL` |
-| `program refused: the binary at ... hashes to X, but VIGIL_PROGRAM_SHA256 is Y` | another binary is deployed, or the hash in `.env` is old | stop; `DEPLOY.md` section 6 |
-| `refused: ... above the ceiling` | an amount, declared or simulated, is above `VIGIL_MAX_USDC_PER_COMMAND` | check the amount; raise the ceiling only if the amount is intended |
-| `simulation failed: instruction 1: Vigil error 60xx Name: message` | the program refuses; the logs follow | read the error in `docs/contracts/program-interface.md`; nothing was sent |
-| `simulation failed: ... exceeded CUs` | the recommended limit is too low on mainnet | do not retry; the limit is in `tools/vigil-cli/src/cu.rs` and the interface document: a code change, tested |
-| `keypair refused: the file holds the key of X` | `VIGIL_KEYPAIR_PATH` is another wallet | fix the path; nothing was signed |
-| `send: transaction ... expired without landing` | it never landed | nothing spent; `status`, then run again |
-| `send: ... not confirmed after 120 s` | unknown | `status` and an explorer before anything else |
-| `receipt NOT WRITTEN` | the transaction landed; the file could not be written | save the printed JSON under `docs/receipts/` |
+| Message                                                                         | Meaning                                                                 | What to do                                                                                                  |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `configuration refused: ...` (exit 2)                                           | a value is missing or wrong                                             | fix `.env` as listed                                                                                        |
+| `wrong cluster: ...`                                                            | the endpoint is not mainnet-beta                                        | fix `SOLANA_RPC_URL`                                                                                        |
+| `program refused: the binary at ... hashes to X, but VIGIL_PROGRAM_SHA256 is Y` | another binary is deployed, or the hash in `.env` is old                | stop; `DEPLOY.md` section 6                                                                                 |
+| `refused: ... above the ceiling`                                                | an amount, declared or simulated, is above `VIGIL_MAX_USDC_PER_COMMAND` | check the amount; raise the ceiling only if the amount is intended                                          |
+| `simulation failed: instruction 1: Vigil error 60xx Name: message`              | the program refuses; the logs follow                                    | read the error in `docs/contracts/program-interface.md`; nothing was sent                                   |
+| `simulation failed: ... exceeded CUs`                                           | the recommended limit is too low on mainnet                             | do not retry; the limit is in `tools/vigil-cli/src/cu.rs` and the interface document: a code change, tested |
+| `keypair refused: the file holds the key of X`                                  | `VIGIL_KEYPAIR_PATH` is another wallet                                  | fix the path; nothing was signed                                                                            |
+| `send: transaction ... expired without landing`                                 | it never landed                                                         | nothing spent; `status`, then run again                                                                     |
+| `send: ... not confirmed after 120 s`                                           | unknown                                                                 | `status` and an explorer before anything else                                                               |
+| `receipt NOT WRITTEN`                                                           | the transaction landed; the file could not be written                   | save the printed JSON under `docs/receipts/`                                                                |
 
 After any failure, `./target/debug/vigil status` is read-only and says where things are.
 
@@ -527,14 +527,14 @@ After any failure, `./target/debug/vigil status` is read-only and says where thi
 
 ## 10. What remains unproven, step by step
 
-| Step | Unproven on mainnet |
-|---|---|
-| 4.1 to 4.5 | every instruction (only LiteSVM); the compute units |
-| 4.6, 7.6 | the lender's round trip with real USDC (plan item X05) |
-| 5.2 | a really activated Phoenix account accepted by `link_phoenix` (capability mask) |
-| 5.3, 7.4 | mainnet's Token-2022 build on the xStocks mint |
-| 5.4 | `borrow` through Ember and Phoenix on mainnet state; Phoenix's withdrawal fee |
-| 5.5, 7.1 | the order's compute units; Phoenix's minimum size |
-| 6 | Hawkeye inside the program, the 750k limit, the margin return's fee; a boundary hedge (X02, X03) |
-| 7.2, 7.3 | Phoenix's 0.50 USDC withdrawal fee: where and when it is charged (spec 8.5) |
-| 8 | sweep and liquidation (X04) |
+| Step       | Unproven on mainnet                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------ |
+| 4.1 to 4.5 | every instruction (only LiteSVM); the compute units                                              |
+| 4.6, 7.6   | the lender's round trip with real USDC (plan item X05)                                           |
+| 5.2        | a really activated Phoenix account accepted by `link_phoenix` (capability mask)                  |
+| 5.3, 7.4   | mainnet's Token-2022 build on the xStocks mint                                                   |
+| 5.4        | `borrow` through Ember and Phoenix on mainnet state; Phoenix's withdrawal fee                    |
+| 5.5, 7.1   | the order's compute units; Phoenix's minimum size                                                |
+| 6          | Hawkeye inside the program, the 750k limit, the margin return's fee; a boundary hedge (X02, X03) |
+| 7.2, 7.3   | Phoenix's 0.50 USDC withdrawal fee: where and when it is charged (spec 8.5)                      |
+| 8          | sweep and liquidation (X04)                                                                      |
