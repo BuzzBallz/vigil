@@ -62,11 +62,17 @@ export async function tick(
         return [];
       });
     for (const probe of probes) {
-      log[probe.status === "liquidatable" ? "warn" : "info"](
+      log[probe.status === "healthy" ? "info" : "warn"](
         { ...probe },
-        probe.status === "liquidatable"
-          ? "account below maintenance: liquidate would be accepted (simulation-only mode)"
-          : "liquidation probe",
+        {
+          healthy: "account healthy",
+          liquidatable:
+            "account below maintenance: liquidate would be accepted (simulation-only mode)",
+          unknown:
+            "liquidation probe failed after the health gate or before it: health not established",
+          failed:
+            "liquidation probe could not be built or sent to simulation: health not established",
+        }[probe.status],
       );
     }
   }

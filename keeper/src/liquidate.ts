@@ -27,8 +27,8 @@ const LIQUIDATE_UNITS = 600_000;
 
 export interface LiquidationProbe {
   readonly marginAccount: Address;
-  /** `healthy`: refused 6115. `liquidatable`: the simulation passed or failed after the health gate. */
-  readonly status: "healthy" | "liquidatable" | "failed";
+  /** `healthy`: refused 6115. `liquidatable`: the simulation passed. `unknown`: it failed for another reason (code kept): never read as healthy. */
+  readonly status: "healthy" | "liquidatable" | "unknown" | "failed";
   readonly mint: Address | null;
   readonly code: number | null;
   readonly failure?: { readonly name: string; readonly code?: string | number };
@@ -108,7 +108,11 @@ export async function probeLiquidations(
         marginAccount: entry.pubkey,
         mint,
         code: outcome.code,
-        status: outcome.code === ACCOUNT_HEALTHY ? "healthy" : "liquidatable",
+        status: outcome.ok
+          ? "liquidatable"
+          : outcome.code === ACCOUNT_HEALTHY
+            ? "healthy"
+            : "unknown",
       });
     } catch (error: unknown) {
       probes.push({
