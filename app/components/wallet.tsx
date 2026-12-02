@@ -3,7 +3,7 @@
 import { address } from "@solana/kit";
 import type { Address } from "@solana/kit";
 import { getWallets } from "@wallet-standard/app";
-import type { Wallet } from "@wallet-standard/base";
+import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { StandardConnect } from "@wallet-standard/features";
 import { createContext, useContext, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
@@ -31,28 +31,39 @@ function useWallets(): readonly Wallet[] {
   );
 }
 
-const WalletContext = createContext<Address | null>(null);
+interface Connection {
+  readonly wallet: Wallet;
+  readonly account: WalletAccount;
+}
+
+const WalletContext = createContext<Connection | null>(null);
 const ConnectContext = createContext<(wallet: Wallet) => Promise<void>>(() => Promise.resolve());
 
 export function WalletProvider({ children }: { readonly children: ReactNode }): ReactNode {
-  const [owner, setOwner] = useState<Address | null>(null);
+  const [connection, setConnection] = useState<Connection | null>(null);
   const connect = async (wallet: Wallet): Promise<void> => {
     const feature = wallet.features[StandardConnect] as
-      { connect: () => Promise<{ accounts: readonly { address: string }[] }> } | undefined;
+      { connect: () => Promise<{ accounts: readonly WalletAccount[] }> } | undefined;
     const first = (await feature?.connect())?.accounts[0];
     if (first !== undefined) {
-      setOwner(address(first.address));
+      setConnection({ wallet, account: first });
     }
   };
   return (
     <ConnectContext value={connect}>
-      <WalletContext value={owner}>{children}</WalletContext>
+      <WalletContext value={connection}>{children}</WalletContext>
     </ConnectContext>
   );
 }
 
+/** The connected wallet and account, or null. */
+export const useConnection = (): Connection | null => useContext(WalletContext);
+
 /** The connected wallet's address, or null. */
-export const useOwner = (): Address | null => useContext(WalletContext);
+export function useOwner(): Address | null {
+  const account = useConnection()?.account;
+  return account === undefined ? null : address(account.address);
+}
 
 export function WalletButton(): ReactNode {
   const wallets = useWallets();

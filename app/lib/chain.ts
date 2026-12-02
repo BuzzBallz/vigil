@@ -18,19 +18,30 @@ import {
   buyingPower,
   decodeAsset,
   decodeMarginAccount,
+  decodeLenderPosition,
   decodePool,
   decodeViewCollateral,
+  deriveAllowed,
+  deriveAssociatedTokenAccount,
   deriveAsset,
   deriveCalendar,
+  deriveLenderPosition,
   deriveMarginAccount,
   derivePool,
   setComputeUnitLimit,
   viewCollateralInstruction,
   viewCollateralUnits,
 } from "@vigil/client";
-import type { Asset, BuyingPower, MarginAccount, Pool } from "@vigil/client";
+import type {
+  Asset,
+  BuyingPower,
+  LenderAccounts,
+  LenderPosition,
+  MarginAccount,
+  Pool,
+} from "@vigil/client";
 
-function rpc(): ReturnType<typeof createSolanaRpc> {
+export function rpc(): ReturnType<typeof createSolanaRpc> {
   const url = process.env.NEXT_PUBLIC_RPC_URL;
   if (url === undefined) {
     throw new Error("NEXT_PUBLIC_RPC_URL is not set (see app/.env.example)");
@@ -146,4 +157,43 @@ export async function fetchBuyingPower(owner: Address): Promise<BuyingPower | nu
     Uint8Array.from(atob(returned.data[0]), (c) => c.charCodeAt(0)),
   );
   return buyingPower(view, new Map(listed.map((entry) => [entry.asset.mint, entry.asset.weights])));
+}
+
+export interface LenderState {
+  readonly pool: Pool;
+  /** Null until the first `lend`. */
+  readonly position: LenderPosition | null;
+  readonly usdcAccountExists: boolean;
+  readonly accounts: LenderAccounts;
+}
+
+/** The pool, the owner's lender position and the accounts `lend` and `redeem` need. Null: no pool. */
+export async function fetchLender(owner: Address): Promise<LenderState | null> {
+  const { address: poolAddress, account: pool } = await fetchPool();
+  if (pool === null) {
+    return null;
+  }
+  const [position, allowed, lenderUsdc] = await Promise.all([
+    deriveLenderPosition(programId, poolAddress, owner),
+    deriveAllowed(programId, poolAddress, owner),
+    deriveAssociatedTokenAccount(owner, pool.usdcMint),
+  ]);
+  const [lenderPosition, usdcAccount] = await Promise.all([
+    fetchDecoded(position.address, decodeLenderPosition),
+    fetchEncodedAccount(rpc(), lenderUsdc.address),
+  ]);
+  return {
+    pool,
+    position: lenderPosition.account,
+    usdcAccountExists: usdcAccount.exists,
+    accounts: {
+      lender: owner,
+      pool: poolAddress,
+      lenderPosition: position.address,
+      allowed: allowed.address,
+      usdcMint: pool.usdcMint,
+      usdcVault: pool.usdcVault,
+      lenderUsdc: lenderUsdc.address,
+    },
+  };
 }
