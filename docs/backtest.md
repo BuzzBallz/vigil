@@ -2,6 +2,332 @@
 
 Labels: **[E]** executed here, **[R]** read on a source, **[I]** inferred, **[A]** assumption, **[D]** decision.
 
+## 0. C as the program applies it (3 Dec 2026)
+
+### 0.1 What changed and why
+
+The first receipt (sections 1 to 11 below, 2 Dec, kept as history) measured rule C as the first spec wrote it:
+before a dark period, hedge to the next row's **maintenance** level, release at the reopen, sell before the dark
+when no hedge suffices. The program, finished since, does something else (`docs/hedge.md`, `docs/recovery.md`,
+`docs/contracts/program-interface.md`): it hedges to the **initial** level after the trade's cost, keeps the hedge
+until a shrink leaves a rebuild buffer, posts per-row margin from a pool with finite cash under a 50% borrowing
+ceiling, never liquidates outside `OPEN`, and in `OPEN` hedges first and then liquidates at most to the initial
+level, trimming the short in the same step. A table of a rule the program does not run cannot back the project's
+claims, so the headline regime is now **`C_prog`**, the program's rules on the daily grid
+(`risk/src/vigil_risk/backtest/program.py`, section 0.8 rule by rule). The old C is kept as **`C_maint` (first
+spec)**; A and B are unchanged.
+
+A is re-matched to **C_prog's** borrowing capacity. C_prog's capacity is the weight table's hour-weighted capacity
+(the same as C's) **plus the hedge relief its max borrower actually drew on**: the program counts a short's slice at
+the hedged weight in `C_init`, and the max borrower borrows against it. Time-weighted, that relief is +1.7 to +4.0
+points per token (NVDAx +3.06, TSLAx +4.00, MU-BP +3.27, METAx +2.29, AAPLx +1.73, GOOGLx +1.74, SPYx +0.95, QQQx
++1.36). A's flat weight therefore rises from 84.65% to **87.33%** (single names) and from 88.89% to **90.04%**
+(ETFs). The first receipt's match (to the table alone) is kept as **`A_table`**; it reproduces the first receipt's
+`A_class` to the dollar (18 events, $13,541, 0.453%).
+
+Regression [E]: the engine was refactored to run accounts in lock-step on a shared pool; B, C_maint (= old C),
+C_maint_p0, A_table and the flat grid reproduce the first receipt's headline rows exactly (events, dollars,
+liquidations, costs, margin ratios).
+
+### 0.2 Where C_prog is worse than A or B, or not distinguishable (read this first) [E]
+
+Single-asset book, out of sample 2016-01-04 to 2026-11-30, max borrower, C_prog with a 1% keeper miss, unless
+stated.
+
+1. **Hedging costs the max borrower 6.63% of the loan a year** (A and B: 0; C_maint 2.70%): $111.6k of opening
+   legs, $110.4k of closing legs, $28.3k of interest on the margin. $74.0k of the closing legs are forced by the end
+   of each monthly cohort (a hedge the program would keep is bought back); without them, **4.67%**. With shorts
+   paying 20% funding a year: **15.8%** (hedges stay open half the time); receiving 16%: -0.70%. The `frac80`
+   borrower pays 0.47% (C_maint 0.12%).
+2. **The pool carries far more margin**: margin outstanding peaks at **35.3%** of the book's trading loans
+   (2025-04-25) and averages **6.6%** over time (C_maint 19.4% and 0.9%; A and B none). Two-asset accounts: peak
+   56.7%, mean 5.5%. Because margin counts as debt, pool utilisation went above the 50% ceiling at 279 of 2,742
+   closes (peak 57.6%) and **481 ordinary borrows were capped** by the ceiling (A and B have no pool model).
+3. **Forced sales before a dark period: 86** (A 0, C_maint 4; B 1,158): 79 at pre-earnings checks (15:45, in
+   `OPEN`) and 7 at the 12:45 check of an early close before a holiday (also `OPEN`), each where even a full hedge
+   left the account below maintenance under the next row; 651 hedges in all were full and not enough
+   (`FULL_NOT_ENOUGH`).
+4. **Its worst single loss is larger than B's**: $1,202 (MU-BP 2025-04-03, a -10.3% session: the keeper hedged at
+   the close, the account stayed below maintenance and was liquidated in full; debt $47,430, margin included,
+   against $41,986 of collateral), against B's and C_maint's $976.
+5. **Named events where it loses more**: NVDA's -12.5% session of 2026-11-20 (before the +33% open): C_prog $862 of
+   bad debt, B and C_maint $635, A $297 (the keeper hedges fully, the account is still below maintenance, it is
+   liquidated in full and the trim is a second perp leg). The synthetic weekend (1.5 x each name's worst gap):
+   C_prog $27,406, B $25,946 (A $33,351, C_maint $30,231): after a gap beyond the full-hedge level the keeper
+   policy (hedge first, then liquidate) pays two perp legs before the sale.
+6. **Without its keeper it is worse than A and B**: keeper missing every protective check: **0.99%** a year (A
+   0.79%, B 0.13%); keeper down on the five named bad weeks: 0.31%, worst event $8,074 (B 0.13%).
+7. **If liquidators act before the keeper in `OPEN`** (the program allows it: hedging first is keeper policy, not
+   an on-chain rule): 0.096% (14 events), 1,207 liquidations, cost 3.16%: the gain over B shrinks to 0.03 points
+   and liquidations come back near A's 1,412.
+8. **Phoenix liquidated 120 of its shorts** (weekday hedges carried over an overnight gap on the daily grid) and
+   absorbed $3,142 of negative equity [A, as before; to read in Phoenix's rules].
+9. **Not distinguishable**: C_prog against `A_table` (the flat weight matched to the table alone, 84.65%):
+   -0.41% [-1.02, +0.009], 97% of resamples below zero. Every other max-borrower difference with C_prog is
+   distinguishable at 95% (0.2), but C_prog's own rate rests on **4 bad-debt events** in 11 years. For `frac80`
+   and `frac50` no regime has bad debt worth measuring (B: one event of $1.50).
+10. **The weekend is not hedged for a borrower at the limit** (0.5): at these weights the program's trigger never
+    fires before an ordinary weekend or holiday; it does before every earnings night.
+
+### 0.3 Headline: four regimes, equal capacity [E]
+
+Single-asset book (NVDAx, TSLAx, AAPLx, GOOGLx, METAx, MU-BP, SPYx, QQQx; monthly cohorts of $50,000), max borrower.
+A: flat initial weight 87.33% (single names) and 90.04% (ETFs), C_prog's capacity, maintenance + 5 points.
+`A_table`: 84.65% / 88.89% (the first receipt's match). C_maint and C_prog: 1% keeper miss. C_prog's pool: lenders'
+deposits = 2 x the book's collateral at each cohort [A], borrowing ceiling 50%. Bad debt per year of trading loans
+outstanding, 95% year block bootstrap (2,000 resamples, paired). Hedge cost = both perp legs + funding (0 [A]) +
+interest on the margin, % of the trading loan a year (in brackets: without the cohort-end closing legs). Pool
+margin = hedge margin outstanding over the book's trading loans, per close: peak, time average.
+
+| max borrower | bad debt per loan-year [95%] | events, total | worst event | forced sales before a dark period | liquidations | collateral seized a year | hedges grown (shrunk) | hedge cost, % of loan a year | pool margin / loans: peak, mean | utilisation | lender net |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A (C_prog's capacity) | 0.792% [0.236, 1.556] | 47, $22,960 | $7,544 | 0 | 1,412 | $282,728 | 0 | 0 | 0, 0 | 88.9% | 11.21% |
+| A_table (first receipt) | 0.453% [0.049, 1.044] | 18, $13,541 | $6,147 | 0 | 1,400 | $243,053 | 0 | 0 | 0, 0 | 86.6% | 11.55% |
+| B | 0.130% [0.043, 0.245] | 19, $2,979 | $976 | 1,158 | 2,247 | $419,450 | 0 | 0 | 0, 0 | 88.5% | 11.87% |
+| C_maint (first spec) | 0.146% [0.075, 0.233] | 21, $4,208 | $976 | 4 | 1,457 | $298,288 | 1,365 (0) | 2.70% | 19.4%, 0.88% | 89.1% | 11.86% |
+| **C_prog** | **0.038% [0.000, 0.116]** | 4, $1,450 | $1,202 | 86 | 287 | $71,749 | 1,285 (1,043) | 6.63% (4.67%) | 35.3%, 6.58% | 90.1% | 11.97% |
+| C_prog, no keeper miss | 0.038% [0.000, 0.115] | 4, $1,450 | $1,202 | 88 | 284 | $70,654 | 1,301 (1,062) | 6.70% (4.73%) | 35.0%, 6.64% | 90.1% | 11.97% |
+
+C_prog also: 651 full hedges that were not enough, 481 borrows capped by the ceiling, 0 hedges limited by the
+pool's cash, 120 shorts liquidated by Phoenix; its max borrower was hedged at 10,974 of 21,936 closes (50%).
+
+Other borrowers: `frac80`: no bad debt in A, C_maint, C_prog (B one event of $1.50); liquidations A 2, B 103 (101
+before a dark period), C_maint 2, C_prog 1; hedges C_maint 99, C_prog 101, cost 0.12% and 0.47% a year; C_prog
+margin peak 44.8% of loans. `frac50`: no bad debt anywhere; C_prog 2 hedges.
+
+Two-asset accounts (max borrower; pool of their own): bad debt A 0.48% (13 events, $5,413), A_table 0.094%, B
+0.026% ($221), C_maint 0.020% ($227), **C_prog 0.007% (2 events, $102)**; liquidations 435 / 856 / 500 / **100**;
+hedge cost C_maint 2.06%, **C_prog 5.01%**; margin peak 36.9% and **56.7%**.
+
+### 0.4 Pairwise differences (bad debt per loan-year, max borrower, year block bootstrap) [E]
+
+| pair | difference | 95% interval | resamples below zero | distinguishable |
+|---|---|---|---|---|
+| C_prog - A | -0.754% | [-1.527, -0.179] | 100% | yes |
+| C_prog - A_asset | -0.709% | [-1.454, -0.167] | 99.95% | yes |
+| C_prog - A_table | -0.414% | [-1.022, +0.009] | 97.1% | **no** |
+| C_prog - B | -0.091% | [-0.162, -0.036] | 100% | yes |
+| C_prog - C_maint | -0.107% | [-0.171, -0.057] | 100% | yes |
+| C_prog (no miss) - B | -0.092% | [-0.162, -0.036] | 100% | yes |
+| C_prog (no miss) - C_maint (no miss) | -0.076% | [-0.123, -0.037] | 100% | yes |
+| B - A | -0.662% | [-1.434, -0.094] | 99.4% | yes |
+| C_maint - A | -0.646% | [-1.368, -0.107] | 99.6% | yes |
+
+A's re-match moved A from 0.453% to 0.792%: on the flat grid bad debt rises steeply between 85% and 90% (0.47% at
+85%, 2.10% at 90%), and C_prog's max borrower lends at 90.1% of its collateral (A 88.9%). C_prog's own rate rests on
+four events (2023-09-07 AAPLx $18, 2024-03-18 GOOGLx $2, 2025-04-03 MU-BP $1,202, 2025-06-05 TSLAx $228); a year
+bootstrap of a rate built on four events cannot say much about its tail.
+
+### 0.5 The weekend question: does the hedge trigger before an ordinary weekend? [E]
+
+Static check (`weekend_question.csv`): at every close before a closed or earnings interval, an account of $50,000
+whose debt is exactly the weekday initial limit at that close, no hedge, the out-of-sample weights of that day.
+Hedged = the program's trigger fires (maintenance credit under the pre-dark rows below the debt); fraction = the
+program's target (initial level after cost). Headroom = (next-row maintenance credit - debt) / value.
+Cushion = 1 - debt / value (the fall at which collateral equals debt).
+
+| token | pre-weekend/holiday checks | hedged | median headroom | median cushion | gaps beyond the cushion | gaps beyond the WEEKEND maintenance | pre-earnings checks | hedged | hedged fraction, mean | full hedge not enough |
+|---|---|---|---|---|---|---|---|---|---|---|
+| NVDAx | 595 | 0% | +2.50 pts | 11.8% | 1 | 5 | 46 | 100% | 93.6% | 5 |
+| TSLAx | 578 | 0% | +3.28 | 14.1% | 0 | 3 | 89 | 100% | 95.6% | 22 |
+| AAPLx | 597 | 0% | +1.23 | 11.4% | 0 | 0 | 45 | 100% | 93.9% | 1 |
+| GOOGLx | 597 | 0% | +1.92 | 11.2% | 0 | 1 | 45 | 100% | 92.3% | 1 |
+| METAx | 597 | 0% | +1.95 | 12.1% | 0 | 0 | 44 | 100% | 96.0% | 4 |
+| MU-BP | 597 | 0% | +2.83 | 13.0% | 0 | 2 | 43 | 100% | 95.6% | 8 |
+| SPYx | 597 | 0% | +1.50 | 8.3% | 0 | 1 | | | | |
+| QQQx | 597 | 0% | +1.47 | 9.7% | 0 | 0 | | | | |
+
+**Answer.** At these weights the hedge **never** triggers before an ordinary weekend or holiday for a borrower at
+the weekday limit: on all 4,755 such closes of the eight tokens the `WEEKEND` maintenance row sat 1.2 to 3.3 points
+(median) above the weekday initial level. It triggers before **every** earnings night (312 of 312), with a 92% to
+96% hedge on average, and a full hedge is not enough on 41 of them.
+
+**What the weekend protection consists of**, for that borrower:
+- the weekday haircut itself: the debt stops at 86% to 92% of the collateral (median), so a weekend gap must exceed 8.3%
+  (SPY) to 14.1% (TSLA) before the collateral is worth less than the debt. Out of sample, 1 weekend gap of 4,755
+  did (NVDA); 12 went below the `WEEKEND` maintenance level, which is where the program would have hedged had it
+  known;
+- the liquidation at Monday's open, in `OPEN`, at most to the initial level;
+- in the program as built, **hedges carried from earlier in-session breaches**: the C_prog max borrower was hedged
+  after the close on 38% (SPYx) to 68% (TSLAx) of pre-weekend closes (2,681 of 4,755), at 83% to 93% of its
+  collateral on average. 581 of those hedges were grown at that close (a Friday session below the weekday
+  maintenance level); the rest were carried, because the max borrower borrows against the hedge relief and the
+  shrink rule then never frees it. This protection is a by-product of the borrower being at the limit after a
+  breach, not of the weekend rule, and it is paid for (0.2, point 1).
+
+### 0.6 The pool: assumption and sensitivity [E]
+
+[A] Lenders' deposits = m x the book's collateral at each monthly cohort ($400,000 of collateral for the eight
+single-asset accounts, so $800,000 at m = 2), reset at each cohort (interest paid out, losses made good). Ordinary
+borrowing stops at the ceiling c (utilisation after the loan); hedge margin may use any cash. One pool for the
+eight single-asset accounts, one for the three pairs; within a check, accounts act in a fixed order.
+
+| m, c | bad debt per loan-year | events | utilisation | borrows capped | hedges limited by cash | hedges refused (no cash) | liquidations | hedge cost |
+|---|---|---|---|---|---|---|---|---|
+| 1.0, 50% | 0.055% | 5 | 50.0% | 16,554 | 0 | 0 | 113 | 4.59% |
+| 1.5, 50% | 0.069% | 6 | 75.2% | 13,608 | 0 | 0 | 172 | 4.98% |
+| **2.0, 50% (headline)** | **0.038%** | 4 | 90.1% | 481 | 0 | 0 | 287 | 6.63% |
+| 3.0, 50% | 0.038% | 4 | 90.2% | 0 | 0 | 0 | 289 | 6.72% |
+| unlimited | 0.038% | 4 | 90.2% | 0 | 0 | 0 | 289 | 6.72% |
+| 1.0, 90% | 0.141% | 9 | 88.2% | 8,215 | 25 | 9 | 245 | 5.55% |
+| 1.0, 100% | 0.039% | 4 | 90.1% | 103 | 80 | 110 | 359 | 6.43% |
+
+With the 50% ceiling the cash is never short for margin: the ceiling keeps at least as much cash as trading debt,
+and the margin peaked at 35% of trading debt. A smaller pool caps the borrowers instead. Cash runs short only when
+the ceiling is raised (90%: 25 partial hedges, 9 refused, bad debt 0.14%, above B). At m = 2 the result equals the
+unlimited pool's except for 481 capped draws. Pool liquidity the margin needs (m = 2, single-asset book): peak
+$94,343 (2020-04-29), mean $19,206; pool utilisation mean 45.7%, peak 57.6%, cash never below 42% of the pool.
+
+### 0.7 Sensitivities, stress, episodes [E]
+
+**Keeper miss** (C_prog, max borrower; 20 seeds each): p = 0: 0.038%; 1%: 0.040% (5-95% over seeds 0.036 to 0.038;
+one seed has a $1,714 event); 5%: 0.071% (0.038 to 0.253); 25%: 0.187% (0.066 to 0.347); 100%: 0.988% (40 events,
+1,460 liquidations). A miss is rolled only at a check where the account is unhealthy.
+
+**Model-risk margin kappa** (A matched to the table at each kappa except 1): C_prog 1.47% at 0, 0.20% at 0.5,
+0.038% at 1, 0.030% at 1.5, 0.033% at 2 (B 3.51, 0.51, 0.13, 0.051, 0.037; C_maint 2.69, 0.45, 0.115, 0.073,
+0.033). At kappa 2, C_prog is not lower than C_maint.
+
+**Other** (max borrower): sigma republished monthly 0.041%; keeper calls at every check (shrinks whenever allowed)
+0.040%, cost 6.86%; funding paid 20% 0.039%, cost 15.8%; funding received 16% 0.038%, cost -0.70%; liquidator
+before the keeper 0.096%; keeper down on the five bad weeks 0.31%.
+
+**Named episodes** (fresh $50,000 accounts opened the day before; bad debt, collateral kept after the event):
+
+| episode | A | B | C_maint | C_prog | C_prog, keeper missed |
+|---|---|---|---|---|---|
+| Weekend 2020-03-13 to 16, eight tokens | $402; keeps $58,100 | $0; $106,100 | $703; $90,526 | **$0; $315,060** (TSLAx hedged 74% at Friday's close; the others hedged at Monday's open instead of being sold, MU-BP and SPYx also partly liquidated) | $941; $90,526 |
+| META 2022-10-27, -24.5% earnings | $7,348; nothing | $0; $8,209 | $0; $37,189 (78% hedge) | $0; $37,189 (full hedge) | $6,744 |
+| NVDA 2023-05-25, +26.1% earnings | keeps $62,860 | $18,174 | $62,860 (61%) | $62,860 (88%) | $62,860 |
+| TSLA 2020-09-08, -14.9% Labor Day | $246; nothing | $0; $14,624 | $14,624 | **$40,988** (hedged at Tuesday's open) | $14,624 |
+| NVDA 2024-08-05, -14.2% weekend | $2,621 | $8,841 | $8,841 | **$20,664** (hedge, then a partial liquidation) | $8,841 |
+| NVDA 2026-11-23, +33.1% (Friday -12.5%) | $297 | $635 | $635 | **$862** | $635 |
+| Synthetic 1.5 x each name's worst gap, 2020-03-16 | $33,351 | $25,946 | $30,231 | $27,406 (TSLAx keeps $33,814) | $30,610 |
+
+No gap beyond the calibration window (five weekend up-gaps of SPY and QQQ) created bad debt in any regime.
+
+### 0.8 Rule by rule: what is mirrored, what the daily grid approximates
+
+Code: `risk/src/vigil_risk/backtest/program.py` (regime `P`, labelled `C_prog`). Sources: `docs/hedge.md` and its
+addendum, `docs/recovery.md` and its addendum, `docs/health.md`, `docs/contracts/program-interface.md` ("Hedging",
+"Recovery: the order of the defences"), spec 4.4 "How the three defences are built".
+
+| # | Program rule | Mirrored exactly | Approximated on the daily grid, and how |
+|---|---|---|---|
+| 1 | **Trigger**: `rebalance_hedge` may grow a short only when `C_maint + E < D` under the applicable rows; in `PRE` the next session's rows apply | The condition, per position, evaluated after every earlier position's call (`base` = the other positions' credit `+ E - D`) | Checks exist only at the open (after the gap) and the close. The weekend/holiday `PRE` window (19:45 to 20:00, `EXTENDED`) is evaluated at the **close price**; on an early-close day it is 12:45 to 13:00, in `OPEN`. An earnings window is taken to open before the close [A], so the earnings check is the 15:45 close check with the `EVENT` row added. Weekday nights are dark on the grid (the program would act in reaction time on an externally priced perp) |
+| 2 | **Target**: smallest `L` with `f(L) = credit_init(V, L) + base - cost(|L - L0|) >= 0`; none: the whole position (`FULL_NOT_ENOUGH`) | Initial level, the trade's own cost inside `f`, capped at the position, the full-hedge fallback, the binary search | Lot = 1 USD of notional at the check's price (Phoenix lots are base units). `cost` = the backtest's modelled perp leg (worst measured pass, size-interpolated, plus 3.5 bps), where the program uses a worst-case allowance (slippage cap + fee + 10 bps); the account therefore lands within one lot of the initial level, not a few bps above it |
+| 3 | **No flapping**: `f(L0) >= 0`: smallest `L` in `[0, L0]` with `f(L) >= cost(L0)`, else `L0`; within one lot nothing moves; target 0 always closes | All of it, at every call | When the keeper calls: at every reopening (an open after a closed or an earnings interval: the boundaries where weights rise), whenever a protective call or a top-up is needed (any call applies the full target rule), and at settlement. Sensitivity `shrink_every_check`: the keeper calls at every check |
+| 4 | **Margin**: grow draws `HM_init x N - E_own` from the pool, cash only, not bound by the borrowing ceiling; short cash: smaller target (`MARGIN_LIMITED`), none above `L0`: refused (6081); every call then tops up below `HM_maint x N` to `HM_init x N` (partial when cash is short), returns the excess above `HM_init x N + max((HM_init - HM_maint) x N, 1 USD)` (at most Phoenix's withdrawable and the debt), and `release_all` (no minimum, at most the debt) when the hedge ends at zero with no other short; `E_own` = `E` less the other positions' initial margin; the margin of a set of rows is the largest | All of it. `HM_init` and `HM_maint` are the calibration's `hedge_margin` at the initial and maintenance levels (`Model._table`, the row's own `U` at the day's sigma, plus Phoenix's maintenance fraction, plus the band on `WEEKEND`). Margin is debt; interest accrues on it | Phoenix's withdrawable = `E` less `1 / max leverage` of the notional. The weekday rows' margin is the `OPEN` row's (the `NIGHT` row is not recalibrated out of sample): an overnight gap that the program would follow with top-ups in reaction time hits a weekday short at once, so Phoenix liquidates more shorts here than it would |
+| 4b | **Pool** | Ordinary borrowing refused above the utilisation ceiling (50%, launch value) after the loan; hedge margin may use any cash that exists | One shared pool per book (the eight single-asset accounts; the three pairs on their own), accounts in lock-step, actions within a check in account order. Lenders' deposits = 2 x the book's collateral at every monthly cohort, interest paid out and losses made good at each cohort [A]. A flat 12% rate on all debt [A] (the curve is not modelled) |
+| 5 | **Liquidation**: `OPEN` only (the last 15 minutes included), any account unhealthy at maintenance, no sweep; repays at most the cap that restores `C_init + E >= D` after the trim of the short to the collateral left, at the trim's cost; at most the debt; seizure = repay x (1 + `liq_bonus_bps`); `rebalance_hedge` in the same transaction trims and returns margin | All of it, with `liq_bonus_bps` read from `risk-params.json` (the build refuses a world whose bonus differs: test). A seizure that cannot restore the initial level takes the whole position; the short is closed, its equity repays the debt (at most), the rest is written off (sweep and write-off) | A two-asset account is seized pro rata in one step (the program liquidates one asset per call, the liquidator picks). The liquidator's sale at basis and AMM cost, with the pool making it whole when that is below the repayment, as in the first receipt (counted as bad debt). Liquidation at the open or close price, not at the breach. Keeper policy: hedge first, then liquidate what remains unhealthy (`liquidator_first` sensitivity: the other order) |
+| 6 | **One weekday level** | The weekday row is used for the open, the close and the night alike | It is the `OPEN` row of the `kappa` layer recalibrated out of sample; `EXTENDED` and `NIGHT` cannot be (data from 2024 and 2026), as in the first receipt |
+| 7 | **Not modelled** | | The trading account's cash and its sweep (debt not recovered from it), the carry floor, open-interest caps, Phoenix refusing or partly filling an order, stale prices and saturated bands, the 0.50 USD withdrawal fee, the fee to the caller (0 by default) |
+
+**Keeper miss** [D]: rolled only at a check where the account is unhealthy (a protective call); a miss skips
+every call at that check, and at a check whose rows fall (pre-earnings, early close) also the liquidation (the
+keeper as liquidator of last resort, as in the first receipt); third-party liquidations at plain in-session breaches
+still happen. Top-ups, shrinks and margin returns are never missed. Separate random stream per account and check
+(seeded), drawn whether used or not.
+
+**End of a monthly cohort**: the borrower repays, a short still open is bought back (an orphaned short, closed) and
+its equity repays the debt. Those closing legs are a cost of the cohort design; they are reported apart
+(`hedge_cost_ex_settle`).
+
+### 0.9 Limits of this section
+
+- **Daily grid**, as in section 9, with three effects specific to C_prog: the weekend `PRE` check uses the close
+  price, not the 19:45 price; a weekday short carries the whole overnight gap at once (the program would top it up
+  in reaction time on an externally priced perp), so Phoenix liquidates more shorts here (120) than it would; and
+  after a gap beyond the full-hedge level the open check hedges and then liquidates at the same price (two perp
+  legs, point 5 of 0.2).
+- **Monthly cohorts** buy back every open short at the end of the month (a cost reported apart) and reset the
+  borrower; the carried hedges of 0.5 would otherwise last longer.
+- **The max borrower borrows against the hedge relief.** The program allows it (`C_init` counts the short at the
+  hedged weight); whether real borrowers do so is a behaviour assumption, and it is what keeps C_prog's hedges open
+  half the time, raises its capacity (and A's matched weight) by 2.3 points, and drives its cost.
+- **Pool [A]**: deposits reset to 2 x the book's collateral each month; a flat 12% rate on all debt (the launch
+  curve would charge more above its 80% kink, and utilisation stays below 58% here); one fixed order of accounts
+  within a check.
+- **Lot of $1 and modelled costs** instead of Phoenix lots and the program's worst-case allowance: the account lands
+  within $1 of the initial level instead of a few bps above it.
+- **Two-asset accounts** are liquidated pro rata in one step; the program liquidates one asset per call.
+- **Not modelled**: the trading account's cash and its sweep, the carry floor, open-interest caps, Phoenix refusing
+  or partly filling an order, stale prices and saturated bands, the withdrawal fee, the caller's fee.
+- **Four bad-debt events** carry C_prog's rate; its interval is wide relative to its point estimate.
+- Phoenix absorbing negative equity of a liquidated short ($3,142 here) is still [A].
+- Funding dominates C_prog's cost when it is not zero (15.8% or -0.7% a year): no funding data enters the base case.
+
+### 0.10 Receipts [E]
+
+```
+cd risk && uv sync
+uv run python scripts/run_backtest.py               # stage 1: 83 C_prog runs; stage 2: 74 runs; tables, notebook 03
+uv run pytest
+```
+
+Final code, two consecutive runs on 3 Dec 2026 (about 00:24 and 00:29 Paris), each followed by a byte comparison:
+
+```
+run E  exit 0  real 277 s  backtest_outputs_sha256 d0bf145f74be55b1ad1105065614a772c003f8c6096b37d1a40b86ec16e4575f
+run F  exit 0  real 283 s  backtest_outputs_sha256 d0bf145f74be55b1ad1105065614a772c003f8c6096b37d1a40b86ec16e4575f
+diff -r of risk/out/backtest (22 CSV files, summary.md, inputs.json), notebooks/03_backtest.ipynb and
+        figures/20 to 28: all identical
+risk-params.json  SHA-256 d3347e0b9f015cc41c744699d8f0379fb1549d1ad40a3eceb5f4323aba3aa048 before and after
+$ uv run pytest
+153 passed                                                                  (exit 0)
+  new: tests/test_backtest_prog.py 26, tests/test_backtest_data.py 2; the 125 existing tests unchanged
+```
+
+Notebook 02: `scripts/make_notebook_02.py` now fixes the cell ids (`cell-00` ...), as notebook 03's generator does.
+Regenerated and executed twice without `regenerate.py` (generator, `nbconvert --execute`, `--check`): both runs
+`af129de3dbfbf2004306ee264b0563f2bea8bc59d3ab1dc0a194af0ece6c5255`; content identical to the committed notebook
+apart from the ids; figures 10 to 13 byte-identical to the committed ones; `risk-params.json` untouched.
+
+What the new tests pin (`tests/test_backtest_prog.py`, 26; `tests/test_backtest_data.py`, 2 more): the target
+restores the initial condition and one lot ($1) less does not (toy weekend: 66.7% of the collateral, against 54%
+for rule C to maintenance); a full hedge that is not enough hedges fully and nothing is sold before a weekend
+(`EXTENDED`), the first liquidation is at Monday's open; a second call at the same state does nothing; on flat
+prices with the keeper calling at every check, a grow never follows a shrink under the same rows and weekday checks
+never trade; the shrink keeps `f(L) >= cost(L0)` and one lot less does not, positive control without the buffer;
+a pool short of cash gives a partial hedge (`MARGIN_LIMITED`, margin = the cash left), an empty one none (refused)
+and more bad debt; the ceiling caps ordinary borrowing and not the margin (utilisation above 50% after a hedge);
+margin topped up below the maintenance margin, excess returned above the band, everything returned on release;
+in `OPEN` the keeper hedges first and a liquidator-first variant sells; a weekday hedge waits for a reopening to
+shrink (positive control: shrink at every check); a rally liquidates the short without bad debt; a liquidation
+repays what restores the initial level and seizing $1 less does not; a hedged liquidation trims the short (never
+short more than the collateral); every partial liquidation on a random path stops at the initial level; the
+accounting identity at every step with three accounts on one shared pool (pool earns the interest and loses
+exactly the bad debt; the pool's cash never negative) and a one-cent leak caught; determinism and another seed
+differs; no look-ahead with a shared pool (changing an account's future changes neither its past nor the other
+account's); lock-step runs give each account what it gets alone; the static weekend check on known weights. Real
+data: `liq_bonus_bps` equals `risk-params.json` for the eight tokens and a file that disagrees stops the build;
+regime P on NVDAx, SPYx and the pair reconciles, is deterministic, hedges before a dark period, runs two pools;
+A's match with zero relief equals the table match and a positive relief raises it.
+
+Figures: `20` to `26` regenerated with the new labels (A matched to C_prog, C_maint, C_prog); `21` adds the
+`WEEKEND` maintenance line; `25` now shows C_prog's keeper sensitivity (mean and 5-95% range drawn apart: at 1% the
+mean lies above the range, one seed has a $1,714 event); `26` adds C_prog. New: `27_pool.png` (margin and
+utilisation over time, pool sensitivity), `28_weekend.png` (the weekend question). New tables: `pool.csv`,
+`pool_monthly.csv`, `weekend_question.csv`; `headline.csv`, `by_asset.csv`, `pairs.csv` gain columns (shrinks, full
+and margin-limited hedges, refused hedges, capped borrows, top-ups, hedged closes, hedge relief, settlement legs).
+
+### 0.11 Files
+
+- New: `risk/src/vigil_risk/backtest/program.py`, `risk/tests/test_backtest_prog.py`.
+- Changed: `risk/src/vigil_risk/backtest/engine.py` (regime `P` in the config, `AssetPath.HMM`, lock-step runner
+  `run_accounts`; regimes A, B, C unchanged), `weights.py` (`daily_table_full`: the maintenance-level hedge
+  margin), `market.py` (`HMM` through the paths, `risk_params_liq_bonus`), `runner.py` (regime P books on shared
+  pools, episodes, `flat_matched`, the bonus check), `metrics.py` (new event columns and counts, settlement legs),
+  `risk/scripts/run_backtest.py`, `make_notebook_03.py`, `make_notebook_02.py` (cell ids only);
+  `risk/tests/test_backtest_data.py` (two tests added); outputs under `risk/out/backtest/`, `risk/notebooks/02`
+  and `03`, `risk/figures/20` to `28`; this file.
+- Not touched: `risk/src/vigil_risk/*.py`, the session vectors, `risk/out/risk-params.json`.
+
+---
+
+Sections 1 to 11 below are the first receipt (2 Dec), kept as history. Where they say **C** they mean
+**C_maint**, and **A_class** is today's **A_table**.
+
 ## 1. Design (written before the code, 2 Dec 2026)
 
 ### 1.1 Question

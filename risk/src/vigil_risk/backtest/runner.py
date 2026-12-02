@@ -10,8 +10,17 @@ import numpy as np
 
 from .. import calibrate as C
 from . import market as MK
+from . import program as PG
 from . import weights as WT
-from .engine import ROW_WEEKEND, Account, AssetCosts, AssetPath, SimConfig, run_account
+from .engine import (
+    ROW_WEEKEND,
+    Account,
+    AssetCosts,
+    AssetPath,
+    BacktestError,
+    SimConfig,
+    run_account,
+)
 
 log = logging.getLogger("vigil_risk.backtest.runner")
 
@@ -36,6 +45,7 @@ class World:
     W: dict[str, np.ndarray] = field(default_factory=dict)
     WH: dict[str, np.ndarray] = field(default_factory=dict)
     HM: dict[str, np.ndarray] = field(default_factory=dict)
+    HMM: dict[str, np.ndarray] = field(default_factory=dict)
     capacity: dict[str, np.ndarray] = field(default_factory=dict)
     seed: int = SEED
     label: str = "base"
@@ -57,6 +67,11 @@ def build_world(inputs: MK.Inputs, kappa_mult: float = 1.0, sigma_refresh: str =
     costs, rules = {}, {}
     for tok in MK.TOKENS:
         costs[tok], rules[tok] = MK.asset_costs(tok, ym0.results[tok], ym0.model, inputs.basis)
+    published = MK.risk_params_liq_bonus()             # the liquidation bonus the program stores
+    for tok, c in costs.items():
+        if round(c.liq_bonus * 1e4) != published.get(tok):
+            raise BacktestError(f"{tok}: liq_bonus {c.liq_bonus * 1e4:.0f} bps, risk-params.json says "
+                                f"{published.get(tok)}")
     w = World(inputs, grids, costs, rules, year_models, seed=seed, label=label)
     for tok, g in grids.items():
         dates = g.frame["date"].to_list()
@@ -71,9 +86,10 @@ def build_world(inputs: MK.Inputs, kappa_mult: float = 1.0, sigma_refresh: str =
         W = np.zeros((n, 4, 3, 2))
         WH = np.zeros((n, 4, 2))
         HM = np.zeros((n, 4))
+        HMM = np.zeros((n, 4))
         for t, d in enumerate(dates):
-            W[t], WH[t], HM[t] = WT.daily_table(year_models[d.year], tok, float(sig[t]))
-        w.W[tok], w.WH[tok], w.HM[tok] = W, WH, HM
+            W[t], WH[t], HM[t], HMM[t] = WT.daily_table_full(year_models[d.year], tok, float(sig[t]))
+        w.W[tok], w.WH[tok], w.HM[tok], w.HMM[tok] = W, WH, HM, HMM
         w.capacity[tok] = WT.capacity_series(W, g.day_hours, V_REF)
     return w
 
@@ -88,11 +104,13 @@ def paths_for(w: World, tokens: tuple[str, ...], flat: dict[str, float] | None,
     out = []
     for tok in tokens:
         g = w.grids[tok]
+        HMM: np.ndarray | None
         if flat is None:
-            W, WH, HM = w.W[tok], w.WH[tok], w.HM[tok]
+            W, WH, HM, HMM = w.W[tok], w.WH[tok], w.HM[tok], w.HMM[tok]
         else:
             W, WH, HM = WT.flat_tables(g.frame.height, flat[tok], spread)
-        out.append(MK.make_path(tok, g, W, WH, HM, w.costs[tok], w.seed))
+            HMM = None
+        out.append(MK.make_path(tok, g, W, WH, HM, w.costs[tok], w.seed, HMM=HMM))
     return tuple(MK.align(out)) if len(out) > 1 else tuple(out)
 
 
@@ -106,12 +124,34 @@ def run_book(w: World, cfg: SimConfig, flat: dict[str, float] | None = None, spr
     """Every account of the book under one regime / behaviour. `flat` (token -> w) makes it regime A."""
     if (flat is None) == (cfg.regime == "A"):
         raise ValueError("flat weights go with regime A and only with it")
+    if cfg.regime == "P":
+        return run_book_prog(w, cfg, accounts=accounts, gap_override=gap_override, seed=seed)
     out = []
     for acc_id, toks in (accounts or accounts_spec()):
         paths = paths_for(w, toks, flat, spread)
         if gap_override:
             paths = tuple(_override(p, gap_override) for p in paths)
         out.append(run_account(paths, cfg, acc_id, seed if seed is not None else w.seed, OOS_START))
+    return out
+
+
+def run_book_prog(w: World, cfg: SimConfig, accounts: list[tuple[str, tuple[str, ...]]] | None = None,
+                  gap_override: dict[tuple[str, date], float] | None = None,
+                  seed: int | None = None) -> list[Account]:
+    """Regime P: the single-asset accounts in lock-step on one shared pool, the two-asset accounts on another."""
+    specs = accounts or accounts_spec()
+    out: list[Account] = []
+    for name, group in (("singles", [s for s in specs if len(s[1]) == 1]),
+                        ("pairs", [s for s in specs if len(s[1]) > 1])):
+        if not group:
+            continue
+        built = []
+        for acc_id, toks in group:
+            paths = paths_for(w, toks, None)
+            if gap_override:
+                paths = tuple(_override(p, gap_override) for p in paths)
+            built.append((paths, acc_id))
+        out += PG.run_prog(built, cfg, seed if seed is not None else w.seed, OOS_START, pool_name=name)
     return out
 
 
@@ -130,6 +170,9 @@ def run_episode(w: World, cfg: SimConfig, token: str, day: date, flat: dict[str,
     paths = paths_for(w, (token,), flat)
     if gap_override:
         paths = tuple(_override(p, gap_override) for p in paths)
+    if cfg.regime == "P":
+        return PG.run_prog([(paths, f"episode:{token}:{day}")], cfg, w.seed, dates[i - 1], dates[i + 1],
+                           pool_name="episode")[0]
     return run_account(paths, cfg, f"episode:{token}:{day}", w.seed, dates[i - 1], dates[i + 1])
 
 
@@ -180,6 +223,22 @@ def flat_by_class(w: World) -> dict[str, float]:
 
 def flat_by_asset(w: World) -> dict[str, float]:
     return {t: WT.match_flat_weight(capacity_average(w, (t,))) for t in MK.TOKENS}
+
+
+def capacity_with_relief(w: World, tokens: tuple[str, ...], relief: dict[str, float]) -> float:
+    """Average capacity of a class when each token's hour-weighted table capacity is raised by the hedge relief
+    its accounts actually drew on (initial credit the shorts added, per dollar of collateral, time-weighted)."""
+    vals = [WT.time_average(w.capacity[t], w.grids[t].day_hours) + relief[t] for t in tokens]
+    return float(np.mean(vals))
+
+
+def flat_matched(w: World, relief: dict[str, float], by: str = "class") -> dict[str, float]:
+    """A's flat weight at the same average borrowing capacity as regime P (table capacity + hedge relief)."""
+    if by == "asset":
+        return {t: WT.match_flat_weight(capacity_with_relief(w, (t,), relief)) for t in MK.TOKENS}
+    ws = WT.match_flat_weight(capacity_with_relief(w, MK.SINGLE_NAMES, relief))
+    we = WT.match_flat_weight(capacity_with_relief(w, MK.ETFS, relief))
+    return {t: (we if t in MK.ETFS else ws) for t in MK.TOKENS}
 
 
 def describe_world(w: World) -> dict[str, Any]:

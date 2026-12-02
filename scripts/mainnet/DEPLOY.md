@@ -80,7 +80,10 @@ After the deploy, the guarded launch needs a little more SOL for the program's o
 the Phoenix registrations: `cargo run -p vigil-cli -- plan bootstrap` and `plan onboard` print it
 (at 5,080 lamports per byte: 0.0137 SOL of rent for the bootstrap, 0.0622 SOL for the onboarding
 of which 0.0558 SOL are the two Phoenix trader accounts of gate G0, 0.0015 SOL for the hedge's
-PhUSD account, plus 5,000 lamports per transaction).
+PhUSD account, plus 5,000 lamports per transaction). With the trader accounts already registered,
+the launch at its minimal amounts (2026-12-03) needs, beyond the deploy, **0.03 SOL, 28 USDC and
+about $25 of TSLAx** in the wallet (`GUARDED-LAUNCH.md` section 1); of that, 0.020645120 SOL of rent
+and about 0.00012 SOL of fees are spent for good.
 
 **No deploy without Alexandre's go-ahead on the figure** (spec 8.1).
 
