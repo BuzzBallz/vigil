@@ -107,3 +107,7 @@ path = "risk_params.rs"
 [[test]]
 name = "recovery"
 path = "recovery.rs"
+
+[[test]]
+name = "contract_fixtures"
+path = "contract_fixtures.rs"
