@@ -27,49 +27,6 @@ pub struct PhoenixLinked {
     pub position_authority: Pubkey,
 }
 
-#[event]
-pub struct TradeFunded {
-    pub margin_account: Pubkey,
-    pub usdc_amount: u64,
-}
-
-#[event]
-pub struct MovedToHedge {
-    pub margin_account: Pubkey,
-    pub amount: u64,
-}
-
-#[event]
-pub struct MovedFromHedge {
-    pub margin_account: Pubkey,
-    pub amount: u64,
-}
-
-#[event]
-pub struct HedgeOrderPlaced {
-    pub margin_account: Pubkey,
-    pub orderbook: Pubkey,
-    pub is_ask: bool,
-    pub base_lots: u64,
-    pub limit_price_ticks: u64,
-    pub reduce_only: bool,
-}
-
-#[event]
-pub struct DelegateRevoked {
-    pub margin_account: Pubkey,
-    pub trade_trader: Pubkey,
-}
-
-#[event]
-pub struct TradeDefunded {
-    pub margin_account: Pubkey,
-    /// Collateral removed from the Phoenix trading account, as requested.
-    pub requested: u64,
-    /// USDC that reached the pool. Lower than `requested` by Phoenix's withdrawal fee, if any.
-    pub usdc_received: u64,
-}
-
 // ---------------------------------------------------------------------------
 // Collateral side, 2026-12-02.
 // ---------------------------------------------------------------------------
@@ -258,4 +215,188 @@ pub struct LendingParamsSet {
     pub pool: Pubkey,
     pub old: crate::state::LendingParams,
     pub new: crate::state::LendingParams,
+}
+
+// ---------------------------------------------------------------------------
+// Borrowing (P08), 2026-12-02. USDC atoms.
+// ---------------------------------------------------------------------------
+
+#[event]
+pub struct Borrowed {
+    pub margin_account: Pubkey,
+    pub amount: u64,
+    /// The account's debt after the borrow, rounded up.
+    pub debt: u64,
+}
+
+#[event]
+pub struct Repaid {
+    pub margin_account: Pubkey,
+    /// From the trading account (else from the owner's wallet).
+    pub from_trade_account: bool,
+    /// The amount asked (capped at the debt before anything moved).
+    pub requested: u64,
+    /// USDC that reached the pool (less than the capped amount by Phoenix's
+    /// withdrawal fee, if any).
+    pub received: u64,
+    /// Debt removed: equal to `received`.
+    pub applied: u64,
+    /// The account's debt after the repayment, rounded up.
+    pub debt: u64,
+}
+
+#[event]
+pub struct WithdrawnFromTrade {
+    pub margin_account: Pubkey,
+    /// Collateral removed from the trading account, as asked.
+    pub requested: u64,
+    /// USDC that reached the owner's account.
+    pub received: u64,
+}
+
+// Hedging (P10, P12), 2026-12-02.
+
+/// `rebalance_hedge`: one position's hedge and the hedge account's margin,
+/// before and after. Figures after the trade are what Phoenix reports (the
+/// hedge account re-read, health recomputed), never what was asked.
+#[event]
+pub struct HedgeRebalanced {
+    pub margin_account: Pubkey,
+    pub asset: Pubkey,
+    /// Whoever sent the instruction (it is permissionless).
+    pub caller: Pubkey,
+    /// Short on the asset's perp, base lots: before, target, after.
+    pub lots_before: u64,
+    pub lots_target: u64,
+    pub lots_after: u64,
+    /// The order: base lots filled, quote lots exchanged all-in (Phoenix's
+    /// fee included), the average all-in price in micro-USD per share, the limit in ticks.
+    pub filled_lots: u64,
+    pub fill_quote_lots: u64,
+    pub avg_fill_price: u64,
+    pub limit_ticks: u64,
+    /// Hedged notional at the index, micro-USD, before and after.
+    pub hedged_before: u64,
+    pub hedged_after: u64,
+    /// Hedge account equity (`E`, the margin), micro-USD, before and after.
+    pub equity_before: i64,
+    pub equity_after: i64,
+    /// Debt, USDC atoms rounded up, before and after.
+    pub debt_before: u64,
+    pub debt_after: u64,
+    pub credit_init_before: u64,
+    pub credit_init_after: u64,
+    pub credit_maint_before: u64,
+    pub credit_maint_after: u64,
+    /// Margin drawn from the pool (debt), and USDC that came back to it (debt repaid).
+    pub margin_added: u64,
+    pub margin_returned: u64,
+    /// Paid to the caller and booked as debt.
+    pub fee: u64,
+    /// The position's valuation flags (`view_health` bits).
+    pub position_flags: u16,
+    /// `hedge_flag` bits.
+    pub flags: u8,
+}
+
+/// `set_hedge_floor`.
+#[event]
+pub struct HedgeFloorSet {
+    pub margin_account: Pubkey,
+    pub mint: Pubkey,
+    pub floor_bps: u16,
+}
+
+// Recovery (P09, P11), 2026-12-02.
+
+/// Bits of `SweepProgress::step`.
+pub mod sweep_step {
+    /// Step A: the delegate revoked, the sweep opened.
+    pub const REVOKED: u8 = 1;
+    /// Step B: one market's orders cancelled and its position closed reduce-only.
+    pub const MARKET: u8 = 2;
+    /// Step C: the trading account found flat, its cash applied to the debt.
+    pub const SWEPT: u8 = 3;
+}
+
+/// One call of `sweep` (steps A to C). Figures are what Phoenix reports
+/// after the CPIs, never what was asked.
+#[event]
+pub struct SweepProgress {
+    pub margin_account: Pubkey,
+    /// Whoever sent the instruction (it is permissionless).
+    pub caller: Pubkey,
+    /// `sweep_step` value.
+    pub step: u8,
+    /// Step B: Phoenix's asset id of the market; 0 otherwise.
+    pub asset_id: u32,
+    /// Step B: the trading account's signed base lots on that market before
+    /// and after; the closing order's limit (ticks, 0 when nothing to close).
+    pub base_before: i64,
+    pub base_after: i64,
+    pub limit_ticks: u64,
+    /// Step C: what Phoenix would release, what was asked (at most the
+    /// debt), and the USDC that reached the pool (debt repaid).
+    pub withdrawable: u64,
+    pub requested: u64,
+    pub received: u64,
+    /// The account's debt before and after the call, rounded up.
+    pub debt_before: u64,
+    pub debt_after: u64,
+    /// Steps A and C: `C_maint + E − D` and the same with every position
+    /// fully hedged, micro-USD (the sweep condition is the second < 0).
+    pub maint_margin: i64,
+    pub maint_margin_fully_hedged: i64,
+}
+
+/// `sweep` on a swept account with nothing left: the remaining debt
+/// realised, the insurance reserve first, then the lenders.
+#[event]
+pub struct DebtWrittenOff {
+    pub margin_account: Pubkey,
+    pub caller: Pubkey,
+    /// The debt removed, USDC atoms rounded up, and its two parts (atoms,
+    /// rounded up for the lenders' part so the two add up to at least the debt).
+    pub debt: u64,
+    pub absorbed_by_reserve: u64,
+    pub borne_by_lenders: u64,
+}
+
+/// `restore_delegate`: the owner is the trading account's position authority again.
+#[event]
+pub struct DelegateRestored {
+    pub margin_account: Pubkey,
+    pub position_authority: Pubkey,
+    /// `C_init + E − D` when it was allowed, micro-USD.
+    pub initial_excess: i64,
+}
+
+/// `liquidate`: a liquidator repaid debt and received collateral.
+#[event]
+pub struct Liquidated {
+    pub margin_account: Pubkey,
+    pub liquidator: Pubkey,
+    pub mint: Pubkey,
+    /// USDC asked, and what reached the pool (the debt fell by it).
+    pub repay: u64,
+    pub received: u64,
+    /// The cap at the time, and whether it restores the initial condition
+    /// (false: the position alone cannot; it is the debt or the whole position).
+    pub cap: u64,
+    pub restores_initial: bool,
+    /// Raw collateral transferred to the liquidator, and the position left.
+    pub seized: u64,
+    pub position_after: u64,
+    /// Valuation price (maintenance) and multiplier the seizure used.
+    pub price_maint: u64,
+    pub multiplier: u64,
+    pub debt_before: u64,
+    pub debt_after: u64,
+    /// `C_maint + E − D` before and after (never lower after).
+    pub maint_margin_before: i64,
+    pub maint_margin_after: i64,
+    /// `C_init + E − D`, frozen collateral counted, before and after (the
+    /// hedge as it stands; `rebalance_hedge` then trims it).
+    pub initial_excess_before: i64,
+    pub initial_excess_after: i64,
 }

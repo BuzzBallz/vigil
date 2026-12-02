@@ -14,6 +14,16 @@
 //! Vigil is loaded as mainnet deploys it (upgradeable loader); the admin of
 //! these tests is written into its ProgramData as upgrade authority, since
 //! only the upgrade authority may call `init_pool` (decision of 2 Dec, spec 8.1).
+//!
+//! Since the health slice (P07, P08) the pool's USDC is lent, not minted
+//! into its account, the owner borrows (`borrow`, against 100 TSLAx listed on
+//! the fixture's SOL perp) instead of the admin funding (`fund_trade`), and
+//! the cash comes back by `repay` from the trading account instead of
+//! `defund`. Since the hedging slice the hedge is opened and released by the
+//! permissionless `rebalance_hedge` (the owner's carry floor sets its size;
+//! the margin arrives by direct deposit and comes back by the hedge
+//! account's own withdrawal), not by the admin's `move_to_hedge`,
+//! `hedge_order` and `move_from_hedge`.
 
 use phoenix_cpi::ix::{IocOrder, Side, TraderIndex};
 use phoenix_cpi::{
@@ -26,26 +36,30 @@ use solana_instruction::Instruction;
 use solana_pubkey::Pubkey;
 use vigil::error::VigilError;
 use vigil::state::{MarginAccount, Pool};
-use vigil::OrderSide;
-use vigil_tests::client::{self, error_code, HedgeOrderArgs, MarginKeys, PoolKeys};
+use vigil::RepaySource;
+use vigil_tests::client::{self, error_code, MarginKeys, PoolKeys};
+use vigil_tests::desk::{self, Desk, SEEDS, T0};
 use vigil_tests::harness::{
     assert_custom_error, assert_instruction_error, associated_token_address, create_ata_idempotent,
     program_compute_units, World,
 };
 
-const ADMIN: &str = "vigil-admin";
-const USER: &str = "vigil-user";
-const REGISTRAR: &str = "vigil-registrar";
+const ADMIN: &str = SEEDS.admin;
+const USER: &str = SEEDS.user;
+const REGISTRAR: &str = SEEDS.registrar;
 const OUTSIDER: &str = "vigil-outsider";
+/// 100 TSLAx (8 decimals) at $150: $15,000 of collateral, $12,000 of initial credit.
+const COLLATERAL: u64 = 100 * 100_000_000;
 
 const USDC: u64 = 1_000_000;
 const POOL_DEPOSIT: u64 = 10_000 * USDC;
 const FUND_AMOUNT: u64 = 5_000 * USDC;
-const HEDGE_AMOUNT: u64 = 1_000 * USDC;
 /// 0.01 BTC on the fixture's BTC market (4 base-lot decimals).
 const USER_LOTS: u64 = 100;
-/// 0.005 BTC.
-const HEDGE_LOTS: u64 = 50;
+/// The owner's carry floor: 10% of the $15,000 of TSLAx, a 10 SOL short
+/// (1,000 lots of the SOL perp the asset is linked to).
+const FLOOR_BPS: u16 = 1_000;
+const HEDGE_LOTS: u64 = 1_000;
 /// The fixture exchange's deposit cooldown, in slots (0 on mainnet).
 const FIXTURE_DEPOSIT_COOLDOWN_SLOTS: u64 = 150;
 /// Phoenix `WithdrawDepositCooldownActive`.
@@ -78,40 +92,123 @@ struct Setup {
     actors: Actors,
     pool: PoolKeys,
     keys: MarginKeys,
+    /// The collateral mint (TSLAx) and the owner's USDC account.
+    tsla: Pubkey,
+    user_usdc: Pubkey,
     cu: Vec<(String, u64)>,
 }
 
+/// The outsider's USDC account (the rebalance fee's destination; the
+/// fee is 0 on the desk's assets).
+fn outsider_usdc(s: &Setup) -> Pubkey {
+    associated_token_address(&s.actors.outsider, &s.world.usdc_mint)
+}
+
 impl Setup {
-    /// World, pool funded with USDC, margin account opened. Nothing registered on Phoenix yet.
+    /// The exchange set up at `desk::T0` (a weekday `OPEN`), the pool lent
+    /// `POOL_DEPOSIT` USDC by a lender, the calendar loaded, the margin
+    /// account opened with 100 TSLAx of collateral. Nothing registered on
+    /// Phoenix yet.
     fn new() -> Self {
-        let mut world = World::with_vigil();
-        let actors = Actors {
-            admin: world.add_signer(ADMIN, 10_000_000_000),
-            user: world.add_signer(USER, 10_000_000_000),
-            registrar: world.add_signer(REGISTRAR, 10_000_000_000),
-            outsider: world.add_signer(OUTSIDER, 10_000_000_000),
-        };
-        world.set_vigil_upgrade_authority(Some(actors.admin));
-        let pool = PoolKeys::derive(&world.usdc_mint);
-        let keys = MarginKeys::derive(&pool.pool, &actors.user);
-        let mut setup = Self {
-            world,
-            actors,
+        let mut d = Desk::build(T0, POOL_DEPOSIT, false);
+        let tsla = d.list_tslax();
+        d.deposit(&tsla, COLLATERAL);
+        let cu = std::mem::take(&mut d.cu);
+        let Desk {
+            mut world,
+            admin,
+            user,
+            registrar,
             pool,
             keys,
-            cu: Vec::new(),
-        };
+            user_usdc,
+            ..
+        } = d;
+        let outsider = world.add_signer(OUTSIDER, 10_000_000_000);
+        let usdc = world.usdc_mint;
+        world.send_ok(
+            "outsider USDC account",
+            vec![create_ata_idempotent(&outsider, &outsider, &usdc)],
+            OUTSIDER,
+        );
+        Self {
+            world,
+            actors: Actors {
+                admin,
+                user,
+                registrar,
+                outsider,
+            },
+            pool,
+            keys,
+            tsla: tsla.address,
+            user_usdc,
+            cu,
+        }
+    }
 
-        let init = client::init_pool(&setup.world, &setup.actors.admin);
-        setup.vigil_ok("init_pool", init, ADMIN);
-        setup.world.mint_usdc(setup.pool.usdc_vault, POOL_DEPOSIT);
+    fn borrow_ix(&self, amount: u64) -> Instruction {
+        client::borrow(&self.world, &self.actors.user, &[self.tsla], amount)
+    }
 
-        // Guarded launch: the pool starts with its allowlist on.
-        let allow = client::allow_owner(&setup.world, &setup.actors.admin, &setup.actors.user);
-        setup.world.send_ok("allow_owner", vec![allow], ADMIN);
-        let open = client::open_margin_account(&setup.world, &setup.actors.user);
-        setup.vigil_ok("open_margin_account", open, USER);
-        setup
+    /// `rebalance_hedge` of the owner's TSLAx position, sent by the outsider.
+    fn rebalance_ix(&self) -> Instruction {
+        client::rebalance_hedge(
+            &self.world,
+            &self.actors.outsider,
+            &outsider_usdc(self),
+            &self.actors.user,
+            &self.tsla,
+            &[self.tsla],
+        )
+    }
+
+    fn floor_ix(&self, floor_bps: u16) -> Instruction {
+        client::set_hedge_floor(&self.world, &self.actors.user, &self.tsla, floor_bps)
+    }
+
+    fn repay_ix(&self, amount: u64, source: RepaySource) -> Instruction {
+        client::repay(
+            &self.world,
+            &self.actors.user,
+            &self.user_usdc,
+            amount,
+            source,
+        )
+    }
+
+    /// The owner's debt, rounded up, by the pool's pure function.
+    fn debt(&self) -> u64 {
+        let pool = self.pool_state();
+        let mut ledger = pool.ledger;
+        let now = self
+            .world
+            .ctx
+            .svm
+            .get_sysvar::<solana_clock::Clock>()
+            .unix_timestamp;
+        vigil::lending::accrue(&mut ledger, &pool.lending, now).expect("accrue");
+        u64::try_from(
+            ledger
+                .debt_of(self.margin_state().debt_shares)
+                .expect("debt"),
+        )
+        .expect("u64")
+    }
+
+    /// Entry index of TSLAx's perp (the fixture's SOL) in Phoenix's map.
+    fn sol_index(&self) -> u32 {
+        let asset: vigil::state::Asset = client::read_account(
+            &self.world,
+            &client::asset_address(&self.pool.pool, &self.tsla),
+        );
+        asset.perp.perp_asset_index
+    }
+
+    /// Warp, then give the fixture's perps three fresh oracle writes again.
+    fn warp_by(&mut self, slots: u64) {
+        self.world.warp_by(slots);
+        desk::freshen_oracles(&mut self.world, &Default::default());
     }
 
     /// Send one Vigil instruction alone, require success, record its compute units.
@@ -167,22 +264,6 @@ impl Setup {
             reduce_only,
             min_base_lots_to_fill: lots,
             ..IocOrder::market(side, lots, Some(self.world.price_ticks("BTC", limit_usd)))
-        }
-    }
-
-    fn hedge_args(
-        &self,
-        side: OrderSide,
-        lots: u64,
-        limit_usd: f64,
-        reduce_only: bool,
-    ) -> HedgeOrderArgs {
-        HedgeOrderArgs {
-            side,
-            base_lots: lots,
-            limit_price_ticks: self.world.price_ticks("BTC", limit_usd),
-            min_base_lots_to_fill: lots,
-            reduce_only,
         }
     }
 
@@ -255,6 +336,7 @@ fn g0_scenario() {
     );
     assert_eq!(s.world.token_owner(&keys.trade_phusd), keys.trade_authority);
     assert_eq!(s.world.token_amount(&pool_keys.usdc_vault), POOL_DEPOSIT);
+    assert_eq!(s.pool_state().ledger.cash, POOL_DEPOSIT, "lent, so booked");
     let margin = s.margin_state();
     assert_eq!((margin.pool, margin.owner), (pool_keys.pool, user));
     assert!(!margin.linked);
@@ -360,10 +442,12 @@ fn g0_scenario() {
     assert_eq!(margin.trade_trader, keys.trade_trader);
     assert_eq!(margin.hedge_trader, keys.hedge_trader);
 
-    // -- c. fund_trade, then the wallet trades directly on Phoenix ---------
+    // -- c. borrow, then the wallet trades directly on Phoenix ------------
     let ember_vault_start = s.world.token_amount(&phoenix_cpi::EMBER_VAULT);
-    let fund = client::fund_trade(&s.world, &admin, &user, FUND_AMOUNT);
-    let cu_fund = s.vigil_ok("fund_trade", fund, ADMIN);
+    // FUND_AMOUNT is half the pool: exactly the 50% borrowing ceiling.
+    let fund = s.borrow_ix(FUND_AMOUNT);
+    let cu_fund = s.vigil_ok("borrow", fund, USER);
+    assert_eq!(s.debt(), FUND_AMOUNT);
     let fund_slot = s.world.slot();
     assert_eq!(
         s.world.token_amount(&pool_keys.usdc_vault),
@@ -410,16 +494,11 @@ fn g0_scenario() {
         "the taker fee was charged"
     );
 
-    // On the fixture a deposit starts a 150-slot cooldown that also blocks a
-    // transfer to another authority. Mainnet's cooldown is 0 slots.
-    let early_move = client::move_to_hedge(&s.world, &admin, &user, HEDGE_AMOUNT);
-    let failed = s.world.send_err(
-        "c: move_to_hedge inside the cooldown",
-        vec![early_move],
-        ADMIN,
-    );
-    assert_custom_error("cooldown", &failed, 0, PHOENIX_DEPOSIT_COOLDOWN_ACTIVE);
-    s.world.warp_by(FIXTURE_DEPOSIT_COOLDOWN_SLOTS + 1);
+    // The scenario runs on the fixture's 150-slot deposit cooldown (mainnet:
+    // 0). It once made the admin's `move_to_hedge` (deposit into the trading
+    // account, then transfer to the hedge account) impossible; the hedge is
+    // now funded by a direct deposit into the hedge account (step e), and
+    // only the hedge's margin return has to wait (step g).
 
     // -- d. the delegate cannot withdraw, transfer out, or re-delegate -----
     let user_phusd = associated_token_address(&user, &s.world.phusd_mint);
@@ -517,32 +596,48 @@ fn g0_scenario() {
     // change by the PDA) and g (withdraw by the PDA): the same instructions
     // succeed on the same account when the authority signs.
 
-    // -- e. move_to_hedge, hedge_order by CPI; the wallet has no rights there
-    let move_ix = client::move_to_hedge(&s.world, &admin, &user, HEDGE_AMOUNT);
-    let cu_move = s.vigil_ok("move_to_hedge", move_ix, ADMIN);
-    assert_eq!(
-        s.collateral(&keys.trade_trader),
-        collateral_before_attacks - HEDGE_AMOUNT as i64
-    );
-    assert_eq!(s.collateral(&keys.hedge_trader), HEDGE_AMOUNT as i64);
-
+    // -- e. the owner's carry floor, rebalance_hedge by anyone; the wallet has no rights there
+    // Hedge margin is pool money: new debt, deposited straight into the hedge
+    // account (pool -> Ember -> the hedge authority's PhUSD account ->
+    // Phoenix deposit signed by the hedge PDA), in the same instruction as
+    // the order, on the fixture's cooldown; the trading account is untouched.
+    let cu_floor = s.vigil_ok("set_hedge_floor", s.floor_ix(FLOOR_BPS), USER);
     assert!(s.world.open_positions(&keys.hedge_trader).is_empty());
-    let short = s.hedge_args(OrderSide::Ask, HEDGE_LOTS, 99_000.0, false);
-    let hedge_ix = client::hedge_order(&s.world, &admin, &user, btc, short);
-    let cu_hedge_open = s.vigil_ok("hedge_order (open short)", hedge_ix, ADMIN);
+    let pool_usdc_before_hedge = s.world.token_amount(&pool_keys.usdc_vault);
+    let cu_hedge_open = s.vigil_ok("rebalance_hedge (open short)", s.rebalance_ix(), OUTSIDER);
+    let hedge_margin = pool_usdc_before_hedge - s.world.token_amount(&pool_keys.usdc_vault);
+    // 15% (the OPEN row's `hedge_margin`) of 1,000 lots at $1.50.
+    assert_eq!(hedge_margin, 225 * USDC);
+    assert_eq!(s.collateral(&keys.trade_trader), collateral_before_attacks);
+    assert_eq!(s.debt(), FUND_AMOUNT + hedge_margin);
+    let hedge_phusd = client::hedge_phusd_address(&keys.margin_account);
+    assert_eq!(s.world.token_owner(&hedge_phusd), keys.hedge_authority);
+    assert_eq!(s.world.token_amount(&hedge_phusd), 0);
     let positions = s.world.open_positions(&keys.hedge_trader);
     assert_eq!(positions.len(), 1);
     assert_eq!(
         positions[0].1,
         -i128::from(HEDGE_LOTS),
-        "short 50 lots: the CPI order filled"
+        "short 1,000 lots: the CPI order filled"
     );
     let hedge_collateral_after_open = s.collateral(&keys.hedge_trader);
+    assert!(
+        hedge_collateral_after_open < hedge_margin as i64,
+        "taker fee"
+    );
 
-    let cover = s.btc_order(Side::Bid, HEDGE_LOTS, 101_000.0, false);
-    let direct_on_hedge = s
-        .world
-        .direct_market_order(&user, &keys.hedge_trader, "BTC", &cover);
+    let sol_symbol = "SOL";
+    let cover = IocOrder {
+        min_base_lots_to_fill: HEDGE_LOTS,
+        ..IocOrder::market(
+            Side::Bid,
+            HEDGE_LOTS,
+            Some(s.world.price_ticks(sol_symbol, 151.0)),
+        )
+    };
+    let direct_on_hedge =
+        s.world
+            .direct_market_order(&user, &keys.hedge_trader, sol_symbol, &cover);
     let failed = s.world.send_err(
         "e: wallet order on the hedge account",
         vec![direct_on_hedge],
@@ -564,14 +659,26 @@ fn g0_scenario() {
         .send_ok("f: delegate closes its position", vec![direct_close], USER);
     assert!(s.world.open_positions(&keys.trade_trader).is_empty());
     let trade_collateral_flat = s.collateral(&keys.trade_trader);
-    let user_trading_cost = (FUND_AMOUNT - HEDGE_AMOUNT) as i64 - trade_collateral_flat;
+    let user_trading_cost = FUND_AMOUNT as i64 - trade_collateral_flat;
     assert!(
         user_trading_cost > 0 && user_trading_cost < 50 * USDC as i64,
         "round trip on 0.01 BTC costs the spread and two taker fees, got {user_trading_cost}"
     );
 
-    let revoke = client::revoke_delegate(&s.world, &admin, &user);
-    let cu_revoke = s.vigil_ok("revoke_delegate", revoke, ADMIN);
+    // Migrated with the recovery slice: the admin's `revoke_delegate` is gone;
+    // the delegate is revoked by `sweep`, which anyone may send once the
+    // account would be unhealthy even fully hedged. SOL (TSLAx's perp) gaps
+    // to $30 for the call, then comes back.
+    let sol_index = s.sol_index();
+    desk::freshen_oracles(
+        &mut s.world,
+        &std::collections::BTreeMap::from([(sol_index, 30_000)]),
+    );
+    let sweep = client::sweep(&s.world, &s.actors.outsider, &user, &[s.tsla], None);
+    let cu_revoke = s.vigil_ok("sweep (opens it: revokes the delegate)", sweep, OUTSIDER);
+    s.world.refresh_prices();
+    desk::freshen_oracles(&mut s.world, &Default::default());
+    assert_eq!(s.margin_state().recovery, vigil::RecoveryState::Sweeping);
     let trade = s.world.trader(&keys.trade_trader);
     assert_eq!(
         trade.position_authority, keys.trade_authority,
@@ -604,44 +711,46 @@ fn g0_scenario() {
     );
 
     // -- g. positions closed, defund, balances reconcile -------------------
-    let cover = s.hedge_args(OrderSide::Bid, HEDGE_LOTS, 101_000.0, true);
-    let hedge_close_ix = client::hedge_order(&s.world, &admin, &user, btc, cover);
-    let cu_hedge_close = s.vigil_ok("hedge_order (reduce-only close)", hedge_close_ix, ADMIN);
-    assert!(s.world.open_positions(&keys.hedge_trader).is_empty());
-    let hedge_collateral_flat = s.collateral(&keys.hedge_trader);
-    let hedge_trading_cost = HEDGE_AMOUNT as i64 - hedge_collateral_flat;
-    assert!(
-        hedge_trading_cost > 0 && hedge_trading_cost < 25 * USDC as i64,
-        "round trip on 0.005 BTC costs the spread and two taker fees, got {hedge_trading_cost}"
+    // The owner lowers its floor; anyone releases the hedge: a reduce-only
+    // buy, then the margin back to the pool by the hedge account's own
+    // withdrawal. Within the fixture's 150-slot cooldown of the margin's
+    // deposit Phoenix refuses that withdrawal (37123) and the whole release
+    // reverts; after it, it goes through.
+    s.vigil_ok("set_hedge_floor (0)", s.floor_ix(0), USER);
+    let early = s.rebalance_ix();
+    let failed = s.world.send_err(
+        "g: release within the deposit cooldown",
+        vec![early],
+        OUTSIDER,
     );
-
-    // The hedge collateral comes back to the trading account, the only one
-    // that can be withdrawn to the pool (decision of 2 Dec, spec 8.1).
-    let release = u64::try_from(hedge_collateral_flat).expect("positive hedge collateral");
-    let back = client::move_from_hedge(&s.world, &admin, &user, release);
-    let cu_move_back = s.vigil_ok("move_from_hedge", back, ADMIN);
+    assert_custom_error("cooldown", &failed, 0, PHOENIX_DEPOSIT_COOLDOWN_ACTIVE);
+    assert_eq!(
+        s.world.open_positions(&keys.hedge_trader).len(),
+        1,
+        "the release reverted whole"
+    );
+    s.warp_by(FIXTURE_DEPOSIT_COOLDOWN_SLOTS + 1);
+    let pool_usdc_before_release = s.world.token_amount(&pool_keys.usdc_vault);
+    let cu_hedge_close = s.vigil_ok("rebalance_hedge (release)", s.rebalance_ix(), OUTSIDER);
+    assert!(s.world.open_positions(&keys.hedge_trader).is_empty());
+    let release = s.world.token_amount(&pool_keys.usdc_vault) - pool_usdc_before_release;
     let hedge_collateral_end = s.collateral(&keys.hedge_trader);
     assert_eq!(hedge_collateral_end, 0, "the hedge account holds nothing");
-    assert!(s.world.open_positions(&keys.hedge_trader).is_empty());
-    assert_eq!(
-        s.collateral(&keys.trade_trader),
-        trade_collateral_flat + hedge_collateral_flat
+    let hedge_trading_cost = hedge_margin as i64 - release as i64;
+    assert!(
+        hedge_trading_cost > 0 && hedge_trading_cost < 25 * USDC as i64,
+        "round trip on 10 SOL costs the spread and two taker fees, got {hedge_trading_cost}"
     );
-    // A transfer is not a deposit for Phoenix's cooldown: the trading
-    // account's last deposit is still the funding, long past, so the defund
-    // below needs no warp.
-    assert_eq!(
-        s.world.trader(&keys.trade_trader).last_deposit_slot,
-        fund_slot
-    );
+    assert_eq!(s.collateral(&keys.trade_trader), trade_collateral_flat);
+    assert_eq!(s.debt(), FUND_AMOUNT + hedge_margin - release);
 
+    // The trading account's cash repays the rest it can, from Phoenix to the pool.
     let defund_amount =
         u64::try_from(s.collateral(&keys.trade_trader)).expect("positive collateral");
     let pool_usdc_before_defund = s.world.token_amount(&pool_keys.usdc_vault);
-    let defund = client::defund(&s.world, &admin, &user, defund_amount);
-    let cu_defund = s.vigil_ok("defund", defund, ADMIN);
-    let pool_usdc_end = s.world.token_amount(&pool_keys.usdc_vault);
-    let usdc_returned = pool_usdc_end - pool_usdc_before_defund;
+    let defund = s.repay_ix(defund_amount, RepaySource::TradeAccount);
+    let cu_defund = s.vigil_ok("repay (trading account)", defund, USER);
+    let usdc_returned = s.world.token_amount(&pool_keys.usdc_vault) - pool_usdc_before_defund;
     let withdrawal_fee = defund_amount - usdc_returned;
     assert_eq!(
         withdrawal_fee, 0,
@@ -651,9 +760,22 @@ fn g0_scenario() {
     assert_eq!(s.world.token_amount(&pool_keys.phusd_transit), 0);
     assert_eq!(s.world.token_amount(&keys.trade_phusd), 0);
     assert_eq!(s.world.token_amount(&user_phusd), 0);
+    // What is still owed is exactly what the two accounts spent trading.
+    let residual = s.debt();
+    assert_eq!(
+        residual as i64,
+        user_trading_cost + hedge_trading_cost + withdrawal_fee as i64
+    );
+    // The owner repays it from the wallet.
+    s.world.mint_usdc(s.user_usdc, residual);
+    let repay = s.repay_ix(residual, RepaySource::Wallet);
+    let cu_repay_wallet = s.vigil_ok("repay (wallet)", repay, USER);
+    assert_eq!(s.debt(), 0);
+    assert_eq!(s.margin_state().debt_shares, 0);
+    let pool_usdc_end = s.world.token_amount(&pool_keys.usdc_vault);
 
     // Every atom of the pool's deposit is accounted for.
-    let accounted = pool_usdc_end as i64
+    let accounted = pool_usdc_end as i64 - residual as i64
         + s.collateral(&keys.trade_trader)
         + hedge_collateral_end
         + user_trading_cost
@@ -661,22 +783,25 @@ fn g0_scenario() {
         + withdrawal_fee as i64;
     assert_eq!(
         accounted, POOL_DEPOSIT as i64,
-        "pool USDC + Phoenix collateral + trading costs"
+        "pool USDC − wallet repayment + Phoenix collateral + trading costs"
     );
+    assert_eq!(pool_usdc_end, POOL_DEPOSIT, "the pool is whole again");
+    assert_eq!(s.pool_state().ledger.cash, POOL_DEPOSIT);
     // Ember holds exactly the USDC that is still wrapped on our behalf.
+    let returned = release + usdc_returned;
     assert_eq!(
         s.world.token_amount(&phoenix_cpi::EMBER_VAULT),
-        ember_vault_start + FUND_AMOUNT - usdc_returned
+        ember_vault_start + FUND_AMOUNT + hedge_margin - returned
     );
     let pool = s.pool_state();
     let margin = s.margin_state();
     assert_eq!(
         (pool.usdc_funded, pool.usdc_defunded),
-        (FUND_AMOUNT, usdc_returned)
+        (FUND_AMOUNT + hedge_margin, returned)
     );
     assert_eq!(
         (margin.usdc_funded, margin.usdc_defunded),
-        (FUND_AMOUNT, usdc_returned)
+        (FUND_AMOUNT + hedge_margin, returned)
     );
 
     // -- receipt -----------------------------------------------------------
@@ -695,33 +820,40 @@ fn g0_scenario() {
             cu_register_hedge,
         ),
         ("b", "vigil link_phoenix", "user", cu_link),
-        ("c", "vigil fund_trade", "admin", cu_fund),
+        ("c", "vigil borrow (1 position)", "user", cu_fund),
         (
             "c",
             "Phoenix PlaceMarketOrder on trade account",
             "user (delegate)",
             cu_delegate_order,
         ),
-        ("e", "vigil move_to_hedge", "admin", cu_move),
-        ("e", "vigil hedge_order, open short", "admin", cu_hedge_open),
-        ("f", "vigil revoke_delegate", "admin", cu_revoke),
+        ("e", "vigil set_hedge_floor", "user", cu_floor),
+        (
+            "e",
+            "vigil rebalance_hedge, deposit and open short",
+            "outsider",
+            cu_hedge_open,
+        ),
+        ("f", "vigil sweep (step A, revokes)", "outsider", cu_revoke),
         (
             "g",
-            "vigil hedge_order, reduce-only close",
-            "admin",
+            "vigil rebalance_hedge, reduce-only close and margin return",
+            "outsider",
             cu_hedge_close,
         ),
-        ("g", "vigil move_from_hedge", "admin", cu_move_back),
-        ("g", "vigil defund", "admin", cu_defund),
+        ("g", "vigil repay (trading account)", "user", cu_defund),
+        ("g", "vigil repay (wallet)", "user", cu_repay_wallet),
         ("-", "vigil init_pool", "admin", s.cu[0].1),
     ];
     for (step, instruction, signer, cu) in rows {
         println!("G0 | {step} | {instruction} | {signer} | ok | {cu}");
     }
-    println!(
-        "G0 | - | vigil open_margin_account | user | ok | {}",
-        s.cu[1].1
-    );
+    if let Some((_, cu)) =
+        s.cu.iter()
+            .find(|(label, _)| label == "open_margin_account")
+    {
+        println!("G0 | - | vigil open_margin_account | user | ok | {cu}");
+    }
     // CPI cost grows with the data length of every account handed to the
     // callee, so the fixture's sizes are part of what the CU figures mean.
     let size = |address: &Pubkey| s.world.account_data(address).len();
@@ -739,10 +871,10 @@ fn g0_scenario() {
         size(&keys.trade_trader),
     );
     println!(
-        "G0 | balances | pool start {POOL_DEPOSIT} | funded {FUND_AMOUNT} | to hedge {HEDGE_AMOUNT} | \
+        "G0 | balances | pool start {POOL_DEPOSIT} | borrowed {FUND_AMOUNT} | to hedge {hedge_margin} | \
          user trading cost {user_trading_cost} | hedge trading cost {hedge_trading_cost} | \
-         defunded {usdc_returned} | withdrawal fee {withdrawal_fee} | pool end {pool_usdc_end} | \
-         left in hedge account {hedge_collateral_end}"
+         returned from Phoenix {returned} | withdrawal fee {withdrawal_fee} | repaid from the wallet {residual} | \
+         pool end {pool_usdc_end} | left in hedge account {hedge_collateral_end}"
     );
 }
 
@@ -960,55 +1092,96 @@ fn link_phoenix_rejects_unsafe_trader_accounts() {
 // Who may move pool funds and sign for the PDAs
 // ---------------------------------------------------------------------------
 
+/// Migrated with the hedging slice: the admin no longer operates the hedge.
+/// `rebalance_hedge` is anyone's (the owner cannot block it), the carry floor
+/// is the owner's alone, and the delegate revocation stays the admin's.
 #[test]
-fn only_the_pool_admin_can_operate_the_phoenix_accounts() {
+fn only_the_owner_borrows_and_sets_the_floor_and_anyone_rebalances() {
     let mut s = Setup::new();
     let (admin, user) = (s.actors.admin, s.actors.user);
-    let btc = s.world.market("BTC");
 
-    // Before the link nothing can be funded, even by the admin.
-    let early = client::fund_trade(&s.world, &admin, &user, FUND_AMOUNT);
-    let failed = s.world.send_err("fund before link", vec![early], ADMIN);
-    // The trader account recorded in the margin account is still the default key.
+    // Before the link nothing can be borrowed.
+    let early = s.borrow_ix(FUND_AMOUNT);
+    let failed = s.world.send_err("borrow before link", vec![early], USER);
     assert_custom_error(
-        "fund before link",
+        "borrow before link",
         &failed,
         0,
-        error_code(VigilError::MarginAccountMismatch),
+        error_code(VigilError::NotLinked),
     );
 
     s.register_both();
     s.link();
 
-    let short = s.hedge_args(OrderSide::Ask, HEDGE_LOTS, 99_000.0, false);
-    // The owner signing in the admin's place is refused on every admin instruction.
-    let as_user: Vec<(&str, Instruction)> = vec![
-        (
-            "fund_trade",
-            client::fund_trade(&s.world, &user, &user, FUND_AMOUNT),
-        ),
-        (
-            "move_to_hedge",
-            client::move_to_hedge(&s.world, &user, &user, HEDGE_AMOUNT),
-        ),
-        (
-            "hedge_order",
-            client::hedge_order(&s.world, &user, &user, btc, short),
-        ),
-        (
-            "move_from_hedge",
-            client::move_from_hedge(&s.world, &user, &user, HEDGE_AMOUNT),
-        ),
-        (
-            "revoke_delegate",
-            client::revoke_delegate(&s.world, &user, &user),
-        ),
-        ("defund", client::defund(&s.world, &user, &user, USDC)),
-    ];
-    for (label, instruction) in as_user {
-        let failed = s.world.send_err(label, vec![instruction], USER);
-        assert_custom_error(label, &failed, 0, error_code(VigilError::NotPoolAdmin));
-    }
+    // Migrated with the recovery slice (the admin's `revoke_delegate` is
+    // gone): the delegate is taken back only by `sweep`, under its condition,
+    // whoever sends it; given back only to the owner, after a sweep.
+    let failed = s.world.send_err(
+        "sweep of a healthy account",
+        vec![client::sweep(&s.world, &user, &user, &[s.tsla], None)],
+        USER,
+    );
+    assert_custom_error(
+        "sweep of a healthy account",
+        &failed,
+        0,
+        error_code(VigilError::SweepNotAllowed),
+    );
+    let failed = s.world.send_err(
+        "restore_delegate with no sweep",
+        vec![client::restore_delegate(&s.world, &user, &[s.tsla])],
+        USER,
+    );
+    assert_custom_error(
+        "restore_delegate with no sweep",
+        &failed,
+        0,
+        error_code(VigilError::RestoreNotAllowed),
+    );
+    let mut restore_by_outsider = client::restore_delegate(&s.world, &user, &[s.tsla]);
+    restore_by_outsider.accounts[0].pubkey = s.actors.outsider;
+    let failed = s.world.send_err(
+        "restore_delegate signed by an outsider",
+        vec![restore_by_outsider],
+        OUTSIDER,
+    );
+    assert_custom_error(
+        "restore by an outsider",
+        &failed,
+        0,
+        ANCHOR_CONSTRAINT_SEEDS,
+    );
+    // The carry floor: someone else signing derives another margin account
+    // (none exists), so Anchor's seed check refuses it.
+    let mut floor_by_outsider = s.floor_ix(FLOOR_BPS);
+    floor_by_outsider.accounts[0].pubkey = s.actors.outsider;
+    let failed = s.world.send_err(
+        "set_hedge_floor signed by an outsider",
+        vec![floor_by_outsider],
+        OUTSIDER,
+    );
+    assert_custom_error("floor by an outsider", &failed, 0, ANCHOR_CONSTRAINT_SEEDS);
+    assert_eq!(s.margin_state().hedge_floor_bps[0], 0);
+    // `rebalance_hedge` takes no signature of the owner's: its only signer
+    // is the caller, and the owner appears only inside PDA seeds.
+    let rebalance = s.rebalance_ix();
+    assert_eq!(
+        rebalance
+            .accounts
+            .iter()
+            .filter(|m| m.is_signer)
+            .map(|m| m.pubkey)
+            .collect::<Vec<_>>(),
+        vec![s.actors.outsider]
+    );
+    assert!(rebalance.accounts.iter().all(|m| m.pubkey != user));
+    // Someone else signing `borrow` derives another margin account (none exists).
+    let mut by_outsider = s.borrow_ix(FUND_AMOUNT);
+    by_outsider.accounts[0].pubkey = s.actors.outsider;
+    let failed = s
+        .world
+        .send_err("borrow signed by an outsider", vec![by_outsider], OUTSIDER);
+    assert!(vigil_tests::harness::instruction_error(&failed).is_some());
     assert_eq!(s.world.token_amount(&s.pool.usdc_vault), POOL_DEPOSIT);
     assert_eq!(s.collateral(&s.keys.trade_trader), 0);
     assert_eq!(
@@ -1017,27 +1190,34 @@ fn only_the_pool_admin_can_operate_the_phoenix_accounts() {
     );
 
     // Argument checks.
-    let zero = client::fund_trade(&s.world, &admin, &user, 0);
-    let failed = s.world.send_err("fund zero", vec![zero], ADMIN);
-    assert_custom_error("fund zero", &failed, 0, error_code(VigilError::ZeroAmount));
-    let no_limit = HedgeOrderArgs {
-        limit_price_ticks: 0,
-        ..short
-    };
-    let unpriced = client::hedge_order(&s.world, &admin, &user, btc, no_limit);
-    let failed = s
-        .world
-        .send_err("hedge order without a limit price", vec![unpriced], ADMIN);
-    assert_custom_error("no limit", &failed, 0, error_code(VigilError::InvalidOrder));
+    let zero = s.borrow_ix(0);
+    let failed = s.world.send_err("borrow zero", vec![zero], USER);
+    assert_custom_error(
+        "borrow zero",
+        &failed,
+        0,
+        error_code(VigilError::ZeroAmount),
+    );
+    let over = s.floor_ix(10_001);
+    let failed = s.world.send_err("floor above 100%", vec![over], USER);
+    assert_custom_error(
+        "floor above 100%",
+        &failed,
+        0,
+        error_code(VigilError::InvalidHedgeFloor),
+    );
+    // (Every hedge order carries a limit price by construction: the order of
+    // `rebalance_hedge` is built from the valuation price and the asset's
+    // slippage cap, never from an argument; tests/hedge.rs checks the limit.)
 
     // Accounts that are not the ones recorded at init_pool or link_phoenix.
-    let fund_template = client::fund_trade(&s.world, &admin, &user, FUND_AMOUNT);
+    let fund_template = s.borrow_ix(FUND_AMOUNT);
     let position_of = |key: &Pubkey| {
         fund_template
             .accounts
             .iter()
             .position(|meta| meta.pubkey == *key)
-            .expect("account present in fund_trade")
+            .expect("account present in borrow")
     };
     let taker = s.world.ctx.actor("taker0");
     let taker_phusd: Pubkey = taker.phoenix_token_account.parse().expect("pubkey");
@@ -1064,17 +1244,24 @@ fn only_the_pool_admin_can_operate_the_phoenix_accounts() {
     for (label, position, substitute, error) in substitutions {
         let mut forged = fund_template.clone();
         forged.accounts[position].pubkey = substitute;
-        let failed = s.world.send_err(label, vec![forged], ADMIN);
+        let failed = s.world.send_err(label, vec![forged], USER);
         assert_custom_error(label, &failed, 0, error_code(error));
     }
     assert_eq!(s.world.token_amount(&s.pool.usdc_vault), POOL_DEPOSIT);
 
-    // Positive control: the same instructions pass with the admin's signature.
-    let fund = client::fund_trade(&s.world, &admin, &user, FUND_AMOUNT);
-    s.vigil_ok("fund_trade", fund, ADMIN);
+    // Positive control: the same instructions pass with the right signers.
+    let fund = s.borrow_ix(FUND_AMOUNT);
+    s.vigil_ok("borrow", fund, USER);
     assert_eq!(s.collateral(&s.keys.trade_trader), FUND_AMOUNT as i64);
-    let revoke = client::revoke_delegate(&s.world, &admin, &user);
-    s.vigil_ok("revoke_delegate", revoke, ADMIN);
+    // The delegate taken back by an outsider's sweep once SOL gaps to $30
+    // (migrated from the admin's `revoke_delegate`).
+    let sol_index = s.sol_index();
+    desk::freshen_oracles(
+        &mut s.world,
+        &std::collections::BTreeMap::from([(sol_index, 30_000)]),
+    );
+    let sweep = client::sweep(&s.world, &s.actors.outsider, &user, &[s.tsla], None);
+    s.vigil_ok("sweep", sweep, OUTSIDER);
     assert_eq!(
         s.world.trader(&s.keys.trade_trader).position_authority,
         s.keys.trade_authority
@@ -1106,74 +1293,88 @@ fn only_the_pool_admin_can_operate_the_phoenix_accounts() {
 }
 
 // ---------------------------------------------------------------------------
-// defund: only what Phoenix releases, and never more than once
+// repay from the trading account: only what Phoenix releases
 // ---------------------------------------------------------------------------
 
 #[test]
-fn defund_returns_exactly_what_phoenix_releases() {
+fn repay_from_the_trading_account_applies_exactly_what_phoenix_releases() {
     let mut s = Setup::new();
-    let (admin, user) = (s.actors.admin, s.actors.user);
     s.register_both();
     s.link();
-    let fund = client::fund_trade(&s.world, &admin, &user, FUND_AMOUNT);
-    s.vigil_ok("fund_trade", fund, ADMIN);
+    let fund = s.borrow_ix(FUND_AMOUNT);
+    s.vigil_ok("borrow", fund, USER);
 
     // Fixture only: the deposit cooldown also blocks withdrawals (0 slots on mainnet).
-    let early = client::defund(&s.world, &admin, &user, USDC);
+    let early = s.repay_ix(USDC, RepaySource::TradeAccount);
     let failed = s
         .world
-        .send_err("defund inside the cooldown", vec![early], ADMIN);
+        .send_err("repay inside the cooldown", vec![early], USER);
     assert_custom_error("cooldown", &failed, 0, PHOENIX_DEPOSIT_COOLDOWN_ACTIVE);
-    s.world.warp_by(FIXTURE_DEPOSIT_COOLDOWN_SLOTS + 1);
+    s.warp_by(FIXTURE_DEPOSIT_COOLDOWN_SLOTS + 1);
 
-    // More than the account holds: Phoenix refuses, nothing moves.
-    let too_much = client::defund(&s.world, &admin, &user, FUND_AMOUNT + 1);
+    // Cash taken to the wallet first, so the trading account holds less than
+    // the debt: repaying the whole debt from it, Phoenix refuses, nothing moves.
+    let out = 500 * USDC;
+    let take = client::withdraw_from_trade(&s.world, &s.actors.user, &s.user_usdc, &[s.tsla], out);
+    s.vigil_ok("withdraw_from_trade", take, USER);
+    let too_much = s.repay_ix(FUND_AMOUNT, RepaySource::TradeAccount);
     let failed = s
         .world
-        .send_err("defund more than the collateral", vec![too_much], ADMIN);
+        .send_err("repay more than the collateral", vec![too_much], USER);
     assert_custom_error("too much", &failed, 0, PHOENIX_INSUFFICIENT_COLLATERAL);
-    let zero = client::defund(&s.world, &admin, &user, 0);
-    let failed = s.world.send_err("defund zero", vec![zero], ADMIN);
+    let zero = s.repay_ix(0, RepaySource::TradeAccount);
+    let failed = s.world.send_err("repay zero", vec![zero], USER);
     assert_custom_error("zero", &failed, 0, error_code(VigilError::ZeroAmount));
     assert_eq!(
         s.world.token_amount(&s.pool.usdc_vault),
         POOL_DEPOSIT - FUND_AMOUNT
     );
-    assert_eq!(s.collateral(&s.keys.trade_trader), FUND_AMOUNT as i64);
+    assert_eq!(
+        s.collateral(&s.keys.trade_trader),
+        (FUND_AMOUNT - out) as i64
+    );
     assert_eq!(s.pool_state().usdc_defunded, 0);
+    assert_eq!(s.debt(), FUND_AMOUNT);
 
-    // Positive control: a partial defund, then the rest.
+    // Positive control: a partial repayment, then the rest of the cash.
     let first = 2_000 * USDC;
-    let partial = client::defund(&s.world, &admin, &user, first);
-    s.vigil_ok("defund (partial)", partial, ADMIN);
+    let partial = s.repay_ix(first, RepaySource::TradeAccount);
+    s.vigil_ok("repay (partial)", partial, USER);
     assert_eq!(
         s.world.token_amount(&s.pool.usdc_vault),
         POOL_DEPOSIT - FUND_AMOUNT + first
     );
     assert_eq!(
         s.collateral(&s.keys.trade_trader),
-        (FUND_AMOUNT - first) as i64
+        (FUND_AMOUNT - out - first) as i64
     );
     assert_eq!(s.pool_state().usdc_defunded, first);
     assert_eq!(s.margin_state().usdc_defunded, first);
+    assert_eq!(s.debt(), FUND_AMOUNT - first);
 
-    let rest = client::defund(&s.world, &admin, &user, FUND_AMOUNT - first);
-    s.vigil_ok("defund (rest)", rest, ADMIN);
-    assert_eq!(s.world.token_amount(&s.pool.usdc_vault), POOL_DEPOSIT);
+    let rest = s.repay_ix(FUND_AMOUNT - out - first, RepaySource::TradeAccount);
+    s.vigil_ok("repay (rest of the cash)", rest, USER);
+    assert_eq!(s.world.token_amount(&s.pool.usdc_vault), POOL_DEPOSIT - out);
     assert_eq!(s.collateral(&s.keys.trade_trader), 0);
     assert_eq!(s.world.token_amount(&s.pool.phusd_transit), 0);
     assert_eq!(s.world.token_amount(&s.keys.trade_phusd), 0);
     assert_eq!(
         (s.pool_state().usdc_funded, s.pool_state().usdc_defunded),
-        (FUND_AMOUNT, FUND_AMOUNT)
+        (FUND_AMOUNT, FUND_AMOUNT - out)
     );
+    assert_eq!(s.debt(), out, "what went to the wallet is still owed");
 
-    // Nothing left to take.
-    let again = client::defund(&s.world, &admin, &user, 1);
+    // Nothing left to take from the trading account.
+    let again = s.repay_ix(1, RepaySource::TradeAccount);
     let failed = s
         .world
-        .send_err("defund from an empty account", vec![again], ADMIN);
+        .send_err("repay from an empty account", vec![again], USER);
     assert_custom_error("empty", &failed, 0, PHOENIX_INSUFFICIENT_COLLATERAL);
+    assert_eq!(s.world.token_amount(&s.pool.usdc_vault), POOL_DEPOSIT - out);
+    // The wallet pays back what it took.
+    let repay = s.repay_ix(out, RepaySource::Wallet);
+    s.vigil_ok("repay (wallet)", repay, USER);
+    assert_eq!(s.debt(), 0);
     assert_eq!(s.world.token_amount(&s.pool.usdc_vault), POOL_DEPOSIT);
 }
 

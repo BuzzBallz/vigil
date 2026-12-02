@@ -85,6 +85,7 @@ pub fn handle_open_margin_account(ctx: Context<OpenMarginAccount>) -> Result<()>
     margin.layout_version = MARGIN_LAYOUT_VERSION;
     margin.positions = [CollateralPosition::default(); crate::constants::MAX_COLLATERAL_POSITIONS];
     margin.debt_shares = 0;
+    margin.hedge_floor_bps = [0; crate::constants::MAX_COLLATERAL_POSITIONS];
 
     emit!(MarginAccountOpened {
         margin_account: margin_key,

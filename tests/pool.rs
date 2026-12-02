@@ -3,11 +3,10 @@
 //! redemption limit while USDC sits on Phoenix, the two-step admin transfer
 //! and the margin-account migration to layout version 3.
 //!
-//! What this program cannot show on chain yet: interest on real debt. No
-//! instruction creates debt in this slice (`fund_trade` is admin scaffolding
-//! outside the books, and the next slice's `borrow` will call
-//! `lending::add_debt`); the debt functions are covered by the unit and
-//! property tests of `programs/vigil/src/lending_tests.rs`.
+//! Since the health slice, `borrow` issues real debt: the redemption-limit
+//! test borrows, and interest on real debt over warped time is in
+//! `tests/health.rs`. The debt functions are also covered by the unit and
+//! property tests of `programs/vigil/src/lending/tests.rs`.
 
 use anchor_lang::{AccountDeserialize, AccountSerialize, Space};
 use solana_clock::Clock;
@@ -30,14 +29,10 @@ const ADMIN: &str = "pool-admin";
 const ALICE: &str = "pool-alice";
 const BOB: &str = "pool-bob";
 const OUTSIDER: &str = "pool-outsider";
-const USER: &str = "pool-user";
-const REGISTRAR: &str = "pool-registrar";
 
 const USDC: u64 = 1_000_000;
 /// Anchor `AccountDidNotDeserialize`.
 const ANCHOR_ACCOUNT_DID_NOT_DESERIALIZE: u32 = 3003;
-/// The fixture exchange's deposit cooldown also blocks withdrawals (docs/g0-local.md).
-const FIXTURE_DEPOSIT_COOLDOWN_SLOTS: u64 = 150;
 
 struct Bench {
     world: World,
@@ -186,6 +181,10 @@ fn init_pool_writes_the_launch_parameters_and_empty_books() {
         (0, 0),
         "no borrowing until the admin sets the debt caps"
     );
+    assert_eq!(
+        pool.lending.max_utilisation_bps, 5_000,
+        "spec 4.7: borrowing ceiling at 50% by default"
+    );
     assert_eq!(pool.ledger, vigil::state::Ledger::new(b.t0));
     assert_eq!(pool.ledger.borrow_index, WAD);
     assert_eq!(pool.pending_admin, Pubkey::default());
@@ -201,9 +200,14 @@ fn init_pool_writes_the_launch_parameters_and_empty_books() {
     assert_eq!(
         sizes,
         [
-            ("Pool", 468),
+            // 468 before the health slice added `max_utilisation_bps`.
+            // MarginAccount 526 (version 3) before the hedging slice added
+            // `hedge_floor_bps` (version 4). Pool 470 and MarginAccount 542
+            // before the recovery slice added `sweep_slippage_bps` and
+            // `recovery` (version 5).
+            ("Pool", 472),
             ("LenderPosition", 89),
-            ("MarginAccount", 526)
+            ("MarginAccount", 543)
         ]
     );
     assert_eq!(MARGIN_ACCOUNT_V2_LEN, 510);
@@ -617,83 +621,95 @@ fn the_first_depositor_attack_fails_and_donations_are_not_captured() {
 
 #[test]
 fn redemption_is_limited_by_the_cash_while_usdc_is_on_phoenix() {
-    let mut b = Bench::new();
-    let (admin, alice) = (b.admin, b.alice);
-    let user = b.world.add_signer(USER, 100_000_000_000);
-    let registrar = b.world.add_signer(REGISTRAR, 100_000_000_000);
-    b.usdc_account(&alice, ALICE, 150 * USDC);
-    b.allow(&alice);
-    b.allow(&user);
-    b.lend("alice lends 150", &alice, ALICE, 150 * USDC);
-
-    // A borrower's margin account linked to two Phoenix accounts (as in G0).
-    let open = client::open_margin_account(&b.world, &user);
-    b.world.send_ok("open_margin_account", vec![open], USER);
-    let keys = MarginKeys::derive(&b.pool.pool, &user);
-    for (authority, trader) in [
-        (keys.trade_authority, keys.trade_trader),
-        (keys.hedge_authority, keys.hedge_trader),
-    ] {
-        let register =
-            phoenix_cpi::ix::register_trader(&registrar, &authority, &trader, 128, 0, 0, 0);
-        b.world.send_ok("RegisterTrader", vec![register], REGISTRAR);
-    }
-    let link = client::link_phoenix(&b.world, &user);
-    b.world.send_ok("link_phoenix", vec![link], USER);
-
-    // The admin scaffolding moves 100 USDC of the pool to the trading account.
-    // `fund_trade` creates no debt: it is outside the books (the next slice's
-    // `borrow` replaces it and calls `lending::add_debt`). The books still say
-    // 150 of cash; the account holds 50.
-    let fund = client::fund_trade(&b.world, &admin, &user, 100 * USDC);
-    b.world.send_ok("fund_trade", vec![fund], ADMIN);
-    assert_eq!(b.vault(), 50 * USDC);
-    let pool = b.pool_state();
-    let margin: MarginAccount = client::read_account(&b.world, &keys.margin_account);
-    assert_eq!(
-        pool.ledger.total_debt_shares, 0,
-        "fund_trade creates no debt"
-    );
-    assert_eq!(margin.debt_shares, 0, "fund_trade creates no debt");
-    assert_eq!(pool.ledger.cash, 150 * USDC);
-    assert_eq!(
-        (pool.usdc_funded, margin.usdc_funded),
-        (100 * USDC, 100 * USDC)
+    use vigil_tests::desk::{Desk, SEEDS};
+    // 150 USDC lent; a borrower with 100 TSLAx of collateral, linked.
+    let mut d = Desk::new(150 * USDC);
+    let tsla = d.list_tslax();
+    d.deposit(&tsla, 100 * 100_000_000);
+    d.set_deposit_cooldown(0);
+    let (admin, lender) = (d.admin, d.lender);
+    let mut params = d.pool_state().lending;
+    params.max_utilisation_bps = 8_000;
+    d.ok(
+        "ceiling 80%",
+        client::set_lending_params(&d.world, &admin, params),
+        SEEDS.admin,
     );
 
+    // The owner borrows 100 USDC: they leave for the trading account and the
+    // books follow (debt, not cash). The account holds 50.
+    d.ok("borrow 100", d.borrow_ix(100 * USDC), SEEDS.user);
+    let vault = |d: &Desk| d.world.token_amount(&d.pool.usdc_vault);
+    assert_eq!(vault(&d), 50 * USDC);
+    let pool = d.pool_state();
+    assert_eq!(pool.ledger.cash, 50 * USDC);
+    assert_eq!(d.margin_state().debt_shares, pool.ledger.total_debt_shares);
+    assert!(pool.ledger.total_debt_shares > 0);
+
+    let position = |d: &Desk| -> LenderPosition {
+        client::read_account(
+            &d.world,
+            &client::lender_position_address(&d.pool.pool, &lender),
+        )
+    };
+    let redeem = |d: &Desk, shares: u128| client::redeem(&d.world, &lender, &d.lender_usdc, shares);
     // Redeeming everything is refused, and the logs say how much is available.
-    let all = b.position(&alice).shares;
-    let logs = b.err(
+    let all = position(&d).shares;
+    let failed = d
+        .world
+        .send_err("redeem all", vec![redeem(&d, all)], SEEDS.lender);
+    assert_custom_error(
         "redeem all",
-        b.redeem_ix(&alice, all),
-        ALICE,
-        VigilError::InsufficientPoolCash,
+        &failed,
+        0,
+        error_code(VigilError::InsufficientPoolCash),
     );
     assert!(
-        logs_contain(&logs, "50000000 USDC atoms available for redemption now"),
+        logs_contain(
+            &failed.meta.logs,
+            "50000000 USDC atoms available for redemption now"
+        ),
         "{}",
-        logs.join("\n")
+        failed.meta.logs.join("\n")
     );
     // A partial redemption up to the cash works.
     let a_third = all / 3; // 50 USDC
-    b.ok("redeem 50", b.redeem_ix(&alice, a_third), ALICE);
-    assert_eq!((b.usdc(&alice), b.vault()), (50 * USDC, 0));
-    let logs = b.err(
-        "redeem with the account empty",
-        b.redeem_ix(&alice, 1_000_000),
-        ALICE,
-        VigilError::InsufficientPoolCash,
+    d.ok("redeem 50", redeem(&d, a_third), SEEDS.lender);
+    assert_eq!(
+        (d.world.token_amount(&d.lender_usdc), vault(&d)),
+        (50 * USDC, 0)
     );
-    assert!(logs_contain(&logs, "Vigil: 0 USDC atoms available"));
+    let failed = d.world.send_err(
+        "redeem with the account empty",
+        vec![redeem(&d, 1_000_000)],
+        SEEDS.lender,
+    );
+    assert_custom_error(
+        "empty",
+        &failed,
+        0,
+        error_code(VigilError::InsufficientPoolCash),
+    );
+    assert!(logs_contain(
+        &failed.meta.logs,
+        "Vigil: 0 USDC atoms available"
+    ));
 
-    // The USDC comes back from Phoenix (no fee on the fixture): redemption resumes.
-    b.world.warp_by(FIXTURE_DEPOSIT_COOLDOWN_SLOTS + 1);
-    let defund = client::defund(&b.world, &admin, &user, 100 * USDC);
-    b.world.send_ok("defund", vec![defund], ADMIN);
-    assert_eq!(b.vault(), 100 * USDC);
-    let rest = b.position(&alice).shares;
-    b.ok("redeem the rest", b.redeem_ix(&alice, rest), ALICE);
-    assert_eq!((b.usdc(&alice), b.vault()), (150 * USDC, 0));
+    // The USDC comes back from Phoenix as a repayment (no fee on the
+    // fixture): redemption resumes.
+    d.ok(
+        "repay 100 from the trading account",
+        d.repay_ix(100 * USDC, vigil::RepaySource::TradeAccount),
+        SEEDS.user,
+    );
+    assert_eq!(vault(&d), 100 * USDC);
+    assert_eq!(d.pool_state().ledger.total_debt_shares, 0);
+    let rest = position(&d).shares;
+    d.ok("redeem the rest", redeem(&d, rest), SEEDS.lender);
+    assert_eq!(
+        (d.world.token_amount(&d.lender_usdc), vault(&d)),
+        (150 * USDC, 0)
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -974,8 +990,13 @@ fn a_version_2_margin_account_is_migrated_to_version_3_and_keeps_its_positions()
         &v2[MARGIN_ACCOUNT_V1_LEN + 1..]
     );
     let m: MarginAccount = client::read_account(&b.world, &keys.margin_account);
-    assert_eq!(m.layout_version, 3);
+    // Since the recovery slice the migration goes to version 5 in one step
+    // (version 3's `debt_shares`, version 4's floors, both zero, and
+    // version 5's recovery state, `Active`).
+    assert_eq!(m.layout_version, 5);
     assert_eq!(m.debt_shares, 0);
+    assert_eq!(m.hedge_floor_bps, [0; 8]);
+    assert_eq!(m.recovery, vigil::RecoveryState::Active);
     assert_eq!(m.positions, margin.positions);
     assert_eq!((m.usdc_funded, m.usdc_defunded), (9, 9));
     b.err(

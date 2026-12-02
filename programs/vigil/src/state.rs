@@ -9,12 +9,13 @@ use crate::constants::{
 /// The USDC lender pool and the Phoenix-side addresses it was bound to at creation.
 ///
 /// The lending maths (shares, borrow index, reserve, caps) is in `lending`
-/// and `ledger` at the end. `usdc_funded` / `usdc_defunded` only make the
-/// admin scaffolding's flows to Phoenix reconcilable; they are not debt.
+/// and `ledger` at the end. `usdc_funded` / `usdc_defunded` count USDC sent
+/// to and returned from the trading accounts, for reconciliation; they are
+/// not debt (the debt is `ledger` and `MarginAccount::debt_shares`).
 #[account]
 #[derive(InitSpace)]
 pub struct Pool {
-    /// May fund, defund, hedge and revoke until the health engine replaces it.
+    /// Parameters, switches, listings.
     pub admin: Pubkey,
     pub usdc_mint: Pubkey,
     /// Phoenix's collateral mint (Ember's output mint).
@@ -29,9 +30,10 @@ pub struct Pool {
     pub perp_asset_map: Pubkey,
     /// Phoenix's withdraw queue (a keypair account, so it is recorded, not derived).
     pub withdraw_queue: Pubkey,
-    /// Cumulative USDC sent to Phoenix trading accounts.
+    /// Cumulative USDC sent to Phoenix (`borrow`, hedge margin of `rebalance_hedge`).
     pub usdc_funded: u64,
-    /// Cumulative USDC returned from Phoenix trading accounts.
+    /// Cumulative USDC that came back from Phoenix into the pool (`repay`
+    /// from the trading account, margin returned by `rebalance_hedge`).
     pub usdc_defunded: u64,
     pub bump: u8,
     pub usdc_vault_bump: u8,
@@ -42,7 +44,8 @@ pub struct Pool {
     pub guarded: bool,
     /// No new collateral deposits. Withdrawals have no pause switch.
     pub deposits_paused: bool,
-    /// No new borrowing. Stored now; enforced by the borrowing slice (P08).
+    /// No new borrowing (`borrow` refused; every collateral counts as zero in
+    /// the initial check). Repayment is never paused.
     pub borrowing_paused: bool,
     /// Version of the published `risk-params.json` the weight tables come from (0 = none yet).
     pub risk_params_version: u32,
@@ -89,6 +92,15 @@ pub struct LendingParams {
     pub max_total_debt: u64,
     /// New debt is refused when the margin account's debt would exceed this.
     pub max_debt_per_account: u64,
+    /// `borrow` is refused when the pool's utilisation after it (rounded up)
+    /// would exceed this, bps (spec 4.7 borrowing ceiling). Appended with the
+    /// health slice, 2026-12-02 (nothing deployed held the old layout).
+    pub max_utilisation_bps: u16,
+    /// `sweep`'s closing orders are limit-priced at the reference price moved
+    /// this far against the account, bps (at most `MAX_HEDGE_SLIPPAGE_BPS`).
+    /// Appended with the recovery slice, 2026-12-02 (nothing deployed held
+    /// the old layout).
+    pub sweep_slippage_bps: u16,
 }
 
 /// The pool's books (`crate::lending` holds the rules).
@@ -140,9 +152,9 @@ pub struct MarginAccount {
     pub trade_trader: Pubkey,
     /// Phoenix trader account of the hedge authority. Default until linked.
     pub hedge_trader: Pubkey,
-    /// Cumulative USDC advanced to the trading account.
+    /// Cumulative USDC advanced to this account's Phoenix accounts.
     pub usdc_funded: u64,
-    /// Cumulative USDC returned from the trading account.
+    /// Cumulative USDC that came back from them into the pool.
     pub usdc_defunded: u64,
     /// Set once by `link_phoenix`; never cleared, so a revoked delegate cannot re-link itself.
     pub linked: bool,
@@ -162,6 +174,35 @@ pub struct MarginAccount {
     /// Debt shares: the debt is `debt_shares · pool.ledger.borrow_index / WAD`
     /// USDC atoms, rounded up (`crate::lending`).
     pub debt_shares: u128,
+    // Layout version 4 (2026-12-02, hedging slice): everything below. A
+    // version 3 account ends here (`MARGIN_ACCOUNT_V3_LEN`).
+    /// The owner's carry floor per position (P12): the minimum hedged share
+    /// of that position's value, bps, `hedge_floor_bps[i]` for `positions[i]`.
+    /// Set by `set_hedge_floor`; reset to 0 when the slot is freed or reused.
+    pub hedge_floor_bps: [u16; MAX_COLLATERAL_POSITIONS],
+    // Layout version 5 (2026-12-02, recovery slice): everything below. A
+    // version 4 account ends here (`MARGIN_ACCOUNT_V4_LEN`).
+    /// Where the account stands in the recovery path (`sweep`,
+    /// `restore_delegate`); `Active` for every account `migrate_margin_account`
+    /// brings forward (the zero byte).
+    pub recovery: RecoveryState,
+}
+
+/// The recovery state machine of a margin account (spec 4.4, "How the three
+/// defences are built", point 6). `sweep` moves it forward, `restore_delegate`
+/// back to `Active`.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub enum RecoveryState {
+    /// The owner is the trading account's position authority.
+    #[default]
+    Active,
+    /// The delegate is revoked; the trading account's orders and positions
+    /// are being cancelled and closed.
+    Sweeping,
+    /// The trading account was found flat and its cash applied to the debt.
+    Swept,
 }
 
 /// Raw amount of one collateral mint held in the margin account's escrow for it.
@@ -216,7 +257,8 @@ pub struct PerpLink {
 pub struct AssetStatus {
     /// No new deposits of this asset.
     pub deposits_paused: bool,
-    /// No new borrowing against this asset (enforced by the borrowing slice).
+    /// No new borrowing against this asset: it counts as zero in the
+    /// initial check, still counts for maintenance.
     pub borrowing_frozen: bool,
     /// Withdraw only: no deposit, no borrowing.
     pub delisted: bool,
@@ -322,6 +364,35 @@ pub struct Asset {
     /// is a corporate action (default 100 = 1%); smaller changes only update
     /// `last_multiplier`.
     pub corporate_action_threshold_bps: u16,
+    // Hedging slice (P10), appended 2026-12-02. An asset listed before it
+    // (508 bytes) needs no reallocation: `valuation` is a Borsh enum sized for
+    // its largest variant, and every listed asset is `PhoenixIndex` (32 bytes
+    // shorter), so its data ends 32 zero bytes before the account does; these
+    // 26 bytes fit there and read as zero (no hedging) until set (tested in
+    // tests/hedge.rs).
+    /// Hedge parameters, written with the weight table (`set_weight_table`).
+    pub hedge: HedgeParams,
+}
+
+/// Per-asset parameters of `rebalance_hedge` and the liquidation bonus of
+/// `liquidate`, bps. All zero: the asset cannot be hedged.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct HedgeParams {
+    /// Margin the hedge account must hold, bps of the hedged notional, per row
+    /// of the weight table (`OPEN` .. `EVENT`) and level: the calibration's
+    /// `hedge_margin`. `initial` is what a rebalance brings the margin to,
+    /// `maintenance` the level below which it tops it up.
+    pub margin_bps: [WeightPair; 5],
+    /// The hedge order's limit: the valuation price moved this far against us.
+    pub max_slippage_bps: u16,
+    /// Paid to the caller of `rebalance_hedge`, bps of the notional traded,
+    /// booked as the borrower's debt.
+    pub rebalance_fee_bps: u16,
+    /// The calibration's `liq_bonus_bps`: a liquidator receives collateral
+    /// worth `repay · (1 + liq_bonus_bps / 10,000)` (`liquidate`).
+    pub liq_bonus_bps: u16,
 }
 
 /// NYSE full closures and 13:00 early closes for one pool's exit clock.

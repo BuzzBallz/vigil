@@ -102,3 +102,22 @@ const EXPECTED: [(&str, &str, u8); 6] = [
         255,
     ),
 ];
+
+/// The seed the hedging slice introduced (2026-12-02):
+/// `["hedge_phusd", margin_account]`, frozen the same way.
+#[test]
+fn the_hedge_phusd_seed_is_frozen() {
+    assert_eq!(vigil::constants::HEDGE_PHUSD_SEED, b"hedge_phusd");
+    let (pool, _) = pda(&[POOL_SEED, USDC.as_ref()]);
+    let (margin, _) = pda(&[MARGIN_SEED, pool.as_ref(), OWNER.as_ref()]);
+    let (address, bump) = pda(&[vigil::constants::HEDGE_PHUSD_SEED, margin.as_ref()]);
+    println!("PDA | hedge_phusd | {address} | bump {bump}");
+    assert_eq!(
+        (address.to_string().as_str(), bump),
+        (HEDGE_PHUSD_EXPECTED, HEDGE_PHUSD_BUMP)
+    );
+}
+
+/// Pool of mainnet USDC under the spike's program id; owner `[2; 32]`.
+const HEDGE_PHUSD_EXPECTED: &str = "BtcRRNpx3iy8jUgA6bCW53RBHUS29FFf2hT7ooqXtu96";
+const HEDGE_PHUSD_BUMP: u8 = 255;

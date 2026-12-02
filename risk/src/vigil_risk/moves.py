@@ -110,7 +110,30 @@ def phoenix_moves(mc: MarketCandles, horizons: tuple[int, ...] = HORIZONS_MIN) -
                                "sub", pl.lit(h, pl.Int32).alias("horizon_min"), "ts_utc", "local_date",
                                "night_of", (pl.col("px_next") / pl.col("px") - 1).alias("ret")))
     out = pl.concat(frames).cast(MOVE_SCHEMA)  # type: ignore[arg-type]
-    return out.filter(pl.col("ret").is_finite())
+    return pl.concat([out, _whole_blocks(mc.symbol, g)]).filter(pl.col("ret").is_finite())
+
+
+# Nominal length (minutes) of each session window whose whole-interval move is measured, and the share of it a
+# block must cover to count. OPEN 09:30-16:00, EXTENDED pre 04:00-09:30 (the longer extended window), NIGHT
+# 20:00-04:00. Blocks cut by a data gap, or the 13:00 early-close OPEN, fall below the share and are left out.
+WHOLE_WINDOWS: dict[tuple[str, str], int] = {("OPEN", ""): 390, ("EXTENDED", "pre"): 330, ("NIGHT", ""): 480}
+WHOLE_MIN_SHARE = 0.9
+
+
+def _whole_blocks(symbol: str, g: pl.DataFrame) -> pl.DataFrame:
+    """Move from the first to the last priced minute of each OPEN, pre-market and NIGHT block (horizon_min = 0)."""
+    blocks = (g.group_by("block").agg(pl.col("session").first(), pl.col("sub").first(),
+                                      pl.col("ts_utc").first(), pl.col("local_date").first(),
+                                      pl.col("night_of").first(), pl.col("px").first().alias("p0"),
+                                      pl.col("px").last().alias("p1"), pl.len().alias("n")))
+    keep = pl.lit(False)
+    for (sess, sub), minutes in WHOLE_WINDOWS.items():
+        cond = (pl.col("session") == sess) & (pl.col("sub").fill_null("") == sub)
+        keep = keep | (cond & (pl.col("n") >= int(WHOLE_MIN_SHARE * minutes)))
+    b = blocks.filter(keep).sort("ts_utc")
+    return b.select(pl.lit(symbol).alias("ticker"), pl.lit("phoenix_whole").alias("source"), "session", "sub",
+                    pl.lit(0, pl.Int32).alias("horizon_min"), "ts_utc", "local_date", "night_of",
+                    (pl.col("p1") / pl.col("p0") - 1).alias("ret")).cast(MOVE_SCHEMA)  # type: ignore[arg-type]
 
 
 def phoenix_coverage(mc: MarketCandles) -> dict[str, object]:
@@ -158,6 +181,27 @@ def yahoo_moves(intraday_5m: pl.DataFrame) -> pl.DataFrame:
                    pl.col("horizon_min").cast(pl.Int32), "ts_utc", pl.col("date").alias("local_date"),
                    pl.lit(None, pl.Date).alias("night_of"), "ret")
     return out.cast(MOVE_SCHEMA)  # type: ignore[arg-type]
+
+
+YAHOO_PRE_HOURS = 5   # hourly pre-market bars start 04:00 to 08:00: the move from 04:00 to 09:00
+
+
+def yahoo_pre_whole(intraday_1h: pl.DataFrame) -> pl.DataFrame:
+    """Whole pre-market move of the stock from its hourly bars (04:00 to 09:00 ET, days with all 5 hours)."""
+    need = {"ticker", "date", "phase", "horizon_min", "start_minute", "ret"}
+    if not need <= set(intraday_1h.columns):
+        raise MovesError(f"hourly frame lacks {need - set(intraday_1h.columns)}")
+    pre = intraday_1h.filter((pl.col("phase") == "pre") & (pl.col("horizon_min") == 60))
+    d = (pre.group_by("ticker", "date").agg(((pl.col("ret") + 1).product() - 1).alias("ret"), pl.len().alias("n"),
+                                             pl.col("start_minute").min().alias("m0"))
+         .filter((pl.col("n") == YAHOO_PRE_HOURS) & (pl.col("m0") == 240)))
+    local = pl.col("date").cast(pl.Datetime("ms")) + pl.duration(minutes=240)
+    d = d.with_columns(local.dt.replace_time_zone("America/New_York", ambiguous="earliest", non_existent="null")
+                       .dt.convert_time_zone("UTC").alias("ts_utc")).filter(pl.col("ts_utc").is_not_null())
+    out = d.select("ticker", pl.lit("yahoo1h_whole").alias("source"), pl.lit("EXTENDED").alias("session"),
+                   pl.lit("pre").alias("sub"), pl.lit(0, pl.Int32).alias("horizon_min"), "ts_utc",
+                   pl.col("date").alias("local_date"), pl.lit(None, pl.Date).alias("night_of"), "ret")
+    return out.cast(MOVE_SCHEMA).sort("ticker", "ts_utc")  # type: ignore[arg-type]
 
 
 def dark_moves(dark_1h: pl.DataFrame) -> pl.DataFrame:

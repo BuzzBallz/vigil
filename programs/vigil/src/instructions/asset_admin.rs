@@ -13,11 +13,13 @@ use crate::events::{
     AssetConfigSet, AssetListed, CorporateActionWindowSet, EventWindowsPruned, EventWindowsSet,
     RiskParamsUpdated, ValuationGuardsSet, WeightTableSet,
 };
+use crate::hedge::validate_hedge_params;
 use crate::registry::{
     prune_expired, validate_corporate_action, validate_event_windows, validate_weight_table,
 };
 use crate::state::{
-    Asset, AssetClass, AssetStatus, PerpLink, Pool, TimeWindow, ValuationKind, WeightTable,
+    Asset, AssetClass, AssetStatus, HedgeParams, PerpLink, Pool, TimeWindow, ValuationKind,
+    WeightTable,
 };
 use crate::token_ext::{effective_multiplier, parse_mint};
 
@@ -112,6 +114,7 @@ pub fn handle_list_asset(ctx: Context<ListAsset>, params: ListAssetParams) -> Re
     asset.deviation_limit_bps = DEFAULT_DEVIATION_LIMIT_BPS;
     asset.band_margin_bps = DEFAULT_BAND_MARGIN_BPS;
     asset.corporate_action_threshold_bps = DEFAULT_CORPORATE_ACTION_THRESHOLD_BPS;
+    asset.hedge = HedgeParams::default();
 
     emit!(AssetListed {
         pool: pool_key,
@@ -164,8 +167,8 @@ pub fn handle_set_asset_config(
     Ok(())
 }
 
-/// Write an asset's weight table under the published `risk-params.json`
-/// identified by `(risk_params_version, risk_params_hash)`.
+/// Write an asset's weight table and hedge parameters under the published
+/// `risk-params.json` identified by `(risk_params_version, risk_params_hash)`.
 ///
 /// The version may not go below the pool's. A higher version replaces the
 /// pool's hash (`RiskParamsUpdated`); the same version must come with the same hash.
@@ -174,8 +177,10 @@ pub fn handle_set_weight_table(
     table: WeightTable,
     risk_params_version: u32,
     risk_params_hash: [u8; 32],
+    hedge: HedgeParams,
 ) -> Result<()> {
     validate_weight_table(&table).map_err(|code| error!(code))?;
+    validate_hedge_params(&hedge).map_err(|code| error!(code))?;
     let pool_key = ctx.accounts.pool.key();
     let pool = &mut ctx.accounts.pool;
     require!(
@@ -200,6 +205,7 @@ pub fn handle_set_weight_table(
     let asset = &mut ctx.accounts.asset;
     asset.weights = table;
     asset.params_version = risk_params_version;
+    asset.hedge = hedge;
     emit!(WeightTableSet {
         asset: asset_key,
         risk_params_version,

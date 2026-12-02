@@ -1,35 +1,33 @@
-//! One module per instruction: its accounts and its handler.
+//! One module per instruction (or per shared account struct): its accounts and its handlers.
 
 pub mod asset_admin;
+pub mod borrowing;
 pub mod calendar;
+pub mod cash;
 pub mod collateral;
-pub mod defund;
-pub mod fund_trade;
-pub mod hedge_order;
 pub mod init_pool;
 pub mod lender;
 pub mod link_phoenix;
 pub mod migrate_margin_account;
-pub mod move_from_hedge;
-pub mod move_to_hedge;
 pub mod open_margin_account;
 pub mod pool_admin;
-pub mod revoke_delegate;
+pub mod rebalance_hedge;
+pub mod recovery;
 pub mod valuation;
+pub mod view_health;
 
 pub use asset_admin::*;
+pub use borrowing::*;
 pub use calendar::*;
+pub use cash::*;
 pub use collateral::*;
-pub use defund::*;
-pub use fund_trade::*;
-pub use hedge_order::*;
 pub use init_pool::*;
 pub use lender::*;
 pub use link_phoenix::*;
 pub use migrate_margin_account::*;
-pub use move_from_hedge::*;
-pub use move_to_hedge::*;
 pub use open_margin_account::*;
 pub use pool_admin::*;
-pub use revoke_delegate::*;
+pub use rebalance_hedge::*;
+pub use recovery::*;
 pub use valuation::*;
+pub use view_health::*;

@@ -183,6 +183,77 @@ pub enum VigilError {
     TotalDebtCapExceeded,
     #[msg("Signer is not the proposed pool admin")]
     NotPendingAdmin,
+    // Added with the health engine and borrowing (P07, P08), 2026-12-02. Append only.
+    #[msg("Borrowing ceiling is above 10,000 bps")]
+    UtilisationCeilingAboveOne,
+    #[msg("Borrowing would take the pool's utilisation above its ceiling")]
+    UtilisationCeilingExceeded,
+    #[msg("Initial health violated: C_init + E would be below D after this action")]
+    InitialHealthViolated,
+    #[msg("Hawkeye returned no usable margin view of the hedge account")]
+    HedgeEquityUnavailable,
+    #[msg(
+        "A corporate-action window blocks collateral withdrawal of this asset while debt is owed"
+    )]
+    CorporateActionWithdrawalBlocked,
+    #[msg("Session override must be 0 to 4 (OPEN, EXTENDED, NIGHT, WEEKEND, EVENT)")]
+    InvalidSessionOverride,
+    #[msg("The margin account owes nothing")]
+    NoDebt,
+    // Added with the hedging slice (P10, P12), 2026-12-02. Append only.
+    #[msg("Hedge parameters out of bounds")]
+    InvalidHedgeParams,
+    #[msg("The asset has no hedge margin configured")]
+    HedgeNotConfigured,
+    #[msg("Nothing to rebalance: hedge at target and margin within tolerance")]
+    NothingToRebalance,
+    #[msg("No new hedge while the price is stale or the band is saturated")]
+    HedgePriceUnreliable,
+    #[msg("The hedge order filled nothing")]
+    HedgeNotFilled,
+    #[msg("An earlier collateral position holds the hedge of this perp")]
+    HedgePerpShared,
+    #[msg("Shrinking the hedge now would leave the account below its initial level")]
+    HedgeShrinkUnsafe,
+    #[msg("Hedge floor must be at most 10,000 bps, on a position the account holds")]
+    InvalidHedgeFloor,
+    // Added with the recovery slice (P09, P11), 2026-12-02. Append only.
+    #[msg("Sweep slippage cap above its maximum")]
+    InvalidSweepSlippage,
+    #[msg("Sweep refused: healthy at maintenance if fully hedged")]
+    SweepNotAllowed,
+    #[msg("Refused while a sweep is open or done")]
+    AccountInRecovery,
+    #[msg("No position or order on this market")]
+    NothingToSweepOnMarket,
+    #[msg("Trading account not flat: sweep its markets first")]
+    TradeAccountNotFlat,
+    #[msg("Market accounts do not match the map entry")]
+    SweepMarketMismatch,
+    #[msg("No fresh price to limit the closing order")]
+    SweepPriceUnavailable,
+    #[msg("Swept: nothing left to do")]
+    NothingToSweep,
+    #[msg("Write-off refused: value can still come back")]
+    WriteOffNotAllowed,
+    #[msg("No sweep to restore from")]
+    RestoreNotAllowed,
+    #[msg("Liquidation only in OPEN, external pricing")]
+    LiquidationOutsideOpen,
+    #[msg("Liquidation refused: stale or deviating price")]
+    LiquidationPriceUnreliable,
+    #[msg("Liquidation refused: corporate action")]
+    LiquidationCorporateAction,
+    #[msg("Liquidation refused: account healthy")]
+    LiquidationAccountHealthy,
+    /// No longer raised (decision of 2 Dec: `liquidate` needs no sweep);
+    /// the code stays reserved.
+    #[msg("Liquidation refused: not swept")]
+    LiquidationNotSwept,
+    #[msg("Repay above the liquidation cap (in the logs)")]
+    LiquidationAboveCap,
+    #[msg("Liquidation would lower health")]
+    LiquidationLowersHealth,
 }
 
 impl From<crate::sessions::SessionError> for VigilError {

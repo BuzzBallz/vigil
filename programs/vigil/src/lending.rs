@@ -160,12 +160,16 @@ impl LendingParams {
             max_total_lent: LAUNCH_MAX_TOTAL_LENT,
             max_total_debt: LAUNCH_MAX_TOTAL_DEBT,
             max_debt_per_account: LAUNCH_MAX_DEBT_PER_ACCOUNT,
+            max_utilisation_bps: LAUNCH_MAX_UTILISATION_BPS,
+            sweep_slippage_bps: LAUNCH_SWEEP_SLIPPAGE_BPS,
         }
     }
 
     /// Bounds checked on write: kink in 1..=9,999 bps, rate at full
     /// utilisation (base + both slopes) at most `MAX_BORROW_RATE_BPS`,
-    /// reserve factor at most 10,000 bps, every cap at most `CAP_LIMIT`.
+    /// reserve factor at most 10,000 bps, every cap at most `CAP_LIMIT`,
+    /// borrowing ceiling at most 10,000 bps, sweep slippage cap at most
+    /// `MAX_HEDGE_SLIPPAGE_BPS`.
     pub fn validate(&self) -> PoolResult<()> {
         let curve = &self.curve;
         let max_rate = u32::from(curve.base_rate_bps)
@@ -179,6 +183,12 @@ impl LendingParams {
         }
         if u128::from(self.reserve_factor_bps) > BPS {
             return Err(VigilError::ReserveFactorAboveOne);
+        }
+        if u128::from(self.max_utilisation_bps) > BPS {
+            return Err(VigilError::UtilisationCeilingAboveOne);
+        }
+        if self.sweep_slippage_bps > crate::constants::MAX_HEDGE_SLIPPAGE_BPS {
+            return Err(VigilError::InvalidSweepSlippage);
         }
         if self.max_total_lent > CAP_LIMIT
             || self.max_total_debt > CAP_LIMIT
@@ -205,6 +215,12 @@ impl Ledger {
             reserve_scaled: 0,
             last_accrual_ts: now,
         }
+    }
+
+    /// True when the utilisation (rounded up) is at most `ceiling_bps`: the
+    /// borrowing ceiling of spec 4.7, checked by `borrow` after its debt is booked.
+    pub fn within_utilisation(&self, ceiling_bps: u16) -> PoolResult<bool> {
+        Ok(self.utilisation()? <= mul(u128::from(ceiling_bps), WAD / BPS)?)
     }
 
     /// Total debt, atoms × `WAD` (exact).
@@ -546,6 +562,28 @@ impl Pool {
             amount,
             now,
         )
+    }
+
+    /// The most new debt [`Pool::add_debt`] accepts for `margin` at `now`,
+    /// atoms, from below: 0 while paused, else the least of the cash and the
+    /// two caps' headroom, less `ceil(index) + 1` atoms for the rounding of
+    /// shares (an issue rounds the shares up, a debt rounds up again: at most
+    /// `ceil(index)` atoms over the amount, plus the old debt's own rounding).
+    /// Writes nothing.
+    pub fn debt_headroom(&self, margin: &MarginAccount, now: i64) -> PoolResult<u64> {
+        if self.borrowing_paused {
+            return Ok(0);
+        }
+        let mut ledger = self.ledger;
+        accrue(&mut ledger, &self.lending, now)?;
+        let account = ledger.debt_of(margin.debt_shares)?;
+        let total = ledger.debt_of(ledger.total_debt_shares)?;
+        let room = |cap: u64, used: u128| u128::from(cap).saturating_sub(used);
+        let headroom = u128::from(ledger.cash)
+            .min(room(self.lending.max_debt_per_account, account))
+            .min(room(self.lending.max_total_debt, total))
+            .saturating_sub(ledger.borrow_index.div_ceil(WAD).saturating_add(1));
+        to_u64(headroom)
     }
 
     /// Debt of `margin` at `now`, atoms, rounded up, without writing the

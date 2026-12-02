@@ -24,8 +24,7 @@ use anchor_lang::Discriminator;
 use anchor_lang_idl::types::{Idl, IdlInstructionAccountItem};
 use solana_instruction::Instruction;
 use vigil::error::VigilError;
-use vigil::OrderSide;
-use vigil_tests::client::{self, error_code, HedgeOrderArgs};
+use vigil_tests::client::{self, error_code};
 use vigil_tests::harness::{repo_root, World};
 
 const UPDATE_ENV: &str = "VIGIL_UPDATE_IDL";
@@ -101,7 +100,6 @@ fn committed_idl_matches_the_program() {
     let mut world = World::with_vigil();
     let admin = world.add_signer("idl-admin", 1_000_000_000);
     let user = world.add_signer("idl-user", 1_000_000_000);
-    let btc = world.market("BTC");
     let mint = solana_pubkey::Pubkey::new_from_array([9; 32]);
     let list_params = vigil::ListAssetParams {
         class: vigil::state::AssetClass::Stock,
@@ -121,13 +119,6 @@ fn committed_idl_matches_the_program() {
         last_day: 1,
         closures: Vec::new(),
         early_closes: Vec::new(),
-    };
-    let order = HedgeOrderArgs {
-        side: OrderSide::Ask,
-        base_lots: 1,
-        limit_price_ticks: 1,
-        min_base_lots_to_fill: 0,
-        reduce_only: false,
     };
     // (IDL name, discriminator from the program crate, client instruction,
     //  number of trailing remaining accounts the client appends)
@@ -149,42 +140,6 @@ fn committed_idl_matches_the_program() {
             vigil::instruction::LinkPhoenix::DISCRIMINATOR,
             client::link_phoenix(&world, &user),
             0,
-        ),
-        (
-            "fund_trade",
-            vigil::instruction::FundTrade::DISCRIMINATOR,
-            client::fund_trade(&world, &admin, &user, 1),
-            2,
-        ),
-        (
-            "move_to_hedge",
-            vigil::instruction::MoveToHedge::DISCRIMINATOR,
-            client::move_to_hedge(&world, &admin, &user, 1),
-            2,
-        ),
-        (
-            "move_from_hedge",
-            vigil::instruction::MoveFromHedge::DISCRIMINATOR,
-            client::move_from_hedge(&world, &admin, &user, 1),
-            2,
-        ),
-        (
-            "hedge_order",
-            vigil::instruction::HedgeOrder::DISCRIMINATOR,
-            client::hedge_order(&world, &admin, &user, btc, order),
-            2,
-        ),
-        (
-            "revoke_delegate",
-            vigil::instruction::RevokeDelegate::DISCRIMINATOR,
-            client::revoke_delegate(&world, &admin, &user),
-            0,
-        ),
-        (
-            "defund",
-            vigil::instruction::Defund::DISCRIMINATOR,
-            client::defund(&world, &admin, &user, 1),
-            2,
         ),
         // Collateral side (2026-12-02).
         (
@@ -227,6 +182,7 @@ fn committed_idl_matches_the_program() {
                 vigil::WeightTable::default(),
                 1,
                 [0; 32],
+                vigil::HedgeParams::default(),
             ),
             0,
         ),
@@ -280,8 +236,8 @@ fn committed_idl_matches_the_program() {
         (
             "withdraw_collateral",
             vigil::instruction::WithdrawCollateral::DISCRIMINATOR,
-            client::withdraw_collateral(&world, &user, &mint, &mint, &mint, 1),
-            0,
+            client::withdraw_collateral_with_health(&world, &user, &mint, &mint, &mint, 1, &[mint]),
+            4,
         ),
         (
             "migrate_margin_account",
@@ -344,6 +300,99 @@ fn committed_idl_matches_the_program() {
             client::set_lending_params(&world, &admin, vigil::LendingParams::launch()),
             0,
         ),
+        // Health and borrowing (P07, P08). Remaining: one (asset, mint) pair
+        // per position, then the GTI and ATB lists.
+        (
+            "borrow",
+            vigil::instruction::Borrow::DISCRIMINATOR,
+            client::borrow(&world, &user, &[mint], 1),
+            4,
+        ),
+        (
+            "repay",
+            vigil::instruction::Repay::DISCRIMINATOR,
+            client::repay(&world, &user, &mint, 1, vigil::RepaySource::TradeAccount),
+            2,
+        ),
+        (
+            "withdraw_from_trade",
+            vigil::instruction::WithdrawFromTrade::DISCRIMINATOR,
+            client::withdraw_from_trade(&world, &user, &mint, &[mint], 1),
+            4,
+        ),
+        (
+            "view_health",
+            vigil::instruction::ViewHealth::DISCRIMINATOR,
+            client::view_health(&world, &user, &[mint], Some(3)),
+            4,
+        ),
+        // Hedging (P10, P12). Remaining as `borrow`.
+        (
+            "rebalance_hedge",
+            vigil::instruction::RebalanceHedge::DISCRIMINATOR,
+            client::rebalance_hedge_with(
+                &world,
+                &admin,
+                &mint,
+                &user,
+                &mint,
+                &vigil::state::PerpLink {
+                    perp_asset_index: 0,
+                    orderbook: mint,
+                    spline_collection: mint,
+                },
+                &[mint],
+            ),
+            4,
+        ),
+        (
+            "set_hedge_floor",
+            vigil::instruction::SetHedgeFloor::DISCRIMINATOR,
+            client::set_hedge_floor(&world, &user, &mint, 1),
+            0,
+        ),
+        // Recovery (P09, P11), replacing `revoke_delegate`. Remaining as
+        // `borrow`; `sweep` with its two optional market accounts given.
+        (
+            "sweep",
+            vigil::instruction::Sweep::DISCRIMINATOR,
+            client::sweep(
+                &world,
+                &admin,
+                &user,
+                &[mint],
+                Some((
+                    0,
+                    vigil_tests::harness::MarketKeys {
+                        orderbook: mint,
+                        spline_collection: mint,
+                    },
+                )),
+            ),
+            4,
+        ),
+        (
+            "restore_delegate",
+            vigil::instruction::RestoreDelegate::DISCRIMINATOR,
+            client::restore_delegate(&world, &user, &[mint]),
+            4,
+        ),
+        (
+            "liquidate",
+            vigil::instruction::Liquidate::DISCRIMINATOR,
+            client::liquidate(
+                &world,
+                &admin,
+                &mint,
+                &mint,
+                &user,
+                &mint,
+                &mint,
+                &[mint],
+                1,
+            ),
+            4,
+        ),
     ];
     let mut idl_names: Vec<&str> = idl.instructions.iter().map(|ix| ix.name.as_str()).collect();
     let mut code_names: Vec<&str> = expected.iter().map(|(name, ..)| *name).collect();
@@ -402,7 +451,10 @@ fn committed_idl_matches_the_program() {
     );
     assert_eq!(
         (last.name.as_str(), last.code),
-        ("NotPendingAdmin", error_code(VigilError::NotPendingAdmin))
+        (
+            "LiquidationLowersHealth",
+            error_code(VigilError::LiquidationLowersHealth)
+        )
     );
     for (i, error) in idl.errors.iter().enumerate() {
         assert_eq!(error.code, 6000 + i as u32, "{}: code", error.name);
@@ -447,6 +499,45 @@ fn committed_idl_matches_the_program() {
             "InsufficientPoolCash",
             error_code(VigilError::InsufficientPoolCash),
         ),
+        ("NotPendingAdmin", error_code(VigilError::NotPendingAdmin)),
+        (
+            "UtilisationCeilingExceeded",
+            error_code(VigilError::UtilisationCeilingExceeded),
+        ),
+        (
+            "InitialHealthViolated",
+            error_code(VigilError::InitialHealthViolated),
+        ),
+        (
+            "HedgeEquityUnavailable",
+            error_code(VigilError::HedgeEquityUnavailable),
+        ),
+        ("NoDebt", error_code(VigilError::NoDebt)),
+        (
+            "NothingToRebalance",
+            error_code(VigilError::NothingToRebalance),
+        ),
+        (
+            "HedgePriceUnreliable",
+            error_code(VigilError::HedgePriceUnreliable),
+        ),
+        (
+            "InvalidHedgeFloor",
+            error_code(VigilError::InvalidHedgeFloor),
+        ),
+        (
+            "InvalidSweepSlippage",
+            error_code(VigilError::InvalidSweepSlippage),
+        ),
+        ("SweepNotAllowed", error_code(VigilError::SweepNotAllowed)),
+        (
+            "AccountInRecovery",
+            error_code(VigilError::AccountInRecovery),
+        ),
+        (
+            "LiquidationAboveCap",
+            error_code(VigilError::LiquidationAboveCap),
+        ),
     ] {
         let error = idl
             .errors
@@ -466,20 +557,22 @@ fn committed_idl_matches_the_program() {
             "AdminTransferred",
             "AssetConfigSet",
             "AssetListed",
+            "Borrowed",
             "CalendarUpdated",
             "CollateralDeposited",
             "CollateralWithdrawn",
             "CorporateActionWindowSet",
-            "DelegateRevoked",
+            "DebtWrittenOff",
+            "DelegateRestored",
             "EventWindowsPruned",
             "EventWindowsSet",
-            "HedgeOrderPlaced",
+            "HedgeFloorSet",
+            "HedgeRebalanced",
             "LendingParamsSet",
             "Lent",
+            "Liquidated",
             "MarginAccountMigrated",
             "MarginAccountOpened",
-            "MovedFromHedge",
-            "MovedToHedge",
             "MultiplierRefreshed",
             "OwnerAllowed",
             "OwnerRevoked",
@@ -488,11 +581,12 @@ fn committed_idl_matches_the_program() {
             "PoolInitialized",
             "PoolSwitchesSet",
             "Redeemed",
+            "Repaid",
             "RiskParamsUpdated",
-            "TradeDefunded",
-            "TradeFunded",
+            "SweepProgress",
             "ValuationGuardsSet",
             "WeightTableSet",
+            "WithdrawnFromTrade",
         ]
     );
     let mut accounts: Vec<&str> = idl.accounts.iter().map(|a| a.name.as_str()).collect();

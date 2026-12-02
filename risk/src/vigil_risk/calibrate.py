@@ -1,28 +1,51 @@
-"""Calibration v1 (spec 5): measured data -> per-asset weight tables -> risk-params.json and its hash.
+"""Calibration v2 (spec 5 with the decisions of 2 Dec): measured data -> weight tables -> risk-params.json + hash.
 
-Model, per collateral token a, session row s, size tier k and level L (maintenance 99%, initial 99.9%):
+Haircuts, per collateral token a, row s, size tier k (brackets: below $10k, $10k to $100k, above) and level L
+(maintenance, initial). The weight is 1 - haircut, in basis points, rounded down.
 
-    w(a, s, k, L)    = 1 - [ R(a, s, L) + lambda(a, s, k) + beta(a) ]
-    w_hedged(a, s, L) = 1 - [ beta(a) + lambda_perp(a) + shortfall(a, s, L) ]
+Unhedged slice, by exit path:
+  perp path (OPEN, EXTENDED, NIGHT: the perp is externally priced, the keeper hedges within the reaction time and
+  the token is then sold patiently, in clips):
+      h = R(s, L) + lambda_perp(s, k) + beta + T + kappa_u(L)
+  OPEN also has the direct token sale:
+      h_OPEN = min(perp path, R(OPEN, L) + max(T, lambda_token(k) + 50 bps) + kappa_u(L))   per tier
+  WEEKEND, EVENT (nothing can be done during the interval):
+      h = R_gap(L) + lambda_perp(first external session after the interval, k) + beta + T + kappa_u(L)
+      WEEKEND -> NIGHT (Phoenix's external pricing resumes Sunday 20:00); EVENT -> OPEN (the earnings gap is
+      measured to the next open).
+Hedged slice (one pair per row, size-free because the exit is patient):
+      h0 = beta + lambda_perp round trip + T + kappa_h(L)
+      w_hedged = (1 - h0 - U) / (1 - U)   (0 when U >= 1 - h0),   shortfall = U h0 / (1 - U)
+  The shortfall [D, accepted 2 Dec as the working definition]: the short is margined to survive the L-level
+  up-move U of the interval with no top-up (margin = Phoenix maintenance + band on WEEKEND + U, published as
+  `hedge_margin`); over that move the short's loss U x H hits the hedge account's equity in full while the
+  long's gain is credited at w_hedged, so health falls by (1 - w_hedged) U H. Charging it in the weight gives the
+  closed form above. A rally beyond U is the (1 - L) tail: no bad debt (the stock gained more than the margin
+  lost, spec 4.4); the slice is unhedged again.
 
-R          quantile of the z-scored move over the interval that matters in row s, times the asset's sigma at the
-           calibration date (`RowSpec` below says which sample feeds which row). Not scaled by sqrt(time).
-lambda     exit cost of the slice in tier k (bracket secant of the measured cost curve, see `tier_lambdas`).
-beta       token-to-index basis: the 1% lower quantile of token / (k x index) - 1 over 91 days, as a cost.
-shortfall  PROPOSAL (spec 5 leaves it open): the hedge's short is margined to survive the L-level up-move U of the
-           interval in which no top-up can happen (margin = Phoenix maintenance + band + U). Over that up-move the
-           short's loss U x H counts in full in the locked equity E while the long's gain counts at w_hedged, so
-           health falls by (1 - w_hedged) x U x H. Charging it in the weight gives
-               w_hedged = (1 - beta - lambda_perp - U) / (1 - U),  shortfall = U (beta + lambda_perp) / (1 - U),
-           with w_hedged = 0 when U >= 1 - beta - lambda_perp (no margin can make the short survive the move).
-           A rally beyond U is the (1 - L) tail: the short may then be liquidated, but the stock has gained more
-           than the margin lost (spec 4.4), so it creates no bad debt; the slice is unhedged again and the health
-           check applies the unhedged weight to it.
-
-Rounding: each cell's risk is summed in floating point, converted to basis points and rounded UP
-(weight = 10,000 - ceil(risk_bps)); a risk of 10,000 bps or more gives weight 0 and is listed in
-`zero_weight_cells`. No other clipping: the validator (`validate_weight_table`) enforces the program's write
-invariants (registry.rs `validate_weight_table`) and raises on any violation.
+Components
+  R        z-quantile of the reaction-time move (15 min, pooled over the group) times the asset's sigma, with the
+           missed-session floor: R(s, initial) = max(q99.9 reaction, q99 whole interval), R(s, maintenance) =
+           max(q99 reaction, q95 whole interval), for OPEN, EXTENDED (pre-market, the longer window) and NIGHT;
+           NIGHT is never below EXTENDED. Gap rows (WEEKEND, EVENT): q99 / q99.9 of the whole gap (v1 rules).
+  lambda   perp: worst pass + taker fee by tier ($1k, $10k, $100k measured); above $100k ten times the $100k
+           cost, [A] linear in size, to be measured. Token (OPEN only): AMM quote curve, v1 bracket secants.
+  beta     v1: the 1% lower quantile of the token-to-index basis, as a cost.
+  T        terminal allowance = the liquidation bonus: liq_bonus_bps = min(ceil(token $100k sale in OPEN + 50), 300).
+  kappa    model-risk margin, a POLICY parameter (not a measurement): unhedged 500 / 250 bps, hedged 300 / 150 bps
+           (initial / maintenance).
+Listing (spec 6.1 criterion 3): a token whose $100k sale in OPEN was not measured or costs more than 250 bps is
+`listed: false` and gets no table.
+Layers: `model` (no floor, no kappa), `floor` (floor, no kappa), `final` (floor and kappa). Only `final` is
+hashed and validated; the others are published in the unhashed part.
+Rounding: risk summed in floating point, rounded UP to a whole bp; risk of 10,000 bps or more gives weight 0 and is
+listed in `zero_weight_cells`. Nothing is clipped: `validate_weight_table` enforces the program's write invariants
+and raises.
+Weekday equalisation [D, 2 Dec]: in the final table OPEN, EXTENDED and NIGHT take, cell by cell, the lowest of the
+three (`EQUALISATION_REASON`); the unequalised rows stay in the `kappa` layer. Layers: model -> floor -> kappa ->
+final (equalised).
+OPEN's direct-sale path [D, 2 Dec]: R(OPEN, L) + max(T, lambda_token(k) + 50 bps) + kappa_u(L): the bonus and the
+token's own cost are the same money at the clip size, so they are not added.
 """
 from __future__ import annotations
 
@@ -30,7 +53,7 @@ import hashlib
 import json
 import logging
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -46,22 +69,42 @@ from .tails import fit_gpd_down
 
 log = logging.getLogger("vigil_risk.calibrate")
 
-FORMAT = "vigil-risk-params/1"
+FORMAT = "vigil-risk-params/2"
 ROWS: tuple[str, ...] = ("OPEN", "EXTENDED", "NIGHT", "WEEKEND", "EVENT")
 LEVELS: dict[str, float] = {"maintenance": 0.99, "initial": 0.999}
+WHOLE_LEVELS: dict[str, float] = {"maintenance": 0.95, "initial": 0.99}
+KAPPA_U: dict[str, float] = {"maintenance": 0.025, "initial": 0.05}
+KAPPA_H: dict[str, float] = {"maintenance": 0.015, "initial": 0.03}
+LIQ_BONUS_ADD_BPS = 50
+LIQ_BONUS_CAP_BPS = 300
+LISTING_SIZE_USD = 100_000
+LISTING_MAX_COST_BPS = 250.0
 THRESHOLDS_USD: tuple[int, int] = (10_000, 100_000)
 MICRO = 1_000_000
 BPS = 10_000
 REACTION_MIN = 15
 MIN_TAIL_OBS = 10            # empirical quantile only with at least 10 observations beyond it
 MIN_OWN_INTERVALS = 500      # spec 5: names with fewer gap intervals take the pooled row of their group
-SIGMA_FALLBACK_Q = 0.90      # short histories: sigma at least the group's 90th percentile of current sigmas
-SIGMA_MIN_OWN = 5            # ... or their own sd when they have at least 5 daily returns, if larger
+SIGMA_FALLBACK_Q = 0.90
+SIGMA_MIN_OWN = 5
 BOOT_B = 200
 SEED = 20261202
 HEDGE_COST_SIZE_USD = 100_000
-NO_EXIT = 1.0                # lambda of a slice with no measured exit: the whole slice
+LINEAR_ABOVE_LAST = 10.0     # [A] cost above $100k = 10 x the $100k cost (linear in size)
+NO_EXIT = 1.0
 MAX_SAFE_INT = 2**53 - 1
+EXIT_AFTER: dict[str, str] = {"WEEKEND": "NIGHT", "EVENT": "OPEN"}
+LAYERS: tuple[str, ...] = ("model", "floor", "kappa", "final")
+COMPUTED_LAYERS: tuple[str, ...] = ("model", "floor", "kappa")   # "final" = "kappa" with the weekday rows equalised
+WEEKDAY_ROWS: tuple[str, ...] = ("OPEN", "EXTENDED", "NIGHT")
+TOKEN_PATH_ADD_BPS = 50
+EQUALISATION_REASON = (
+    "OPEN, EXTENDED and NIGHT take, cell by cell (each tier, each level and the hedged pair), the lowest of the "
+    "three [D, 2 Dec]. The three externally priced rows rest on different sources and sample lengths (14 years of "
+    "open-to-close for OPEN; Phoenix blocks and two years of hourly bars for EXTENDED; the dark window for NIGHT), "
+    "so the table does not claim a difference between them that the data cannot support; distinct rows would also "
+    "make accounts near the limit be hedged every morning and unhedged every evening.")
+SIGMA_MODES: tuple[str, ...] = ("own60", "own60_drop_max")
 
 
 class CalibrationError(ValueError):
@@ -122,7 +165,8 @@ def bootstrap_interval(x: np.ndarray, p: float, side: str, b: int = BOOT_B, seed
 
 @dataclass(frozen=True)
 class SampleSet:
-    """z-scored samples by key. Keys: 'react|<group>|<row>|<source>' and 'gap|<group or ticker>|<bucket>'."""
+    """z-scored samples by key: 'react|<group>|<row>|<source>', 'whole|<group>|<row>|<source>',
+    'gap|<group or ticker>|<bucket>'."""
     z: dict[str, np.ndarray]
 
     def get(self, key: str) -> np.ndarray:
@@ -130,32 +174,43 @@ class SampleSet:
 
 
 REACTION_SOURCES: dict[str, tuple[tuple[str, str], ...]] = {
-    # row -> (source, phase) pairs whose 15-minute z moves are pooled per group; the row takes the worst source.
+    # row -> (source, phase) pairs of 15-minute z moves pooled per group; the row takes the worst source.
     "OPEN": (("yahoo", "OPEN"), ("phoenix", "OPEN")),
     "EXTENDED": (("yahoo", "EXTENDED_pre"), ("yahoo", "EXTENDED_post"), ("phoenix", "EXTENDED_pre"),
                  ("phoenix", "EXTENDED_post")),
     "NIGHT": (("phoenix", "NIGHT"),),
-    "NIGHT_WHOLE": (("dark", "NIGHT_whole_window"),),
+}
+WHOLE_SOURCES: dict[str, tuple[tuple[str, str], ...]] = {
+    # row -> whole-interval move sources (the missed-session floor); the row takes the worst source.
+    "OPEN": (("gaps_oc", "OPEN"), ("phoenix_whole", "OPEN")),                      # 09:30 to the close
+    "EXTENDED": (("yahoo1h_whole", "EXTENDED_pre"), ("phoenix_whole", "EXTENDED_pre")),   # pre-market
+    "NIGHT": (("dark", "NIGHT_whole_window"), ("phoenix_whole", "NIGHT")),        # 20:00 to 04:00
 }
 GAP_BUCKETS: dict[str, str] = {"WEEKEND": "closed_long_ex_earn", "EVENT": "earnings"}
 
 
 def build_samples(gz: pl.DataFrame, moves_z: pl.DataFrame) -> SampleSet:
-    """gz: gaps with `group` and `z_gap` (stats.add_group_columns). moves_z: moves with `z`, `group`, `phase`."""
+    """gz: gaps with `group`, `z_gap`, `z_oc`. moves_z: moves with `z`, `group`, `phase`, `source`, `horizon_min`."""
     out: dict[str, np.ndarray] = {}
-    mv = moves_z.filter(pl.col("z").is_finite() & ((pl.col("horizon_min") == REACTION_MIN)
-                                                   | (pl.col("source") == "dark")))
-    for (grp, src, ph), d in mv.group_by(["group", "source", "phase"], maintain_order=True):
+    mv = moves_z.filter(pl.col("z").is_finite())
+    for (grp, src, ph, h), d in mv.group_by(["group", "source", "phase", "horizon_min"], maintain_order=True):
+        arr = d.sort("ticker", "ts_utc")["z"].to_numpy()
         for row, pairs in REACTION_SOURCES.items():
-            if (src, ph) in pairs:
-                out[f"react|{grp}|{row}|{src}:{ph}"] = d.sort("ticker", "ts_utc")["z"].to_numpy()
+            if (src, ph) in pairs and h == REACTION_MIN:
+                out[f"react|{grp}|{row}|{src}:{ph}"] = arr
+        for row, pairs in WHOLE_SOURCES.items():
+            if (src, ph) in pairs and h == 0:
+                out[f"whole|{grp}|{row}|{src}:{ph}"] = arr
     g = gz.filter(pl.col("z_gap").is_finite())
-    for bucket in set(GAP_BUCKETS.values()):
+    for bucket in sorted(set(GAP_BUCKETS.values())):
         sub = g.filter(BUCKETS[bucket]).sort("ticker", "date")
         for (grp,), d in sub.group_by(["group"], maintain_order=True):
             out[f"gap|{grp}|{bucket}"] = d["z_gap"].to_numpy()
         for (tk,), d in sub.group_by(["ticker"], maintain_order=True):
             out[f"gap|{tk}|{bucket}"] = d["z_gap"].to_numpy()
+    oc = gz.filter(pl.col("z_oc").is_finite()).sort("ticker", "date")
+    for (grp,), d in oc.group_by(["group"], maintain_order=True):
+        out[f"whole|{grp}|OPEN|gaps_oc:OPEN"] = d["z_oc"].to_numpy()
     return SampleSet(out)
 
 
@@ -167,16 +222,30 @@ class ZChoice:
     key: str
 
 
-def reaction_z(s: SampleSet, group: str, row: str, p: float, side: str) -> ZChoice:
-    """Worst (largest) z-quantile over the sources feeding a reaction-time row, pooled over the group."""
+def _worst(s: SampleSet, prefix: str, group: str, row: str, pairs: tuple[tuple[str, str], ...], p: float,
+           side: str) -> ZChoice | None:
     best: ZChoice | None = None
-    for src, ph in REACTION_SOURCES[row]:
-        key = f"react|{group}|{row}|{src}:{ph}"
+    for src, ph in pairs:
+        key = f"{prefix}|{group}|{row}|{src}:{ph}"
         q = tail_quantile(s.get(key), p, side)
         if q is not None and (best is None or q.value > best.z):
             best = ZChoice(q.value, q.method, q.n, key)
+    return best
+
+
+def reaction_z(s: SampleSet, group: str, row: str, p: float, side: str) -> ZChoice:
+    """Worst z-quantile over the reaction-time sources of a row, pooled over the group."""
+    best = _worst(s, "react", group, row, REACTION_SOURCES[row], p, side)
     if best is None:
         raise CalibrationError(f"no reaction-time sample supports {row} {side} at {p} for group {group}")
+    return best
+
+
+def whole_z(s: SampleSet, group: str, row: str, p: float, side: str) -> ZChoice:
+    """Worst z-quantile over the whole-interval sources of a row, pooled over the group."""
+    best = _worst(s, "whole", group, row, WHOLE_SOURCES[row], p, side)
+    if best is None:
+        raise CalibrationError(f"no whole-interval sample supports {row} {side} at {p} for group {group}")
     return best
 
 
@@ -206,17 +275,16 @@ class Cost:
 class ExitBook:
     """Resolves exit costs from the tidy table, applying the stated fallback rules for empty cells.
 
-    Perp (cost vs mark, before the taker fee):
+    Perp (cost vs mark, before the taker fee), at $1k, $10k, $100k:
       P0 measured with a full fill -> the worst run;
-      P1 only the impact against a $1k sale measured (night run, 7 markets) -> impact + the worst $1k cost vs mark
-         measured on any market in that session;
+      P1 only the impact against a $1k sale measured (night run) -> impact + the worst $1k cost vs mark measured on
+         any market in that session;
       P2 the session not measured for this market -> the worst of this market's measured sessions at that size;
       P3 the market never measured at that size -> the worst of all measured markets in that session (or, if none,
-         in any session) at that size;
-      P4 $1M not measured with a full fill -> linear depth: 10 x the resolved $100k cost, and at least any partial
-         or other-session $1M measurement.
+         in any session) at that size.
+      Above $100k: no measurement is used [A]: ten times the resolved $100k cost (linear in size).
     Token (AMM sale vs k x mark): T0 measured -> worst run; T1 the session not measured -> worst of the token's
-    measured sessions at that size; T2 never measured at that size (no route, no AMM exit) -> no exit (1.0).
+    measured sessions at that size; T2 never measured at that size (no route) -> no exit (1.0).
     Negative costs (a sale above the mark) are floored at 0.
     """
 
@@ -250,8 +318,9 @@ class ExitBook:
         return None
 
     def perp(self, asset: str, session: str, size: int) -> Cost:
-        if size == 1_000_000:
-            return self._perp_1m(asset, session)
+        if size > HEDGE_COST_SIZE_USD:
+            base = self.perp(asset, session, HEDGE_COST_SIZE_USD)
+            return Cost(LINEAR_ABOVE_LAST * base.bps, "[A] linear in size: 10 x the $100k cost")
         c = self._perp_in_session(asset, session, size)
         if c is None:
             others = [x for s in EC.SESSIONS if s != session
@@ -269,15 +338,6 @@ class ExitBook:
             c = Cost(max(pool), "P3 worst of all markets")
         return Cost(max(c.bps, 0.0), c.rule)
 
-    def _perp_1m(self, asset: str, session: str) -> Cost:
-        v = self._measured_perp(asset, session, 1_000_000)
-        if v is not None:
-            return Cost(max(v, 0.0), "P0 measured")
-        base = 10.0 * self.perp(asset, session, 100_000).bps
-        partial = [float(r["cost_bps"]) for (i, a, s, x), r in self._cells.items()
-                   if i == "perp" and a == asset and x == 1_000_000 and r["cost_bps"] is not None]
-        return Cost(max([base, *partial, 0.0]), "P4 linear depth from $100k")
-
     def token(self, token: str, session: str, size: int) -> Cost:
         r = self._cells.get(("token", token, session, size))
         if r is not None and r["cost_bps"] is not None:
@@ -288,12 +348,16 @@ class ExitBook:
             return Cost(max(max(others), 0.0), "T1 worst other session")
         return Cost(NO_EXIT * BPS, "T2 no exit measured")
 
+    def token_measured(self, token: str, session: str, size: int) -> float | None:
+        r = self._cells.get(("token", token, session, size))
+        return None if r is None or r["cost_bps"] is None else float(r["cost_bps"])
+
 
 def tier_lambdas(cost_bps: dict[int, float], fee_bps: float = 0.0) -> tuple[list[float], list[float]]:
     """Bracket lambdas (fractions) for [0, t0), [t0, t1), [t1, inf) from average costs at $1k, $10k, $100k, $1M.
 
     With C(x) = x c(x) the total cost of selling x, each tier's lambda is the smallest constant that keeps the
-    bracketed deduction D(x) >= C(x) at every measured size: lambda0 = max(c(1k), c(10k));
+    bracketed deduction D(x) >= C(x) at every given size: lambda0 = max(c(1k), c(10k));
     lambda1 = (C(100k) - D(10k)) / 90k; lambda2 = (C(1M) - D(100k)) / 900k; then made non-decreasing (running
     max, which only raises later tiers) and floored at 0, and the fee added. Returns (lambdas, raw secants).
     """
@@ -304,6 +368,22 @@ def tier_lambdas(cost_bps: dict[int, float], fee_bps: float = 0.0) -> tuple[list
     l1 = (c[100_000] * 100_000 - d_t0) / (t1 - t0)
     d_t1 = d_t0 + l1 * (t1 - t0)
     l2 = (c[1_000_000] * 1_000_000 - d_t1) / (1_000_000 - t1)
+    raw = [l0, l1, l2]
+    lam, run = [], 0.0
+    for v in raw:
+        run = max(run, v, 0.0)
+        lam.append(min(run + fee_bps / BPS, NO_EXIT))
+    return lam, raw
+
+
+def perp_tier_lambdas(cost_bps: dict[int, float], fee_bps: float) -> tuple[list[float], list[float]]:
+    """Perp tiers (decision 7): tier 0 = max(c(1k), c(10k)); tier 1 = the secant that covers C(100k); tier 2 =
+    the $100k cost times ten ([A] linear in size). Made non-decreasing, fee added. Returns (lambdas, raw)."""
+    c = {x: v / BPS for x, v in cost_bps.items() if x <= HEDGE_COST_SIZE_USD}
+    t0, t1 = THRESHOLDS_USD
+    l0 = max(c[1_000], c[10_000])
+    l1 = (c[100_000] * 100_000 - l0 * t0) / (t1 - t0)
+    l2 = LINEAR_ABOVE_LAST * c[100_000]
     raw = [l0, l1, l2]
     lam, run = [], 0.0
     for v in raw:
@@ -330,37 +410,55 @@ class Collateral:
 class AssetResult:
     coll: Collateral
     group: str
-    sigma: float
-    sigma_rule: str
+    listed: bool
+    listing_reason: str
     n_gaps: int
-    beta: float
-    beta_rule: str
-    lam: dict[str, list[float]]                 # row -> per tier
-    lam_rules: dict[str, str]
-    lam_perp_hedged: float
-    R: dict[str, dict[str, float]]              # row -> level -> fraction (NIGHT = reaction; NIGHT_WHOLE too)
-    R_choice: dict[str, dict[str, ZChoice]]
-    U: dict[str, dict[str, float]]
-    band: float
-    mm_short: float
-    night_floor_bound: dict[str, bool]
-    tables: dict[str, dict[str, Any]] = field(default_factory=dict)   # variant -> on-chain table (ints)
+    sigma: float = 0.0
+    sigma_rule: str = ""
+    beta: float = 0.0
+    beta_rule: str = ""
+    liq_bonus_bps: int = 0
+    token_100k_open_bps: float | None = None
+    lam_perp: dict[str, list[float]] = field(default_factory=dict)      # session -> per tier (fee included)
+    lam_perp_rules: dict[str, str] = field(default_factory=dict)
+    lam_token: list[float] = field(default_factory=list)                # OPEN, per tier
+    lam_token_rule: str = ""
+    lam_rt: float = 0.0                                                # hedge round trip
+    R: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)   # layer -> row -> level
+    U: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)
+    choice: dict[str, ZChoice] = field(default_factory=dict)          # "<row>.<part>.<level>" -> sample
+    floor_bound: list[str] = field(default_factory=list)              # "<row>.<level>" where whole > reaction
+    night_floor_bound: list[str] = field(default_factory=list)
+    band: float = 0.0
+    mm_short: float = 0.0
+    tables: dict[str, dict[str, Any]] = field(default_factory=dict)  # layer -> on-chain table
+    paths: dict[str, list[str]] = field(default_factory=dict)        # OPEN path per tier and level (final)
     risk_float: dict[str, Any] = field(default_factory=dict)
     zero_cells: list[str] = field(default_factory=list)
+    open_below_extended_by_layer: dict[str, list[str]] = field(default_factory=dict)
+    weekday_binding: dict[str, str] = field(default_factory=dict)    # "<tier|hedged>.<level>" -> lowest row
+    assumed_cells: list[str] = field(default_factory=list)
 
 
 def risk_to_weight(risk: float) -> int:
     """Weight in bps from a risk fraction: risk rounded UP to a whole bp, weight = 10,000 - risk, floor 0."""
     if not math.isfinite(risk) or risk < 0:
         raise CalibrationError(f"invalid risk {risk}")
-    r_bps = math.ceil(risk * BPS)
-    return max(BPS - r_bps, 0)
+    return max(BPS - math.ceil(risk * BPS), 0)
+
+
+def hedged_haircut(h0: float, u: float) -> tuple[float, float]:
+    """(haircut, shortfall) of the hedged slice from the other haircuts h0 and the up-move U."""
+    w = max(0.0, (1 - h0 - u) / (1 - u)) if u < 1 else 0.0
+    return 1 - w, (1 - w) - h0
 
 
 class Model:
     def __init__(self, samples: SampleSet, exits: ExitBook, basis: pl.DataFrame, perp_markets: pl.DataFrame,
                  sigma_now: pl.DataFrame, n_gaps: dict[str, int], groups: dict[str, str],
-                 levels: dict[str, float] | None = None) -> None:
+                 levels: dict[str, float] | None = None, whole_levels: dict[str, float] | None = None,
+                 kappa_u: dict[str, float] | None = None, kappa_h: dict[str, float] | None = None,
+                 sigma_mode: str = "own60") -> None:
         self.s = samples
         self.exits = exits
         self.basis = basis
@@ -369,16 +467,34 @@ class Model:
         self.n_gaps = n_gaps
         self.groups = groups
         self.levels = dict(levels or LEVELS)
+        self.whole_levels = dict(whole_levels or WHOLE_LEVELS)
+        self.kappa_u = dict(kappa_u if kappa_u is not None else KAPPA_U)
+        self.kappa_h = dict(kappa_h if kappa_h is not None else KAPPA_H)
+        if sigma_mode not in SIGMA_MODES:
+            raise CalibrationError(f"sigma mode {sigma_mode}")
+        self.sigma_mode = sigma_mode
         if not (0.5 < self.levels["maintenance"] <= self.levels["initial"] < 1):
             raise CalibrationError(f"levels {self.levels}")
+        if any(v < 0 for v in (*self.kappa_u.values(), *self.kappa_h.values())):
+            raise CalibrationError("kappa must be non-negative")
+
+    def with_options(self, **kw: Any) -> "Model":
+        """Same samples and inputs, other levels, kappa or sigma mode (for the sensitivity runs)."""
+        args = dict(levels=self.levels, whole_levels=self.whole_levels, kappa_u=self.kappa_u, kappa_h=self.kappa_h,
+                    sigma_mode=self.sigma_mode)
+        args.update(kw)
+        return Model(self.s, self.exits, self.basis, pl.DataFrame(list(self.perp_markets.values())),
+                     self.sigma_now, self.n_gaps, self.groups, **args)
 
     # ------------------------------------------------------------------------------------------- sigma, beta
     def sigma(self, ticker: str) -> tuple[float, str]:
         row = self.sigma_now.filter(pl.col("ticker") == ticker)
-        own = None if row.height == 0 else row["sigma"][0]
+        col = "sigma" if self.sigma_mode == "own60" else "sigma_drop_max"
+        own = None if row.height == 0 or col not in row.columns else row[col][0]
         n = 0 if row.height == 0 else int(row["n_returns"][0])
         if own is not None and np.isfinite(own) and n >= M.SIGMA_MIN:
-            return float(own), f"own 60-day sd ({min(n, M.SIGMA_WINDOW)} returns)"
+            label = "own 60-day sd" if self.sigma_mode == "own60" else "own 60-day sd without the largest move"
+            return float(own), f"{label} ({min(n, M.SIGMA_WINDOW)} returns)"
         grp = self.groups.get(ticker, "single_name")
         peers = [float(v) for t, v in zip(self.sigma_now["ticker"].to_list(), self.sigma_now["sigma"].to_list(),
                                           strict=True)
@@ -399,114 +515,177 @@ class Model:
         allb = ((1 + self.basis["p1_bps"] / BPS) / self.basis["unit_factor_k"] - 1) * BPS
         return max(0.0, -float(allb.min())) / BPS, "not measured: worst p1 basis of all measured tokens"
 
-    # ------------------------------------------------------------------------------------------- exits
     def fee_bps(self, perp: str) -> float:
         m = self.perp_markets.get(perp)
         if m is None:
             raise CalibrationError(f"{perp}: no Phoenix market parameters")
         return float(m["taker_fee_bps"])
 
-    def lambdas(self, c: Collateral) -> tuple[dict[str, list[float]], dict[str, str], float]:
-        sizes = EC.SIZES_USD
+    # ------------------------------------------------------------------------------------------- listing
+    def listing(self, c: Collateral) -> tuple[bool, str, float | None]:
+        v = self.exits.token_measured(c.token, "OPEN", LISTING_SIZE_USD)
+        if v is None:
+            return False, "the $100k sale in OPEN was not measured (no AMM route or no quote)", None
+        if v > LISTING_MAX_COST_BPS:
+            return False, f"the $100k sale in OPEN costs {v:.0f} bps, above {LISTING_MAX_COST_BPS:.0f}", v
+        return True, f"the $100k sale in OPEN costs {v:.0f} bps (at most {LISTING_MAX_COST_BPS:.0f})", v
+
+    # ------------------------------------------------------------------------------------------- exits
+    def exits_for(self, c: Collateral, res: AssetResult) -> None:
         fee = self.fee_bps(c.perp)
-
-        def perp_curve(session: str) -> tuple[dict[int, float], str]:
-            cs = {x: self.exits.perp(c.perp, session, x) for x in sizes}
-            return {x: v.bps for x, v in cs.items()}, ", ".join(sorted({v.rule for v in cs.values()}))
-
-        tok = {x: self.exits.token(c.token, "OPEN", x) for x in sizes}
-        tok_curve = {x: v.bps for x, v in tok.items()}
-        lam: dict[str, list[float]] = {}
-        rules: dict[str, str] = {}
-        lam["OPEN"], _ = tier_lambdas(tok_curve)
-        rules["OPEN"] = "token AMM sale in OPEN: " + ", ".join(sorted({v.rule for v in tok.values()}))
-        ext, ext_r = perp_curve("EXTENDED")
-        nig, nig_r = perp_curve("NIGHT")
-        lam["EXTENDED"], _ = tier_lambdas(ext, fee)
-        rules["EXTENDED"] = f"perp sale in EXTENDED + {fee:g} bps fee: {ext_r}"
-        lam["NIGHT"], _ = tier_lambdas(nig, fee)
-        rules["NIGHT"] = f"perp sale in NIGHT + {fee:g} bps fee: {nig_r}"
-        lam["WEEKEND"] = [max(a, b) for a, b in zip(lam["OPEN"], lam["EXTENDED"], strict=True)]
-        rules["WEEKEND"] = "worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen)"
-        lam["EVENT"] = [max(a, b, d) for a, b, d in zip(lam["OPEN"], lam["EXTENDED"], lam["NIGHT"], strict=True)]
-        rules["EVENT"] = "worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump)"
-        hedge = max(self.exits.perp(c.perp, s, HEDGE_COST_SIZE_USD).bps for s in ("OPEN", "EXTENDED", "NIGHT"))
-        return lam, rules, (hedge + fee) / BPS
+        for s in ("OPEN", "EXTENDED", "NIGHT"):
+            cs = {x: self.exits.perp(c.perp, s, x) for x in (1_000, 10_000, 100_000)}
+            res.lam_perp[s], _ = perp_tier_lambdas({x: v.bps for x, v in cs.items()}, fee)
+            res.lam_perp_rules[s] = (f"perp sale in {s}, worst pass + {fee:g} bps fee: "
+                                     + ", ".join(sorted({v.rule for v in cs.values()}))
+                                     + "; tier 2 [A] 10 x the $100k cost")
+        tok = {x: self.exits.token(c.token, "OPEN", x) for x in EC.SIZES_USD}
+        res.lam_token, _ = tier_lambdas({x: v.bps for x, v in tok.items()})
+        res.lam_token_rule = "token AMM sale in OPEN: " + ", ".join(sorted({v.rule for v in tok.values()}))
+        worst100 = max(self.exits.perp(c.perp, s, HEDGE_COST_SIZE_USD).bps for s in ("OPEN", "EXTENDED", "NIGHT"))
+        res.lam_rt = 2 * (worst100 + fee) / BPS
 
     # ------------------------------------------------------------------------------------------- R and U
-    def moves(self, c: Collateral, sigma: float) -> tuple[dict[str, dict[str, float]], dict[str, dict[str, ZChoice]],
-                                                          dict[str, dict[str, float]], dict[str, bool]]:
-        grp = self.groups[c.underlying]
+    def moves_for(self, c: Collateral, res: AssetResult) -> None:
+        grp, sig = res.group, res.sigma
         n_g = self.n_gaps.get(c.underlying, 0)
-        R: dict[str, dict[str, float]] = {}
-        U: dict[str, dict[str, float]] = {}
-        ch: dict[str, dict[str, ZChoice]] = {}
-        for row in ("OPEN", "EXTENDED", "NIGHT", "NIGHT_WHOLE", "WEEKEND", "EVENT"):
-            R[row], U[row], ch[row] = {}, {}, {}
+        R: dict[str, dict[str, dict[str, float]]] = {"model": {}, "floor": {}}
+        U: dict[str, dict[str, dict[str, float]]] = {"model": {}, "floor": {}}
+        for row in ROWS:
+            for d in (*R.values(), *U.values()):
+                d[row] = {}
             for lvl, p in self.levels.items():
                 if row in REACTION_SOURCES:
-                    dz, uz = (reaction_z(self.s, grp, row, p, side) for side in ("down", "up"))
-                elif row == "EVENT" and not self.s.get(f"gap|{grp}|earnings").size:
-                    dz = gap_z(self.s, c.underlying, grp, n_g, "WEEKEND", p, "down")
-                    uz = gap_z(self.s, c.underlying, grp, n_g, "WEEKEND", p, "up")
-                    dz = ZChoice(dz.z, dz.method, dz.n, dz.key + " (no earnings in group: WEEKEND)")
+                    rz, ruz = (reaction_z(self.s, grp, row, p, side) for side in ("down", "up"))
+                    pw = self.whole_levels[lvl]
+                    wz, wuz = (whole_z(self.s, grp, row, pw, side) for side in ("down", "up"))
+                    res.choice[f"{row}.reaction.{lvl}"] = rz
+                    res.choice[f"{row}.whole.{lvl}"] = wz
+                    R["model"][row][lvl], U["model"][row][lvl] = rz.z * sig, ruz.z * sig
+                    R["floor"][row][lvl] = max(rz.z, wz.z) * sig
+                    U["floor"][row][lvl] = max(ruz.z, wuz.z) * sig
+                    if wz.z > rz.z:
+                        res.floor_bound.append(f"{row}.{lvl}")
                 else:
-                    dz, uz = (gap_z(self.s, c.underlying, grp, n_g, row, p, side) for side in ("down", "up"))
-                R[row][lvl], U[row][lvl], ch[row][lvl] = dz.z * sigma, uz.z * sigma, dz
-        floor_bound: dict[str, bool] = {}
-        for night in ("NIGHT", "NIGHT_WHOLE"):
+                    gap_row = row
+                    if row == "EVENT" and not self.s.get(f"gap|{grp}|earnings").size:
+                        gap_row = "WEEKEND"
+                    dz = gap_z(self.s, c.underlying, grp, n_g, gap_row, p, "down")
+                    uz = gap_z(self.s, c.underlying, grp, n_g, gap_row, p, "up")
+                    if gap_row != row:
+                        dz = replace(dz, key=dz.key + " (no earnings in group: WEEKEND)")
+                    res.choice[f"{row}.gap.{lvl}"] = dz
+                    for layer in ("model", "floor"):
+                        R[layer][row][lvl], U[layer][row][lvl] = dz.z * sig, uz.z * sig
+        for layer in ("model", "floor"):
             for lvl in self.levels:
-                bound = R[night][lvl] < R["EXTENDED"][lvl]
-                floor_bound[f"{night}.{lvl}"] = bound
-                R[night][lvl] = max(R[night][lvl], R["EXTENDED"][lvl])
-                U[night][lvl] = max(U[night][lvl], U["EXTENDED"][lvl])
-        for d in (R, U):   # a higher level is never below a lower one (both estimates can be fitted)
-            for row in d:
-                d[row]["initial"] = max(d[row]["initial"], d[row]["maintenance"])
-        return R, ch, U, floor_bound
+                if R[layer]["NIGHT"][lvl] < R[layer]["EXTENDED"][lvl] and layer == "floor":
+                    res.night_floor_bound.append(f"NIGHT.{lvl}")
+                R[layer]["NIGHT"][lvl] = max(R[layer]["NIGHT"][lvl], R[layer]["EXTENDED"][lvl])
+                U[layer]["NIGHT"][lvl] = max(U[layer]["NIGHT"][lvl], U[layer]["EXTENDED"][lvl])
+            for d in (R[layer], U[layer]):   # a higher level is never below a lower one
+                for row in d:
+                    d[row]["initial"] = max(d[row]["initial"], d[row]["maintenance"])
+        R["kappa"], U["kappa"] = R["floor"], U["floor"]   # kappa adds a margin, not a move
+        R["final"], U["final"] = R["floor"], U["floor"]
+        res.R, res.U = R, U
 
     # ------------------------------------------------------------------------------------------- tables
+    def _table(self, res: AssetResult, layer: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        R, U = res.R[layer], res.U[layer]
+        ku = self.kappa_u if layer == "kappa" else {lvl: 0.0 for lvl in self.levels}
+        kh = self.kappa_h if layer == "kappa" else {lvl: 0.0 for lvl in self.levels}
+        T = res.liq_bonus_bps / BPS
+        rows, rf = [], {}
+        for row in ROWS:
+            tiers, rf_row = [], {"tiers": [], "hedged": {}}
+            for k in range(3):
+                pair, fl = {}, {}
+                for lvl in self.levels:
+                    if row in ("OPEN", "EXTENDED", "NIGHT"):
+                        perp_h = R[row][lvl] + res.lam_perp[row][k] + res.beta + T + ku[lvl]
+                        h, path = perp_h, "perp"
+                        if row == "OPEN":
+                            tok_h = R[row][lvl] + max(T, res.lam_token[k] + TOKEN_PATH_ADD_BPS / BPS) + ku[lvl]
+                            if tok_h < perp_h:
+                                h, path = tok_h, "token"
+                            if layer == "kappa":
+                                res.paths.setdefault(f"tier{k}", []).append(f"{lvl}:{path}")
+                    else:
+                        h = R[row][lvl] + res.lam_perp[EXIT_AFTER[row]][k] + res.beta + T + ku[lvl]
+                        path = f"perp in {EXIT_AFTER[row]}"
+                    pair[lvl] = risk_to_weight(h)
+                    fl[lvl] = {"haircut": h, "path": path}
+                tiers.append(pair)
+                rf_row["tiers"].append(fl)
+            hedged = {}
+            for lvl in self.levels:
+                u = U[row][lvl] + (res.band if row == "WEEKEND" else 0.0)
+                h0 = res.beta + res.lam_rt + T + kh[lvl]
+                h, shortfall = hedged_haircut(h0, u)
+                hedged[lvl] = risk_to_weight(h)
+                rf_row["hedged"][lvl] = {"haircut": h, "shortfall": shortfall, "U": u,
+                                         "hedge_margin": res.mm_short + (res.band if row == "WEEKEND" else 0.0)
+                                         + U[row][lvl]}
+            rows.append({"row": row, "tiers": tiers, "hedged": hedged})
+            rf[row] = rf_row
+        return {"size_thresholds_usd": [t * MICRO for t in THRESHOLDS_USD], "rows": rows}, rf
+
     def calibrate(self, c: Collateral) -> AssetResult:
         grp = self.groups[c.underlying]
-        sigma, sigma_rule = self.sigma(c.underlying)
-        beta, beta_rule = self.beta(c.token)
-        lam, lam_rules, lam_p = self.lambdas(c)
-        R, ch, U, floor_bound = self.moves(c, sigma)
-        m = self.perp_markets[c.perp]
-        lev = float(m["max_leverage"])
-        band, mm = 1.0 / lev, 0.5 / lev
-        res = AssetResult(c, grp, sigma, sigma_rule, self.n_gaps.get(c.underlying, 0), beta, beta_rule, lam,
-                          lam_rules, lam_p, R, ch, U, band, mm, floor_bound)
-        for variant, night_key in (("reaction", "NIGHT"), ("whole_window", "NIGHT_WHOLE")):
-            rows, rf = [], {}
-            for row in ROWS:
-                rk = night_key if row == "NIGHT" else row
-                u_extra = band if row == "WEEKEND" else 0.0
-                tiers, rf_row = [], {"tiers": [], "hedged": {}}
-                for k in range(3):
-                    pair = {}
-                    for lvl in self.levels:
-                        risk = R[rk][lvl] + lam[row][k] + beta
-                        w = risk_to_weight(risk)
-                        if w == 0:
-                            res.zero_cells.append(f"{variant}.{row}.tier{k}.{lvl}")
-                        pair[lvl] = w
-                    tiers.append(pair)
-                    rf_row["tiers"].append({lvl: R[rk][lvl] + lam[row][k] + beta for lvl in self.levels})
-                hedged = {}
-                for lvl in self.levels:
-                    u = U[rk][lvl] + u_extra
-                    w_h = max(0.0, (1 - beta - lam_p - u) / (1 - u)) if u < 1 else 0.0
-                    shortfall = 1 - beta - lam_p - w_h
-                    risk = beta + lam_p + shortfall
-                    hedged[lvl] = risk_to_weight(risk)
-                    rf_row["hedged"][lvl] = {"risk": risk, "shortfall": shortfall, "U": u,
-                                             "hedge_margin": mm + u_extra + U[rk][lvl]}
-                rows.append({"row": row, "tiers": tiers, "hedged": hedged})
-                rf[row] = rf_row
-            res.tables[variant] = {"size_thresholds_usd": [t * MICRO for t in THRESHOLDS_USD], "rows": rows}
-            res.risk_float[variant] = rf
+        listed, reason, c100 = self.listing(c)
+        res = AssetResult(c, grp, listed, reason, self.n_gaps.get(c.underlying, 0), token_100k_open_bps=c100)
+        if not listed:
+            return res
+        res.sigma, res.sigma_rule = self.sigma(c.underlying)
+        res.beta, res.beta_rule = self.beta(c.token)
+        assert c100 is not None
+        res.liq_bonus_bps = min(math.ceil(max(c100, 0.0) + LIQ_BONUS_ADD_BPS), LIQ_BONUS_CAP_BPS)
+        lev = float(self.perp_markets[c.perp]["max_leverage"])
+        res.band, res.mm_short = 1.0 / lev, 0.5 / lev
+        self.exits_for(c, res)
+        self.moves_for(c, res)
+        for layer in COMPUTED_LAYERS:
+            res.tables[layer], res.risk_float[layer] = self._table(res, layer)
+        res.tables["final"], res.weekday_binding = equalise_weekday(res.tables["kappa"])
+        for layer in LAYERS:
+            rows = {r["row"]: r for r in res.tables[layer]["rows"]}
+            res.open_below_extended_by_layer[layer] = [
+                f"tier{k}.{lvl}" for k in range(3) for lvl in self.levels
+                if rows["OPEN"]["tiers"][k][lvl] < rows["EXTENDED"]["tiers"][k][lvl]]
+        for r in res.tables["final"]["rows"]:
+            for k, pair in enumerate(r["tiers"]):
+                res.zero_cells += [f"{r['row']}.tier{k}.{lvl}" for lvl, w in pair.items() if w == 0]
+        res.assumed_cells = [f"{row}.tier2" for row in ROWS]
         return res
+
+
+def equalise_weekday(table: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+    """Copy of `table` whose OPEN, EXTENDED and NIGHT rows all take, cell by cell, the lowest of the three.
+
+    Returns (table, binding) with binding["tier<k>.<level>" | "hedged.<level>"] = the row (or rows, joined by '+')
+    holding the lowest weight. The minimum of three valid rows keeps every write invariant: initial <= maintenance,
+    non-increasing with the tier, and hedged >= tier 0 (each holds row by row, so it holds for the cellwise minimum).
+    """
+    rows = {r["row"]: r for r in table["rows"]}
+    binding: dict[str, str] = {}
+
+    def low(cells: dict[str, int], key: str) -> int:
+        m = min(cells.values())
+        binding[key] = "+".join(r for r in WEEKDAY_ROWS if cells[r] == m)
+        return m
+
+    levels = list(rows["OPEN"]["hedged"])
+    tiers = [{lvl: low({r: rows[r]["tiers"][k][lvl] for r in WEEKDAY_ROWS}, f"tier{k}.{lvl}") for lvl in levels}
+             for k in range(3)]
+    hedged = {lvl: low({r: rows[r]["hedged"][lvl] for r in WEEKDAY_ROWS}, f"hedged.{lvl}") for lvl in levels}
+    out_rows = []
+    for r in table["rows"]:
+        if r["row"] in WEEKDAY_ROWS:
+            out_rows.append({"row": r["row"], "tiers": [dict(t) for t in tiers], "hedged": dict(hedged)})
+        else:
+            out_rows.append({"row": r["row"], "tiers": [dict(t) for t in r["tiers"]], "hedged": dict(r["hedged"])})
+    return {"size_thresholds_usd": list(table["size_thresholds_usd"]), "rows": out_rows}, binding
 
 
 # ===================================================================================================== validator
@@ -623,7 +802,7 @@ def code_sha256() -> str:
 def load_collateral(path: Path = EC.INPUTS / "collateral.csv") -> list[Collateral]:
     df = pl.read_csv(path, infer_schema_length=0)
     need = ["token", "issuer", "mint", "decimals", "token_program", "underlying", "perp", "multiplier_effective"]
-    if df.columns[: len(need)] != need and not set(need) <= set(df.columns):
+    if not set(need) <= set(df.columns):
         raise CalibrationError(f"{path}: columns {df.columns}")
     out = [Collateral(r["token"], r["issuer"], r["mint"], int(r["decimals"]), r["token_program"], r["underlying"],
                       r["perp"], r["multiplier_effective"]) for r in df.iter_rows(named=True)]
@@ -659,104 +838,141 @@ class Prepared:
     windows: dict[str, str]
 
 
-def prepare(gaps: pl.DataFrame, intraday_5m: pl.DataFrame, dark_1h: pl.DataFrame, phoenix_moves: pl.DataFrame,
-            phoenix_cov: pl.DataFrame) -> Prepared:
+def _sd_drop_max(x: pl.Expr) -> pl.Expr:
+    """sd of the last 60 returns without the single largest absolute one."""
+    tail = x.tail(M.SIGMA_WINDOW)
+    return tail.filter(tail.abs() < tail.abs().max()).std()
+
+
+def prepare(gaps: pl.DataFrame, intraday_5m: pl.DataFrame, intraday_1h: pl.DataFrame, dark_1h: pl.DataFrame,
+            phoenix_moves: pl.DataFrame, phoenix_cov: pl.DataFrame) -> Prepared:
     if gaps.height == 0:
         raise CalibrationError("empty gaps table")
     calib_date = gaps["date"].max()
     assert isinstance(calib_date, date)
-    gz = add_group_columns(gaps)
+    gz = add_group_columns(gaps).with_columns((pl.col("ret_oc") / pl.col("sigma60")).alias("z_oc"))
     sig = M.sigma_table(gaps)
-    ym = M.yahoo_moves(intraday_5m)
-    dm = M.dark_moves(dark_1h)
-    mv = pl.concat([phoenix_moves.select(list(M.MOVE_SCHEMA)), ym, dm])
+    mv = pl.concat([phoenix_moves.select(list(M.MOVE_SCHEMA)), M.yahoo_moves(intraday_5m),
+                    M.yahoo_pre_whole(intraday_1h), M.dark_moves(dark_1h)])
     mv = M.attach_z(mv, sig).with_columns(group_expr(), M.phase_label())
     now = M.sigma_asof(sig, calib_date)
-    sd_all = (gaps.filter(pl.col("date") <= calib_date).group_by("ticker")
-              .agg(pl.col("ret_cc").tail(M.SIGMA_WINDOW).std().alias("sd_all")))
-    now = now.join(sd_all, on="ticker", how="left")
+    extra = (gaps.filter(pl.col("date") <= calib_date).sort("ticker", "date").group_by("ticker", maintain_order=True)
+             .agg(pl.col("ret_cc").tail(M.SIGMA_WINDOW).std().alias("sd_all"),
+                  _sd_drop_max(pl.col("ret_cc")).alias("sigma_drop_max_raw"), pl.len().alias("_n")))
+    now = (now.join(extra, on="ticker", how="left")
+           .with_columns(pl.when(pl.col("_n") >= M.SIGMA_MIN).then(pl.col("sigma_drop_max_raw"))
+                         .otherwise(None).alias("sigma_drop_max")).drop("sigma_drop_max_raw", "_n"))
     ph = phoenix_moves
     windows = {
         "gaps_first": str(gaps["date"].min()), "gaps_last": str(calib_date),
         "yahoo_5m_first": str(intraday_5m["date"].min()), "yahoo_5m_last": str(intraday_5m["date"].max()),
+        "yahoo_1h_first": str(intraday_1h["date"].min()), "yahoo_1h_last": str(intraday_1h["date"].max()),
         "dark_first": str(dark_1h["date"].min()), "dark_last": str(dark_1h["date"].max()),
         "phoenix_first_utc": str(ph["ts_utc"].min()), "phoenix_last_utc": str(ph["ts_utc"].max()),
     }
     return Prepared(gz, mv, now, calib_date, phoenix_cov, windows)
 
 
+def save_prepared(prep: Prepared, out_dir: Path) -> None:
+    """Write the prepared tables (git-ignored) so the notebook can rebuild the model without recomputing them."""
+    prep.gz.write_parquet(out_dir / "prepared_gaps_z.parquet")
+    prep.moves_z.write_parquet(out_dir / "moves_z.parquet")
+    prep.sigma_now.write_parquet(out_dir / "prepared_sigma_now.parquet")
+    (out_dir / "prepared_meta.json").write_text(json.dumps({"calib_date": str(prep.calib_date),
+                                                            "windows": prep.windows}, indent=1))
+
+
+def load_prepared(out_dir: Path) -> Prepared:
+    meta = json.loads((out_dir / "prepared_meta.json").read_text())
+    return Prepared(pl.read_parquet(out_dir / "prepared_gaps_z.parquet"), pl.read_parquet(out_dir / "moves_z.parquet"),
+                    pl.read_parquet(out_dir / "prepared_sigma_now.parquet"), date.fromisoformat(meta["calib_date"]),
+                    pl.read_parquet(out_dir / "phoenix_coverage.parquet"), meta["windows"])
+
+
 def build_model(prep: Prepared, exits: pl.DataFrame, basis: pl.DataFrame, perp_markets: pl.DataFrame,
-                levels: dict[str, float] | None = None) -> Model:
+                **kw: Any) -> Model:
     samples = build_samples(prep.gz, prep.moves_z)
     n_gaps = {t: int(n) for t, n in prep.gz.group_by("ticker").len().iter_rows()}
     groups = {t: g for t, g in prep.gz.select("ticker", "group").unique().iter_rows()}
-    return Model(samples, ExitBook(exits), basis, perp_markets, prep.sigma_now, n_gaps, groups, levels)
+    return Model(samples, ExitBook(exits), basis, perp_markets, prep.sigma_now, n_gaps, groups, **kw)
 
 
 def _bps_int(x: float) -> int:
     return math.ceil(x * BPS)
 
 
+def sample_sizes(res: AssetResult, prep: Prepared) -> dict[str, int]:
+    cov = prep.phoenix_cov.filter(pl.col("ticker") == res.coll.perp)
+    return {"gap_intervals": res.n_gaps, "phoenix_nights": int(cov["n_nights"][0]) if cov.height else 0}
+
+
 def asset_entry(res: AssetResult, prep: Prepared, levels: dict[str, float]) -> dict[str, Any]:
-    """The hashed per-asset object: identity, sample sizes, integer components (bps, rounded up) and tables."""
+    """The hashed per-asset object. Unlisted tokens carry their identity and the reason only."""
     c = res.coll
-    cov = prep.phoenix_cov.filter(pl.col("ticker") == c.perp)
-    nights = int(cov["n_nights"][0]) if cov.height else 0
-    comp: dict[str, Any] = {}
-    for row in ROWS:
-        rk = row
-        comp[row] = {
-            "R": {lvl: _bps_int(res.R[rk][lvl]) for lvl in levels},
-            "lambda": [_bps_int(v) for v in res.lam[row]],
-            "U_up": {lvl: _bps_int(res.U[rk][lvl] + (res.band if row == "WEEKEND" else 0.0)) for lvl in levels},
-            "shortfall": {lvl: _bps_int(res.risk_float["reaction"][row]["hedged"][lvl]["shortfall"])
-                          for lvl in levels},
-            "hedge_margin": {lvl: _bps_int(res.risk_float["reaction"][row]["hedged"][lvl]["hedge_margin"])
-                             for lvl in levels},
-        }
-    comp["NIGHT_WHOLE_WINDOW"] = {
-        "R": {lvl: _bps_int(res.R["NIGHT_WHOLE"][lvl]) for lvl in levels},
-        "U_up": {lvl: _bps_int(res.U["NIGHT_WHOLE"][lvl]) for lvl in levels},
-        "shortfall": {lvl: _bps_int(res.risk_float["whole_window"]["NIGHT"]["hedged"][lvl]["shortfall"])
-                      for lvl in levels},
-    }
-    samples = {f"{row}.{lvl}": {"key": ch.key, "method": ch.method, "n": ch.n}
-               for row, d in res.R_choice.items() for lvl, ch in d.items()}
-    fitted = sorted(f"{row}.{lvl}" for row, d in res.R_choice.items() for lvl, ch in d.items() if ch.method == "gpd")
-    return {
+    base: dict[str, Any] = {
         "token": c.token, "mint": c.mint, "issuer": c.issuer, "decimals": c.decimals,
         "token_program": c.token_program, "underlying": c.underlying, "perp": c.perp, "group": res.group,
-        "multiplier_effective": c.multiplier_effective,
+        "multiplier_effective": c.multiplier_effective, "listed": "true" if res.listed else "false",
+        "listing_reason": res.listing_reason,
+        "token_100k_open_bps": None if res.token_100k_open_bps is None else _bps_int(res.token_100k_open_bps / BPS),
+    }
+    if base["token_100k_open_bps"] is None:
+        base.pop("token_100k_open_bps")
+    if not res.listed:
+        return base
+    comp: dict[str, Any] = {}
+    fin = res.risk_float["kappa"]
+    for row in ROWS:
+        entry: dict[str, Any] = {
+            "R": {lvl: _bps_int(res.R["final"][row][lvl]) for lvl in levels},
+            "R_model": {lvl: _bps_int(res.R["model"][row][lvl]) for lvl in levels},
+            "U_up": {lvl: _bps_int(fin[row]["hedged"][lvl]["U"]) for lvl in levels},
+            "shortfall": {lvl: _bps_int(fin[row]["hedged"][lvl]["shortfall"]) for lvl in levels},
+            "hedge_margin": {lvl: _bps_int(fin[row]["hedged"][lvl]["hedge_margin"]) for lvl in levels},
+            "lambda_perp": [_bps_int(v) for v in res.lam_perp[EXIT_AFTER.get(row, row)]],
+            "exit_session": EXIT_AFTER.get(row, row),
+        }
+        if row == "OPEN":
+            entry["lambda_token"] = [_bps_int(v) for v in res.lam_token]
+            entry["path"] = {f"tier{k}": {lvl: fin[row]["tiers"][k][lvl]["path"] for lvl in levels}
+                             for k in range(3)}
+        comp[row] = entry
+    samples = {k: {"key": ch.key, "method": ch.method, "n": ch.n} for k, ch in sorted(res.choice.items())}
+    fitted = sorted(k for k, ch in res.choice.items() if ch.method == "gpd")
+    base.update({
+        "liq_bonus_bps": res.liq_bonus_bps,
         "sigma_daily_bps_e2": math.ceil(res.sigma * BPS * 100), "sigma_rule": res.sigma_rule,
-        "sample_sizes": {"gap_intervals": res.n_gaps, "phoenix_nights": nights},
+        "sample_sizes": sample_sizes(res, prep),
         "samples": samples, "fitted_cells": fitted,
         "beta_bps": _bps_int(res.beta), "beta_rule": res.beta_rule,
-        "lambda_perp_hedged_bps": _bps_int(res.lam_perp_hedged),
-        "lambda_rules": res.lam_rules,
+        "lambda_perp_round_trip_bps": _bps_int(res.lam_rt),
+        "lambda_rules": {**res.lam_perp_rules, "OPEN_token": res.lam_token_rule},
         "band_bps": _bps_int(res.band), "phoenix_mm_short_bps": _bps_int(res.mm_short),
-        "night_floor_bound": sorted(k for k, v in res.night_floor_bound.items() if v),
+        "floor_bound": sorted(res.floor_bound), "night_floor_bound": sorted(res.night_floor_bound),
         "components_bps": comp,
-        "weight_table": res.tables["reaction"],
-        "weight_table_night_whole_window": res.tables["whole_window"],
+        "weight_table": res.tables["final"],
         "zero_weight_cells": sorted(res.zero_cells),
-    }
+        "weekday_binding_rows": dict(sorted(res.weekday_binding.items())),
+        "assumed_cells": sorted(res.assumed_cells),
+    })
+    return base
 
 
 def run(prep: Prepared, exits: pl.DataFrame, basis: pl.DataFrame, perp_markets: pl.DataFrame,
-        collateral: list[Collateral], input_files: dict[str, str], params_version: int = 1,
-        levels: dict[str, float] | None = None) -> tuple[dict[str, Any], dict[str, AssetResult]]:
-    """Calibrate every collateral token. Returns (hashed part, results). Raises on any invariant violation."""
-    lv = dict(levels or LEVELS)
-    model = build_model(prep, exits, basis, perp_markets, lv)
+        collateral: list[Collateral], input_files: dict[str, str], params_version: int = 2,
+        model: Model | None = None) -> tuple[dict[str, Any], dict[str, AssetResult], Model]:
+    """Calibrate every collateral token. Returns (hashed part, results, model). Raises on an invariant violation."""
+    model = model or build_model(prep, exits, basis, perp_markets)
+    lv = model.levels
     results: dict[str, AssetResult] = {}
     assets: list[dict[str, Any]] = []
     violations: list[str] = []
     for c in collateral:
         res = model.calibrate(c)
         results[c.token] = res
-        for variant, table in res.tables.items():
+        if res.listed:
             try:
-                validate_weight_table(table, f"{c.token}.{variant}")
+                validate_weight_table(res.tables["final"], f"{c.token}.final")
             except RiskParamsInvariantError as exc:
                 violations.append(str(exc))
         assets.append(asset_entry(res, prep, lv))
@@ -768,18 +984,39 @@ def run(prep: Prepared, exits: pl.DataFrame, basis: pl.DataFrame, perp_markets: 
         "calibration_date": str(prep.calib_date),
         "data_window": prep.windows,
         "units": {"weights": "basis points of value (0 to 10000)", "size_thresholds_usd": "micro-USD (USDC atoms)",
-                  "components_bps": "basis points, each rounded up", "sigma_daily_bps_e2": "hundredths of a bp"},
+                  "components_bps": "basis points, each rounded up", "sigma_daily_bps_e2": "hundredths of a bp",
+                  "liq_bonus_bps": "basis points of the collateral value seized"},
         "levels_bps": {k: round(v * BPS) for k, v in lv.items()},
+        "whole_interval_levels_bps": {k: round(v * BPS) for k, v in model.whole_levels.items()},
+        "policy": {
+            "kappa_unhedged_bps": {k: round(v * BPS) for k, v in model.kappa_u.items()},
+            "kappa_hedged_bps": {k: round(v * BPS) for k, v in model.kappa_h.items()},
+            "liq_bonus": {"add_bps": LIQ_BONUS_ADD_BPS, "cap_bps": LIQ_BONUS_CAP_BPS,
+                          "base": "token AMM sale of $100k in OPEN"},
+            "listing": {"size_usd": LISTING_SIZE_USD, "max_cost_bps": int(LISTING_MAX_COST_BPS)},
+            "perp_cost_above_100k": "10 x the $100k cost [A]",
+            "exit_after": dict(EXIT_AFTER),
+            "weekday_equalisation": EQUALISATION_REASON,
+            "open_token_path": "R(OPEN) + max(T, lambda_token(tier) + 50 bps) + kappa_u",
+        },
         "size_thresholds_usd": [t * MICRO for t in THRESHOLDS_USD],
         "row_order": list(ROWS),
         "reaction_minutes": REACTION_MIN,
-        "default_night_variant": "reaction",
-        "night_variants": {"reaction": "weight_table", "whole_window": "weight_table_night_whole_window"},
         "code": {"package": "vigil-risk", "source_sha256": code_sha256()},
         "inputs": [{"path": p, "sha256": h} for p, h in sorted(input_files.items())],
         "assets": assets,
     }
-    return hashed, results
+    return hashed, results, model
+
+
+def layers_unhashed(results: dict[str, AssetResult]) -> dict[str, Any]:
+    """The three layers of every listed token's table (model only, with the floor, final), for the paper, with
+    the OPEN-below-EXTENDED cells of each layer."""
+    return {t: {**{layer: r.tables[layer] for layer in LAYERS},
+                "open_below_extended": r.open_below_extended_by_layer,
+                "weekday_binding_rows": r.weekday_binding,
+                "equalisation_reason": EQUALISATION_REASON}
+            for t, r in sorted(results.items()) if r.listed}
 
 
 def write_params(hashed: dict[str, Any], unhashed: dict[str, Any], path: Path) -> str:
@@ -795,14 +1032,16 @@ def write_params(hashed: dict[str, Any], unhashed: dict[str, Any], path: Path) -
 
 
 def verify_params(path: Path) -> str:
-    """Re-read a risk-params.json: recompute the hash, re-validate every table. Returns the hash."""
+    """Re-read a risk-params.json: recompute the hash, re-validate every listed table. Returns the hash."""
     doc = json.loads(path.read_text())
     hx = params_hash(doc["hashed"])
     if hx != doc["hash"]["hex"] or bytes(doc["hash"]["bytes32"]).hex() != hx:
         raise RiskParamsInvariantError(f"{path}: stored hash does not match the canonical form")
     for a in doc["hashed"]["assets"]:
-        validate_weight_table(a["weight_table"], f"{a['token']}.reaction")
-        validate_weight_table(a["weight_table_night_whole_window"], f"{a['token']}.whole_window")
+        if a["listed"] == "true":
+            validate_weight_table(a["weight_table"], f"{a['token']}.final")
+        elif "weight_table" in a:
+            raise RiskParamsInvariantError(f"{a['token']}: unlisted token carries a table")
     return hx
 
 
@@ -822,4 +1061,8 @@ def validate_schema(path: Path, schema_path: Path = SCHEMA) -> None:
 
 
 def repo_relative(p: Path) -> str:
-    return str(p.resolve().relative_to(RISK_ROOT.parent))
+    """Path relative to the repository root when inside it, else the path as given (never raises)."""
+    try:
+        return str(p.resolve().relative_to(RISK_ROOT.parent.resolve()))
+    except ValueError:
+        return str(p)

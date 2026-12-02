@@ -254,7 +254,15 @@ impl Desk {
         );
         self.ok(
             "set_weight_table",
-            client::set_weight_table(&self.world, &admin, &address, weight_table(), 1, [3; 32]),
+            client::set_weight_table(
+                &self.world,
+                &admin,
+                &address,
+                weight_table(),
+                1,
+                [3; 32],
+                vigil::HedgeParams::default(),
+            ),
             ADMIN,
         );
     }
@@ -387,11 +395,11 @@ impl Desk {
         let entry = phoenix_cpi::decode_perp_entry(&map, asset.perp.perp_asset_index).unwrap();
         let clock: Clock = self.world.ctx.svm.get_sysvar();
         let calendar = nyse_calendar();
-        let inputs = ClockInputs {
-            slot: clock.slot,
-            now: clock.unix_timestamp,
-            exit: session_state(&calendar.view(), clock.unix_timestamp),
-        };
+        let inputs = ClockInputs::real(
+            clock.slot,
+            clock.unix_timestamp,
+            session_state(&calendar.view(), clock.unix_timestamp),
+        );
         value_position(
             &asset,
             &mint_account.data,

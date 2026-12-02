@@ -710,6 +710,7 @@ mod tests {
             deviation_limit_bps: 100,
             band_margin_bps: 50,
             corporate_action_threshold_bps: 100,
+            hedge: crate::state::HedgeParams::default(),
         };
         asset.event_windows[0] = TimeWindow {
             start: 1_000,

@@ -1,12 +1,13 @@
 //! Vigil: stock tokens as margin on Phoenix perps.
 //!
-//! This is the seed of the program, limited to what gate G0 has to prove:
-//! that a program of ours, compiled to SBF, can own Phoenix trader accounts
-//! through PDAs and operate them by CPI. There is no health engine yet (the
-//! lending maths came with P01, below), so every instruction that moves pool
-//! funds to Phoenix or signs
-//! for a PDA is restricted to the pool admin; the health checks that will
-//! replace that restriction are plan items P07 to P10.
+//! Gate G0 proved that a program of ours, compiled to SBF, can own Phoenix
+//! trader accounts through PDAs and operate them by CPI. Borrowing is the
+//! owner's, gated by the health engine (P07, P08: `health`, `borrow`,
+//! `repay`, `withdraw_from_trade`, `view_health`). The hedge is
+//! `rebalance_hedge`, permissionless, with the owner's carry floor
+//! (`set_hedge_floor`) (P10, P12: `hedge`). The two recovery paths after the
+//! hedge are `sweep` (with the owner's `restore_delegate`) and `liquidate`
+//! (P09, P11: `recovery`).
 //!
 //! PDAs:
 //! - pool            `["pool", usdc_mint]`
@@ -33,15 +34,22 @@
 //! in the margin account (`lending` holds the rules and the seams of the
 //! borrowing slice):
 //! - lender position `["lender", pool, owner]`
+//!
+//! Hedging (P10, P12):
+//! - hedge PhUSD      `["hedge_phusd", margin_account]`: token account of the
+//!   hedge authority, for the hedge account's direct deposit.
 
 use anchor_lang::prelude::*;
 
 pub mod constants;
 pub mod error;
 pub mod events;
+pub mod health;
+pub mod hedge;
 pub mod instructions;
 pub mod lending;
 pub mod phoenix;
+pub mod recovery;
 pub mod registry;
 pub mod sessions;
 pub mod state;
@@ -49,7 +57,7 @@ pub mod token_ext;
 pub mod valuation;
 
 pub use instructions::*;
-pub use state::{AssetStatus, LendingParams, TimeWindow, WeightTable};
+pub use state::{AssetStatus, HedgeParams, LendingParams, RecoveryState, TimeWindow, WeightTable};
 
 // Public key of target/deploy/vigil-keypair.json, the keypair `cargo build-sbf`
 // generated for this spike. Replace it together with the keypair before any
@@ -77,61 +85,6 @@ pub mod vigil {
     /// authority of the trading account. One-shot.
     pub fn link_phoenix(ctx: Context<LinkPhoenix>) -> Result<()> {
         instructions::link_phoenix::handle_link_phoenix(ctx)
-    }
-
-    /// Admin: pool USDC -> Ember -> Phoenix deposit into the trading account.
-    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
-    pub fn fund_trade<'info>(ctx: Context<'info, FundTrade<'info>>, amount: u64) -> Result<()> {
-        instructions::fund_trade::handle_fund_trade(ctx, amount)
-    }
-
-    /// Admin: move collateral from the trading account to the hedge account.
-    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
-    pub fn move_to_hedge<'info>(
-        ctx: Context<'info, MoveToHedge<'info>>,
-        amount: u64,
-    ) -> Result<()> {
-        instructions::move_to_hedge::handle_move_to_hedge(ctx, amount)
-    }
-
-    /// Admin: move collateral from the hedge account back to the trading account.
-    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
-    pub fn move_from_hedge<'info>(
-        ctx: Context<'info, MoveFromHedge<'info>>,
-        amount: u64,
-    ) -> Result<()> {
-        instructions::move_from_hedge::handle_move_from_hedge(ctx, amount)
-    }
-
-    /// Admin: an IOC order on the hedge account with a mandatory limit price.
-    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
-    pub fn hedge_order<'info>(
-        ctx: Context<'info, HedgeOrder<'info>>,
-        side: OrderSide,
-        base_lots: u64,
-        limit_price_ticks: u64,
-        min_base_lots_to_fill: u64,
-        reduce_only: bool,
-    ) -> Result<()> {
-        instructions::hedge_order::handle_hedge_order(
-            ctx,
-            side,
-            base_lots,
-            limit_price_ticks,
-            min_base_lots_to_fill,
-            reduce_only,
-        )
-    }
-
-    /// Admin: remove the owner as position authority of the trading account.
-    pub fn revoke_delegate(ctx: Context<RevokeDelegate>) -> Result<()> {
-        instructions::revoke_delegate::handle_revoke_delegate(ctx)
-    }
-
-    /// Admin: Phoenix withdraw from the trading account -> Ember -> pool USDC.
-    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
-    pub fn defund<'info>(ctx: Context<'info, Defund<'info>>, amount: u64) -> Result<()> {
-        instructions::defund::handle_defund(ctx, amount)
     }
 
     // -- Collateral side ---------------------------------------------------
@@ -176,18 +129,21 @@ pub mod vigil {
         instructions::asset_admin::handle_set_asset_config(ctx, status, cap_raw)
     }
 
-    /// Admin: an asset's weight table, under a published risk-parameters version and hash.
+    /// Admin: an asset's weight table and hedge parameters, under a
+    /// published risk-parameters version and hash.
     pub fn set_weight_table(
         ctx: Context<AdminAsset>,
         table: WeightTable,
         risk_params_version: u32,
         risk_params_hash: [u8; 32],
+        hedge: HedgeParams,
     ) -> Result<()> {
         instructions::asset_admin::handle_set_weight_table(
             ctx,
             table,
             risk_params_version,
             risk_params_hash,
+            hedge,
         )
     }
 
@@ -256,9 +212,14 @@ pub mod vigil {
         instructions::collateral::handle_deposit_collateral(ctx, amount)
     }
 
-    /// Owner: move `amount` raw tokens back from the escrow. Interim rule
-    /// until the health engine: allowed only with no USDC outstanding on Phoenix.
-    pub fn withdraw_collateral(ctx: Context<WithdrawCollateral>, amount: u64) -> Result<()> {
+    /// Owner: move `amount` raw tokens back from the escrow. With debt owed:
+    /// no corporate-action window on the asset, and `C_init + E >= D` after.
+    /// Remaining accounts (read with debt only): `(asset, mint)` pairs of the
+    /// positions after the withdrawal, then GTI list then ATB list.
+    pub fn withdraw_collateral<'info>(
+        ctx: Context<'info, WithdrawCollateral<'info>>,
+        amount: u64,
+    ) -> Result<()> {
         instructions::collateral::handle_withdraw_collateral(ctx, amount)
     }
 
@@ -327,8 +288,93 @@ pub mod vigil {
         instructions::lender::handle_accept_admin(ctx)
     }
 
-    /// Admin: rate curve, reserve factor and caps.
+    /// Admin: rate curve, reserve factor, caps and borrowing ceiling.
     pub fn set_lending_params(ctx: Context<SetPoolSwitches>, params: LendingParams) -> Result<()> {
         instructions::pool_admin::handle_set_lending_params(ctx, params)
+    }
+
+    // -- Health and borrowing (P07, P08) ---------------------------------------
+
+    /// Owner: borrow `amount` USDC into the trading account; the initial
+    /// condition must hold after. Remaining accounts: `(asset, mint)` pairs of
+    /// the non-empty positions, then GTI list then ATB list.
+    pub fn borrow<'info>(ctx: Context<'info, OwnerCash<'info>>, amount: u64) -> Result<()> {
+        instructions::borrowing::handle_borrow(ctx, amount)
+    }
+
+    /// Owner: repay up to `amount` (capped at the debt) from the wallet or
+    /// from the trading account. Never paused. Remaining accounts (trading
+    /// account only): GTI list then ATB list.
+    pub fn repay<'info>(
+        ctx: Context<'info, OwnerCash<'info>>,
+        amount: u64,
+        source: RepaySource,
+    ) -> Result<()> {
+        instructions::borrowing::handle_repay(ctx, amount, source)
+    }
+
+    /// Owner: cash from the trading account to the owner's USDC account; the
+    /// initial condition must hold after. Remaining accounts as `borrow`.
+    pub fn withdraw_from_trade<'info>(
+        ctx: Context<'info, OwnerCash<'info>>,
+        amount: u64,
+    ) -> Result<()> {
+        instructions::borrowing::handle_withdraw_from_trade(ctx, amount)
+    }
+
+    /// Read-only: `C_init`, `C_maint`, `E`, `D`, flags and every position,
+    /// now or under `session_override` (0 OPEN, 1 EXTENDED, 2 NIGHT, 3
+    /// WEEKEND, 4 EVENT), with `set_return_data`. Remaining accounts:
+    /// `(asset, mint)` pairs, then (once linked) GTI list then ATB list.
+    pub fn view_health<'info>(
+        ctx: Context<'info, ViewHealth<'info>>,
+        session_override: Option<u8>,
+    ) -> Result<()> {
+        instructions::view_health::handle_view_health(ctx, session_override)
+    }
+
+    // -- Hedging (P10, P12) ------------------------------------------------------
+
+    /// Anyone: bring the hedge of the position of `asset` to its target (the
+    /// smallest short that restores the initial condition, or the owner's
+    /// floor) and the hedge account's margin to what it needs. Remaining
+    /// accounts: `(asset, mint)` pairs of the non-empty positions, then GTI
+    /// list then ATB list.
+    pub fn rebalance_hedge<'info>(ctx: Context<'info, RebalanceHedge<'info>>) -> Result<()> {
+        instructions::rebalance_hedge::handle_rebalance_hedge(ctx)
+    }
+
+    /// Owner: the carry floor of the position of `asset`, bps of its value.
+    pub fn set_hedge_floor(ctx: Context<SetHedgeFloor>, floor_bps: u16) -> Result<()> {
+        instructions::rebalance_hedge::handle_set_hedge_floor(ctx, floor_bps)
+    }
+
+    // -- Recovery (P09, P11) ------------------------------------------------------
+
+    /// Anyone, called until done: A (healthy at maintenance even fully
+    /// hedged refused) revokes the delegate; B with `market` cancels and
+    /// closes that market of the trading account reduce-only; C with no
+    /// market, once flat, pulls the cash into the pool against the debt; once
+    /// swept with nothing left, writes the debt off. Remaining accounts:
+    /// `(asset, mint)` pairs of the non-empty positions, then GTI list then
+    /// ATB list.
+    pub fn sweep<'info>(ctx: Context<'info, Sweep<'info>>, market: Option<u32>) -> Result<()> {
+        instructions::recovery::handle_sweep(ctx, market)
+    }
+
+    /// Owner: the trading account delegated back once the initial condition
+    /// holds (after a sweep opened). Remaining accounts as `borrow`.
+    pub fn restore_delegate<'info>(ctx: Context<'info, OwnerCash<'info>>) -> Result<()> {
+        instructions::recovery::handle_restore_delegate(ctx)
+    }
+
+    /// Anyone, in `OPEN` on any account unhealthy at maintenance (swept or
+    /// not): repay up to the cap and receive collateral of `asset` with the bonus.
+    /// Remaining accounts: `(asset, mint)` pairs, then GTI list then ATB list.
+    pub fn liquidate<'info>(
+        ctx: Context<'info, Liquidate<'info>>,
+        repay_amount: u64,
+    ) -> Result<()> {
+        instructions::recovery::handle_liquidate(ctx, repay_amount)
     }
 }

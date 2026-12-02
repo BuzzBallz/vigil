@@ -71,15 +71,21 @@ pub const MAX_CALENDAR_EARLY_CLOSES: usize = 16;
 
 /// Layout of `MarginAccount` written by this program. Version 1 is the G0
 /// layout without collateral positions, version 2 adds the positions,
-/// version 3 (lender pool) adds `debt_shares`; `migrate_margin_account`
-/// reallocates a version 1 or 2 account to this one.
-pub const MARGIN_LAYOUT_VERSION: u8 = 3;
+/// version 3 (lender pool) adds `debt_shares`, version 4 (hedging slice)
+/// adds `hedge_floor_bps`, version 5 (recovery slice) adds `recovery`;
+/// `migrate_margin_account` reallocates a version 1, 2, 3 or 4 account to
+/// this one.
+pub const MARGIN_LAYOUT_VERSION: u8 = 5;
 /// Size of a version 1 `MarginAccount`, discriminator included: five keys,
 /// two u64 counters, `linked`, four bumps.
 pub const MARGIN_ACCOUNT_V1_LEN: usize = 8 + 5 * 32 + 2 * 8 + 1 + 4;
 /// Size of a version 2 `MarginAccount`: version 1, `layout_version`, eight
 /// `(mint, amount)` positions.
 pub const MARGIN_ACCOUNT_V2_LEN: usize = MARGIN_ACCOUNT_V1_LEN + 1 + MAX_COLLATERAL_POSITIONS * 40;
+/// Size of a version 3 `MarginAccount`: version 2 and `debt_shares: u128`.
+pub const MARGIN_ACCOUNT_V3_LEN: usize = MARGIN_ACCOUNT_V2_LEN + 16;
+/// Size of a version 4 `MarginAccount`: version 3 and `hedge_floor_bps: [u16; 8]`.
+pub const MARGIN_ACCOUNT_V4_LEN: usize = MARGIN_ACCOUNT_V3_LEN + 2 * MAX_COLLATERAL_POSITIONS;
 
 /// Basis points in one.
 pub const BPS: u16 = 10_000;
@@ -140,3 +146,35 @@ pub const LAUNCH_SLOPE_BELOW_BPS: u16 = 1_000;
 pub const LAUNCH_KINK_BPS: u16 = 8_000;
 pub const LAUNCH_SLOPE_ABOVE_BPS: u16 = 6_000;
 pub const LAUNCH_RESERVE_FACTOR_BPS: u16 = 1_000;
+/// Borrowing ceiling (spec 4.7): `borrow` is refused when it would take the
+/// pool's utilisation above this, so that hedges keep pool liquidity for
+/// their margin; the hedge instructions are not bound by it.
+pub const LAUNCH_MAX_UTILISATION_BPS: u16 = 5_000;
+/// `sweep`'s slippage cap at launch, bps of the reference price (the hedge
+/// tests' 1%); the admin sets it with `set_lending_params`.
+pub const LAUNCH_SWEEP_SLIPPAGE_BPS: u16 = 100;
+
+// ---------------------------------------------------------------------------
+// Hedging (P10, P12), added 2026-12-02. The seed is frozen like the ones
+// above. Rules: `crate::hedge`, docs/hedge.md.
+// ---------------------------------------------------------------------------
+
+/// The hedge authority's PhUSD token account, one per margin account:
+/// `["hedge_phusd", margin_account]`, token authority = the hedge authority.
+/// Created by the first `rebalance_hedge` that moves margin.
+pub const HEDGE_PHUSD_SEED: &[u8] = b"hedge_phusd";
+/// Highest `hedge_margin` a row may ask, bps of the hedged notional (the
+/// calibration publishes up to 14,400 for an earnings night).
+pub const MAX_HEDGE_MARGIN_BPS: u16 = 50_000;
+/// Highest slippage cap of a hedge order, bps of the valuation price.
+pub const MAX_HEDGE_SLIPPAGE_BPS: u16 = 2_000;
+/// Highest fee `rebalance_hedge` pays its caller, bps of the notional traded.
+pub const MAX_REBALANCE_FEE_BPS: u16 = 100;
+/// Highest liquidation bonus, bps.
+pub const MAX_LIQ_BONUS_BPS: u16 = 2_000;
+/// Allowance for Phoenix's taker fee in the cost of a hedge trade, bps of
+/// the notional (mainnet charges 3.5 bps on equity perps, research wave 2).
+pub const TAKER_FEE_ALLOWANCE_BPS: u32 = 10;
+/// Smallest margin return, USDC atoms: two of Phoenix's $0.50 withdrawal
+/// fees, so that returning margin never costs the borrower more than it frees.
+pub const MIN_MARGIN_RETURN: u64 = 1_000_000;

@@ -63,7 +63,7 @@ use crate::registry::{
     credit_for_rows, exit_clock_rows, hedged_weight_for_rows, Level, Row, RowSet,
 };
 use crate::sessions::{Session, SessionError, SessionState};
-use crate::state::{Asset, ValuationKind};
+use crate::state::{Asset, ValuationKind, WeightTable};
 use crate::token_ext::{effective_multiplier, f64_bits_to_fixed_floor, parse_mint, ScaledUiAmount};
 
 /// Bits of a position's (and the view header's) `flags`.
@@ -92,6 +92,13 @@ pub mod flag {
     pub const ASSET_FROZEN: u16 = 1 << 10;
     /// View header only: the pool's `borrowing_paused` switch is on.
     pub const POOL_PAUSED: u16 = 1 << 11;
+    /// Health only: the band is saturated and this position has a short in
+    /// the hedge account, so the initial check gives it no hedge relief.
+    pub const HEDGE_WITHHELD: u16 = 1 << 12;
+    /// Health header only: no Phoenix accounts linked yet (`E` = 0, `H` = 0).
+    pub const NOT_LINKED: u16 = 1 << 13;
+    /// Health header only: the answer is a what-if (`view_health` session override).
+    pub const SESSION_OVERRIDE: u16 = 1 << 14;
     /// New borrowing against this asset is frozen; the reasons are the other bits.
     pub const BORROWING_FROZEN: u16 = 1 << 15;
 
@@ -448,8 +455,38 @@ pub fn token_value(
 pub struct ClockInputs {
     pub slot: u64,
     pub now: i64,
-    /// The exit clock at `now` (`sessions::session_state`).
+    /// The exit clock at `now` (`sessions::session_state`), or the forced
+    /// state of a what-if (see [`WhatIf`]).
     pub exit: Result<SessionState, SessionError>,
+    /// `Some` only in `view_health`'s session override; never set by an
+    /// instruction that changes state.
+    pub what_if: Option<WhatIf>,
+}
+
+/// A what-if of `view_health`: "what would the credit be in this session,
+/// at today's prices". The caller puts the forced session in
+/// [`ClockInputs::exit`] (no `PRE`, the same next session). Phoenix's
+/// regime at that hypothetical instant is not observable now, so the two
+/// clocks are taken to agree (internal pricing iff `WEEKEND`); everything
+/// else (prices, staleness, deviation, band, corporate actions, the asset's
+/// switches) is read as it is now. `event` adds the `EVENT` row to every
+/// asset (an earnings night).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WhatIf {
+    pub session: Session,
+    pub event: bool,
+}
+
+impl ClockInputs {
+    /// The exit clock at `now`, as every state-changing instruction uses it.
+    pub fn real(slot: u64, now: i64, exit: Result<SessionState, SessionError>) -> Self {
+        Self {
+            slot,
+            now,
+            exit,
+            what_if: None,
+        }
+    }
 }
 
 /// One position's valuation.
@@ -492,31 +529,79 @@ pub fn check_perp_link(asset: &Asset, entry: &PerpPriceEntry) -> Result<(), Vigi
 
 /// Credit of `value` with `hedged` micro-USD of it hedged: `w_hedged` on
 /// `min(value, hedged)`, the brackets on the rest. Floors only.
-fn credit(asset: &Asset, rows: RowSet, value: u64, hedged: u64, level: Level) -> u64 {
+pub fn credit_of(table: &WeightTable, rows: RowSet, value: u64, hedged: u64, level: Level) -> u64 {
     let covered = value.min(hedged);
-    let w = hedged_weight_for_rows(&asset.weights, rows, level).min(BPS);
+    let w = hedged_weight_for_rows(table, rows, level).min(BPS);
     let hedged_credit = mul_div_floor(covered, u64::from(w), u64::from(BPS));
-    let rest = credit_for_rows(&asset.weights, rows, value - covered, level);
+    let rest = credit_for_rows(table, rows, value - covered, level);
     // Each part is at most its slice, so the sum is at most `value`.
     hedged_credit.saturating_add(rest)
 }
 
-/// Value one position (spec 4.3): `V = (q / 10^d) * m * P`,
-/// `C = w_hedged * min(V, H) + brackets(max(V - H, 0))`, at `P_init` with
-/// initial weights and at `P_maint` with maintenance weights.
+/// A position valued before its hedge is applied: prices, values, the rows
+/// that apply and the flags ([`assess_position`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Assessed {
+    /// Multiplier the value uses, `floor(m * 10^12)`.
+    pub multiplier: u64,
+    /// `P_init` and `P_maint` in ticks of the perp.
+    pub init_ticks: u64,
+    pub maint_ticks: u64,
+    /// The same, micro-USD per share.
+    pub price_init: u64,
+    pub price_maint: u64,
+    /// Value at `P_init` and at `P_maint`, micro-USD.
+    pub value_init: u64,
+    pub value: u64,
+    pub rows: RowSet,
+    pub flags: u16,
+    pub record: MultiplierRecord,
+}
+
+impl Assessed {
+    /// Spec 4.3 with `hedged_init` and `hedged_maint` micro-USD of hedge
+    /// (the hedged notional at `P_init` and at `P_maint`).
+    pub fn with_hedge(&self, asset: &Asset, hedged_init: u64, hedged_maint: u64) -> PositionValue {
+        PositionValue {
+            multiplier: self.multiplier,
+            price_init: self.price_init,
+            price_maint: self.price_maint,
+            value_init: self.value_init,
+            value: self.value,
+            credit_init: credit_of(
+                &asset.weights,
+                self.rows,
+                self.value_init,
+                hedged_init,
+                Level::Initial,
+            ),
+            credit_maint: credit_of(
+                &asset.weights,
+                self.rows,
+                self.value,
+                hedged_maint,
+                Level::Maintenance,
+            ),
+            flags: self.flags,
+            record: self.record,
+        }
+    }
+}
+
+/// Price, value, rows and flags of one position (spec 4.3 to 4.6):
+/// `V = (q / 10^d) * m * P` at `P_init` and at `P_maint`.
 ///
 /// Errors (the instruction fails): perp link mismatch, a mint that does not
 /// parse or whose decimals differ from the asset's, an invalid multiplier,
 /// a price or value that overflows. Every other condition is a flag.
-pub fn value_position(
+pub fn assess_position(
     asset: &Asset,
     mint_data: &[u8],
     token_2022: bool,
     entry: &PerpPriceEntry,
     clock: &ClockInputs,
     amount: u64,
-    hedged_usd: u64,
-) -> Result<PositionValue, VigilError> {
+) -> Result<Assessed, VigilError> {
     check_perp_link(asset, entry)?;
     let mint = parse_mint(mint_data, token_2022).map_err(|_| VigilError::MintDataInvalid)?;
     if mint.decimals != asset.decimals {
@@ -543,12 +628,21 @@ pub fn value_position(
     let value_init = token_value(amount, m.for_value, price_init, asset.decimals)?;
     let value = token_value(amount, m.for_value, price_maint, asset.decimals)?;
 
-    let (rows, clock_flags) = combine_clocks(
-        clock.exit,
-        asset.event_active(clock.now),
-        entry.is_internal(),
-        prices.last_index_expired,
-    );
+    let event_active = asset.event_active(clock.now);
+    let (rows, clock_flags) = match clock.what_if {
+        None => combine_clocks(
+            clock.exit,
+            event_active,
+            entry.is_internal(),
+            prices.last_index_expired,
+        ),
+        Some(what_if) => combine_clocks(
+            clock.exit,
+            event_active || what_if.event,
+            what_if.session == Session::Weekend,
+            false,
+        ),
+    };
     let mut flags = prices.flags | clock_flags;
     if m.active || asset.corporate_action_active(clock.now) {
         flags |= flag::CORPORATE_ACTION;
@@ -559,17 +653,36 @@ pub fn value_position(
     if flags & flag::FREEZING != 0 {
         flags |= flag::BORROWING_FROZEN;
     }
-    Ok(PositionValue {
+    Ok(Assessed {
         multiplier: m.for_value,
+        init_ticks: prices.init_ticks,
+        maint_ticks: prices.maint_ticks,
         price_init,
         price_maint,
         value_init,
         value,
-        credit_init: credit(asset, rows, value_init, hedged_usd, Level::Initial),
-        credit_maint: credit(asset, rows, value, hedged_usd, Level::Maintenance),
+        rows,
         flags,
         record: m.record,
     })
+}
+
+/// Value one position (spec 4.3): `V = (q / 10^d) * m * P`,
+/// `C = w_hedged * min(V, H) + brackets(max(V - H, 0))`, at `P_init` with
+/// initial weights and at `P_maint` with maintenance weights, with the same
+/// `hedged_usd` at both levels ([`assess_position`] then
+/// [`Assessed::with_hedge`]; the health engine gives each level its own).
+pub fn value_position(
+    asset: &Asset,
+    mint_data: &[u8],
+    token_2022: bool,
+    entry: &PerpPriceEntry,
+    clock: &ClockInputs,
+    amount: u64,
+    hedged_usd: u64,
+) -> Result<PositionValue, VigilError> {
+    let assessed = assess_position(asset, mint_data, token_2022, entry, clock, amount)?;
+    Ok(assessed.with_hedge(asset, hedged_usd, hedged_usd))
 }
 
 #[cfg(test)]
@@ -1109,6 +1222,7 @@ mod tests {
             deviation_limit_bps: 100,
             band_margin_bps: 50,
             corporate_action_threshold_bps: 100,
+            hedge: crate::state::HedgeParams::default(),
         }
     }
 
@@ -1121,11 +1235,7 @@ mod tests {
     }
 
     fn clock(session: Session) -> ClockInputs {
-        ClockInputs {
-            slot: SLOT,
-            now: NOW,
-            exit: Ok(state(session, session, false)),
-        }
+        ClockInputs::real(SLOT, NOW, Ok(state(session, session, false)))
     }
 
     #[test]
