@@ -1,0 +1,12 @@
+export * from "./accounts.ts";
+export * from "./credit.ts";
+export * from "./generated.ts";
+export * from "./instructions.ts";
+export * from "./lending.ts";
+export * from "./pda.ts";
+export * from "./units.ts";
+export * from "./view-collateral.ts";
+export {
+  MAINNET_USDC_MINT,
+  PHOENIX_PROGRAM_ID,
+} from "../../../scripts/g0-mainnet/src/constants.ts";
