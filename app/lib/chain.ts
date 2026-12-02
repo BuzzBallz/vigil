@@ -14,6 +14,7 @@ import {
 import type { Address, MaybeEncodedAccount } from "@solana/kit";
 import {
   MAINNET_USDC_MINT,
+  PHOENIX_PROGRAM_ID,
   PROGRAM_ID,
   buyingPower,
   decodeAsset,
@@ -21,10 +22,13 @@ import {
   decodeLenderPosition,
   decodePool,
   decodeViewCollateral,
+  deriveAddresses,
   deriveAllowed,
   deriveAssociatedTokenAccount,
   deriveAsset,
   deriveCalendar,
+  deriveEscrow,
+  deriveTradePhusd,
   deriveLenderPosition,
   deriveMarginAccount,
   derivePool,
@@ -35,6 +39,7 @@ import {
 import type {
   Asset,
   BuyingPower,
+  DerivedAddresses,
   LenderAccounts,
   LenderPosition,
   MarginAccount,
@@ -195,5 +200,71 @@ export async function fetchLender(owner: Address): Promise<LenderState | null> {
       usdcVault: pool.usdcVault,
       lenderUsdc: lenderUsdc.address,
     },
+  };
+}
+
+export interface Collateral {
+  readonly assetAddress: Address;
+  readonly asset: Asset;
+  readonly source: Address;
+  readonly escrow: Address;
+}
+
+export interface BorrowerState {
+  readonly pool: Pool;
+  readonly derived: DerivedAddresses;
+  readonly allowed: Address;
+  readonly tradePhusd: Address;
+  /** Null until `open_margin_account`. */
+  readonly margin: MarginAccount | null;
+  /** Both Phoenix trader accounts exist: `link_phoenix` can run. */
+  readonly phoenixReady: boolean;
+  /** The listed assets among `mints`, with the owner's source account and the escrow of each. */
+  readonly collaterals: readonly Collateral[];
+}
+
+/** What the borrower still has to do. Null: no pool. */
+export async function fetchBorrower(
+  owner: Address,
+  mints: readonly string[],
+): Promise<BorrowerState | null> {
+  const { account: pool } = await fetchPool();
+  if (pool === null) {
+    return null;
+  }
+  const derived = await deriveAddresses(programId, pool.usdcMint, owner);
+  const [{ account: margin }, traders, allowed, tradePhusd, assets] = await Promise.all([
+    fetchMarginAccount(owner),
+    fetchEncodedAccounts(rpc(), [derived.tradeTrader.address, derived.hedgeTrader.address]),
+    deriveAllowed(programId, derived.pool.address, owner),
+    deriveTradePhusd(programId, derived.marginAccount.address),
+    fetchAssets(mints),
+  ]);
+  const collaterals = await Promise.all(
+    assets.flatMap((fetched) =>
+      fetched.account === null
+        ? []
+        : [
+            (async (asset: Asset): Promise<Collateral> => ({
+              assetAddress: fetched.address,
+              asset,
+              source: (await deriveAssociatedTokenAccount(owner, asset.mint, asset.tokenProgram))
+                .address,
+              escrow: (await deriveEscrow(programId, derived.marginAccount.address, asset.mint))
+                .address,
+            }))(fetched.account),
+          ],
+    ),
+  );
+  return {
+    pool,
+    derived,
+    allowed: allowed.address,
+    tradePhusd: tradePhusd.address,
+    margin,
+    phoenixReady: traders.every(
+      (trader) => trader.exists && trader.programAddress === PHOENIX_PROGRAM_ID,
+    ),
+    collaterals,
   };
 }
