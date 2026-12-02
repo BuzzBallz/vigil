@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { WalletButton, WalletProvider } from "../components/wallet.tsx";
@@ -15,7 +16,11 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
       <body>
         <WalletProvider>
           <header>
-            <strong>Vigil</strong>
+            <nav>
+              <strong>Vigil</strong>
+              <Link href="/">Home</Link>
+              <Link href="/risk">Risk</Link>
+            </nav>
             <WalletButton />
           </header>
           <main>{children}</main>

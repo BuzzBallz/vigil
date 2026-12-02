@@ -1,14 +1,16 @@
-import { createSolanaRpc, fetchEncodedAccount } from "@solana/kit";
+import { address, createSolanaRpc, fetchEncodedAccount, fetchEncodedAccounts } from "@solana/kit";
 import type { Address } from "@solana/kit";
 import {
   MAINNET_USDC_MINT,
   PROGRAM_ID,
+  decodeAsset,
   decodeMarginAccount,
   decodePool,
+  deriveAsset,
   deriveMarginAccount,
   derivePool,
 } from "@vigil/client";
-import type { MarginAccount, Pool } from "@vigil/client";
+import type { Asset, MarginAccount, Pool } from "@vigil/client";
 
 function rpc(): ReturnType<typeof createSolanaRpc> {
   const url = process.env.NEXT_PUBLIC_RPC_URL;
@@ -41,4 +43,20 @@ export async function fetchMarginAccount(owner: Address): Promise<Fetched<Margin
   const pool = await derivePool(programId, MAINNET_USDC_MINT);
   const margin = await deriveMarginAccount(programId, pool.address, owner);
   return fetchDecoded(margin.address, decodeMarginAccount);
+}
+
+/** The listed Asset of each collateral mint (null: not listed), in the order of `mints`. */
+export async function fetchAssets(mints: readonly string[]): Promise<Fetched<Asset>[]> {
+  const pool = await derivePool(programId, MAINNET_USDC_MINT);
+  const derived = await Promise.all(
+    mints.map((mint) => deriveAsset(programId, pool.address, address(mint))),
+  );
+  const encoded = await fetchEncodedAccounts(
+    rpc(),
+    derived.map((pda) => pda.address),
+  );
+  return encoded.map((account) => ({
+    address: account.address,
+    account: account.exists ? decodeAsset(account.data) : null,
+  }));
 }
