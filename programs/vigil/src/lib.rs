@@ -2,8 +2,9 @@
 //!
 //! This is the seed of the program, limited to what gate G0 has to prove:
 //! that a program of ours, compiled to SBF, can own Phoenix trader accounts
-//! through PDAs and operate them by CPI. There is no health engine and no
-//! lending maths yet, so every instruction that moves pool funds or signs
+//! through PDAs and operate them by CPI. There is no health engine yet (the
+//! lending maths came with P01, below), so every instruction that moves pool
+//! funds to Phoenix or signs
 //! for a PDA is restricted to the pool admin; the health checks that will
 //! replace that restriction are plan items P07 to P10.
 //!
@@ -26,6 +27,12 @@
 //! Valuation (P05; P06 two clocks and `CORPORATE_ACTION`): Phoenix's own
 //! price read from its `PerpAssetMap`, the guards, the bracketed credit;
 //! `refresh_asset` and the read-only `view_collateral`. No new seed.
+//!
+//! Lender pool (P01, gate G4): `lend`, `redeem`, `accrue`, the rate curve,
+//! the insurance reserve, the caps, the two-step admin transfer, debt shares
+//! in the margin account (`lending` holds the rules and the seams of the
+//! borrowing slice):
+//! - lender position `["lender", pool, owner]`
 
 use anchor_lang::prelude::*;
 
@@ -33,6 +40,7 @@ pub mod constants;
 pub mod error;
 pub mod events;
 pub mod instructions;
+pub mod lending;
 pub mod phoenix;
 pub mod registry;
 pub mod sessions;
@@ -41,7 +49,7 @@ pub mod token_ext;
 pub mod valuation;
 
 pub use instructions::*;
-pub use state::{AssetStatus, TimeWindow, WeightTable};
+pub use state::{AssetStatus, LendingParams, TimeWindow, WeightTable};
 
 // Public key of target/deploy/vigil-keypair.json, the keypair `cargo build-sbf`
 // generated for this spike. Replace it together with the keypair before any
@@ -285,8 +293,42 @@ pub mod vigil {
         instructions::valuation::handle_view_collateral(ctx)
     }
 
-    /// Anyone: reallocate a version 1 margin account to the current layout.
+    /// Anyone: reallocate a version 1 or 2 margin account to the current layout.
     pub fn migrate_margin_account(ctx: Context<MigrateMarginAccount>) -> Result<()> {
         instructions::migrate_margin_account::handle_migrate_margin_account(ctx)
+    }
+
+    // -- Lender pool ----------------------------------------------------------
+
+    /// Lender: move `amount` USDC atoms into the pool for shares (allowlist
+    /// while guarded; refused while `deposits_paused` or above the cap).
+    pub fn lend(ctx: Context<LenderFlow>, amount: u64) -> Result<()> {
+        instructions::lender::handle_lend(ctx, amount)
+    }
+
+    /// Lender: burn `shares` for USDC, limited by the cash in the pool
+    /// account. Never paused, never allowlisted, never capped.
+    pub fn redeem(ctx: Context<LenderFlow>, shares: u128) -> Result<()> {
+        instructions::lender::handle_redeem(ctx, shares)
+    }
+
+    /// Anyone: accrue interest up to the Clock's timestamp.
+    pub fn accrue(ctx: Context<PoolCaller>) -> Result<()> {
+        instructions::lender::handle_accrue(ctx)
+    }
+
+    /// Admin: propose a new admin (the default key cancels the proposal).
+    pub fn propose_admin(ctx: Context<SetPoolSwitches>, new_admin: Pubkey) -> Result<()> {
+        instructions::pool_admin::handle_propose_admin(ctx, new_admin)
+    }
+
+    /// The proposed admin: take over the pool.
+    pub fn accept_admin(ctx: Context<PoolCaller>) -> Result<()> {
+        instructions::lender::handle_accept_admin(ctx)
+    }
+
+    /// Admin: rate curve, reserve factor and caps.
+    pub fn set_lending_params(ctx: Context<SetPoolSwitches>, params: LendingParams) -> Result<()> {
+        instructions::pool_admin::handle_set_lending_params(ctx, params)
     }
 }

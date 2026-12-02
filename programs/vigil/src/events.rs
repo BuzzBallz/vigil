@@ -202,3 +202,60 @@ pub struct MultiplierRefreshed {
     /// `corporate_action_multiplier` after the refresh.
     pub corporate_action_multiplier: u64,
 }
+
+// ---------------------------------------------------------------------------
+// Lender pool (P01), 2026-12-02. Amounts in USDC atoms unless stated.
+// ---------------------------------------------------------------------------
+
+#[event]
+pub struct Lent {
+    pub pool: Pubkey,
+    pub lender: Pubkey,
+    pub amount: u64,
+    /// Shares minted.
+    pub shares: u128,
+    /// The lender's shares after the deposit.
+    pub position_shares: u128,
+}
+
+#[event]
+pub struct Redeemed {
+    pub pool: Pubkey,
+    pub lender: Pubkey,
+    /// Shares burned.
+    pub shares: u128,
+    /// USDC paid out.
+    pub amount: u64,
+    /// The lender's shares after the redemption.
+    pub position_shares: u128,
+}
+
+/// The books after `accrue` (the instruction; accruals made inside other
+/// instructions emit nothing). Units as in `Ledger`.
+#[event]
+pub struct PoolAccrued {
+    pub pool: Pubkey,
+    pub ledger: crate::state::Ledger,
+}
+
+#[event]
+pub struct AdminProposed {
+    pub pool: Pubkey,
+    pub admin: Pubkey,
+    /// Default key = proposal cancelled.
+    pub pending_admin: Pubkey,
+}
+
+#[event]
+pub struct AdminTransferred {
+    pub pool: Pubkey,
+    pub old_admin: Pubkey,
+    pub new_admin: Pubkey,
+}
+
+#[event]
+pub struct LendingParamsSet {
+    pub pool: Pubkey,
+    pub old: crate::state::LendingParams,
+    pub new: crate::state::LendingParams,
+}

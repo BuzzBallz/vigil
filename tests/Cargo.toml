@@ -57,6 +57,10 @@ path = "perp_asset_map.rs"
 name = "valuation"
 path = "valuation.rs"
 
+[[test]]
+name = "pool"
+path = "pool.rs"
+
 [dependencies]
 anchor-lang = { workspace = true }
 # Decompresses the PerpAssetMap fixture (tests/src/pam.rs).

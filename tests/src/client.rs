@@ -8,8 +8,8 @@ use phoenix_cpi::{
 use solana_instruction::Instruction;
 use solana_pubkey::Pubkey;
 use vigil::constants::{
-    ALLOWED_SEED, ASSET_SEED, CALENDAR_SEED, ESCROW_SEED, HEDGE_SEED, MARGIN_SEED, POOL_PHUSD_SEED,
-    POOL_SEED, POOL_USDC_SEED, TRADE_PHUSD_SEED, TRADE_SEED,
+    ALLOWED_SEED, ASSET_SEED, CALENDAR_SEED, ESCROW_SEED, HEDGE_SEED, LENDER_SEED, MARGIN_SEED,
+    POOL_PHUSD_SEED, POOL_SEED, POOL_USDC_SEED, TRADE_PHUSD_SEED, TRADE_SEED,
 };
 use vigil::OrderSide;
 
@@ -710,4 +710,94 @@ pub fn view_collateral(world: &World, owner: &Pubkey, mints: &[Pubkey]) -> Instr
             .push(solana_instruction::AccountMeta::new_readonly(*mint, false));
     }
     ix
+}
+
+// ---------------------------------------------------------------------------
+// Lender pool.
+// ---------------------------------------------------------------------------
+
+/// `["lender", pool, owner]`.
+pub fn lender_position_address(pool: &Pubkey, owner: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[LENDER_SEED, pool.as_ref(), owner.as_ref()], &vigil::ID).0
+}
+
+fn lender_flow(
+    world: &World,
+    lender: &Pubkey,
+    lender_usdc: &Pubkey,
+) -> vigil::accounts::LenderFlow {
+    let pool = PoolKeys::derive(&world.usdc_mint);
+    vigil::accounts::LenderFlow {
+        lender: *lender,
+        pool: pool.pool,
+        lender_position: lender_position_address(&pool.pool, lender),
+        allowed: allowed_address(&pool.pool, lender),
+        usdc_mint: world.usdc_mint,
+        usdc_vault: pool.usdc_vault,
+        lender_usdc: *lender_usdc,
+        token_program: SPL_TOKEN_PROGRAM_ID,
+        system_program: SYSTEM_PROGRAM_ID,
+    }
+}
+
+/// `lend(amount)` from `lender_usdc`, a USDC token account the lender owns.
+pub fn lend(world: &World, lender: &Pubkey, lender_usdc: &Pubkey, amount: u64) -> Instruction {
+    instruction(
+        lender_flow(world, lender, lender_usdc),
+        vigil::instruction::Lend { amount },
+    )
+}
+
+/// `redeem(shares)` into `lender_usdc`.
+pub fn redeem(world: &World, lender: &Pubkey, lender_usdc: &Pubkey, shares: u128) -> Instruction {
+    instruction(
+        lender_flow(world, lender, lender_usdc),
+        vigil::instruction::Redeem { shares },
+    )
+}
+
+pub fn accrue(world: &World, caller: &Pubkey) -> Instruction {
+    instruction(
+        vigil::accounts::PoolCaller {
+            caller: *caller,
+            pool: pool_of(world),
+        },
+        vigil::instruction::Accrue {},
+    )
+}
+
+pub fn accept_admin(world: &World, caller: &Pubkey) -> Instruction {
+    instruction(
+        vigil::accounts::PoolCaller {
+            caller: *caller,
+            pool: pool_of(world),
+        },
+        vigil::instruction::AcceptAdmin {},
+    )
+}
+
+pub fn propose_admin(world: &World, admin: &Pubkey, new_admin: &Pubkey) -> Instruction {
+    instruction(
+        vigil::accounts::SetPoolSwitches {
+            admin: *admin,
+            pool: pool_of(world),
+        },
+        vigil::instruction::ProposeAdmin {
+            new_admin: *new_admin,
+        },
+    )
+}
+
+pub fn set_lending_params(
+    world: &World,
+    admin: &Pubkey,
+    params: vigil::LendingParams,
+) -> Instruction {
+    instruction(
+        vigil::accounts::SetPoolSwitches {
+            admin: *admin,
+            pool: pool_of(world),
+        },
+        vigil::instruction::SetLendingParams { params },
+    )
 }

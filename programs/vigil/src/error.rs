@@ -156,6 +156,33 @@ pub enum VigilError {
     ValuationAccountsMismatch,
     #[msg("A valuation guard is above 10,000 bps")]
     InvalidValuationGuard,
+    // Added with the lender pool (P01), 2026-12-02. Append only.
+    #[msg("Rate curve: kink must be 1 to 9,999 bps and the rate at full utilisation at most 10,000 bps")]
+    InvalidRateCurve,
+    #[msg("Reserve factor is above 10,000 bps")]
+    ReserveFactorAboveOne,
+    #[msg("A cap is above the program's limit of 10,000,000 USDC")]
+    CapAboveLimit,
+    #[msg("Lending is paused for the pool")]
+    LendingPaused,
+    #[msg("Lending would take the lenders' assets above the pool's maximum total lent")]
+    LendCapExceeded,
+    #[msg("Amount too small: no share would be minted or no USDC paid out")]
+    ZeroShares,
+    #[msg("Redemption exceeds the shares held")]
+    InsufficientShares,
+    #[msg("Not enough USDC in the pool account; the amount available is in the logs")]
+    InsufficientPoolCash,
+    #[msg("Account is not this owner's lender position in this pool")]
+    LenderPositionInvalid,
+    #[msg("Borrowing is paused for the pool")]
+    BorrowingPaused,
+    #[msg("New debt would exceed the margin account's debt cap")]
+    AccountDebtCapExceeded,
+    #[msg("New debt would exceed the pool's total debt cap")]
+    TotalDebtCapExceeded,
+    #[msg("Signer is not the proposed pool admin")]
+    NotPendingAdmin,
 }
 
 impl From<crate::sessions::SessionError> for VigilError {

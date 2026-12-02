@@ -1607,8 +1607,11 @@ fn account_sizes_are_the_ones_the_interface_documents() {
     assert_eq!(
         sizes,
         [
-            ("Pool", 322),
-            ("MarginAccount", 510),
+            // 322 and 510 before the lender pool (P01): `Pool` gained
+            // `pending_admin`, `lending` and `ledger`; `MarginAccount` gained
+            // `debt_shares` (layout version 3). tests/pool.rs pins the rest.
+            ("Pool", 468),
+            ("MarginAccount", 526),
             ("Asset", 508),
             ("Calendar", 311),
             ("Allowed", 73),

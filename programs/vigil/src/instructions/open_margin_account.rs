@@ -84,6 +84,7 @@ pub fn handle_open_margin_account(ctx: Context<OpenMarginAccount>) -> Result<()>
     margin.trade_phusd_bump = ctx.bumps.trade_phusd;
     margin.layout_version = MARGIN_LAYOUT_VERSION;
     margin.positions = [CollateralPosition::default(); crate::constants::MAX_COLLATERAL_POSITIONS];
+    margin.debt_shares = 0;
 
     emit!(MarginAccountOpened {
         margin_account: margin_key,

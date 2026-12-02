@@ -2,7 +2,9 @@
 
 State of the program on 2026-12-02 (G0 instructions, then the collateral side: registry, calendar,
 escrow, allowlist; then valuation: Phoenix's price read on chain, guards, two clocks, corporate
-actions, bracketed credit, `view_collateral`), for whoever writes the TypeScript client. Generated from
+actions, bracketed credit, `view_collateral`; then the lender pool: `lend`, `redeem`, `accrue`,
+rate curve, insurance reserve, caps, two-step admin transfer, debt shares in the margin account),
+for whoever writes the TypeScript client. Generated from
 `docs/contracts/vigil.idl.json` (account order, flags, PDA seeds, arguments, errors, events,
 discriminators), then completed by hand where the IDL is silent: who may call, remaining accounts,
 the derivations Anchor cannot express, compute units. `tests/idl.rs` rebuilds the IDL from the code
@@ -33,6 +35,12 @@ arguments are meant to stay. Known consequence: Phoenix's $0.50 withdrawal fee m
 return less than was funded, so on mainnet a margin account that was ever funded cannot withdraw
 collateral under the interim rule (the fixture has no fee).
 
+**`fund_trade` and `defund` create and repay no debt** (lender pool, 2026-12-02). They move pool
+USDC out of and back into the pool's USDC account outside the pool's books: `pool.ledger.cash`
+does not change, no debt share is issued. While USDC sits on Phoenix that way, `redeem` is limited
+by the USDC actually in the account (see "Lender pool"). The borrowing slice replaces them by
+`borrow` and `repay`, which call `lending::add_debt` and `lending::reduce_debt`.
+
 ## Addresses
 
 ### Vigil PDAs (seeds frozen: mainnet Phoenix accounts are tied to them)
@@ -50,11 +58,13 @@ collateral under the interim rule (the fixture has no fee).
 | calendar (one per pool) | `"calendar"`, pool | Vigil |
 | escrow token account (one per margin account and mint) | `"escrow"`, margin_account, mint | Vigil |
 | allowlist entry | `"allowed"`, pool, owner | Vigil |
+| lender position (one per lender) | `"lender"`, pool, owner | Vigil |
 
 Seeds are UTF-8 bytes, keys are 32 raw bytes. `scripts/g0-mainnet/pda-vectors.json` holds test
 vectors for the first seven; `tests/pda_vectors.rs` and a Vitest test check both implementations.
-The last four (added 2026-12-02) are frozen by `tests/collateral_pda_vectors.rs` (literal addresses
+The next four (added 2026-12-02) are frozen by `tests/collateral_pda_vectors.rs` (literal addresses
 for the mainnet USDC pool under the spike's program id); there is no TypeScript vector for them yet.
+The lender position seed (lender pool, 2026-12-02) is frozen from now on; it has no vector yet.
 The escrow is a token account of the asset's token program whose token **authority** is the margin
 account PDA; its address is the Vigil PDA above, not an associated token account.
 
@@ -124,7 +134,11 @@ Creates the pool for one USDC mint, its USDC vault and its PhUSD transit account
 pool PDA). The signer must be the program's upgrade authority and becomes `pool.admin`. A program
 deployed `--final` (no upgrade authority) can never create a pool. The pool starts **guarded**
 (`guarded = true`, allowlist required), with `deposits_paused = borrowing_paused = false` and no
-risk parameters (`risk_params_version = 0`). Discriminator `74e9c7cc739fab24`.
+risk parameters (`risk_params_version = 0`). Since the lender pool it also writes the launch lending
+parameters (`max_total_lent` 200 USDC, both debt caps 0, curve 2% + 10% to a kink at 80% + 60%
+above it, reserve factor 10%: "Lender pool" below), empty books (`borrow_index = 10^18`,
+`last_accrual_ts` = the Clock's `unix_timestamp`) and no pending admin. Accounts and arguments
+unchanged. Discriminator `74e9c7cc739fab24`.
 
 | # | Account | w | s | Derivation / rule |
 |---|---|---|---|---|
@@ -148,8 +162,8 @@ exists. Event: `PoolInitialized`.
 
 ### `open_margin_account()` — any allowlisted wallet (any wallet when the pool is not guarded), once per pool
 
-Creates the caller's margin account (layout version 2, eight empty collateral positions) and the
-trade authority's PhUSD token account. While `pool.guarded`, the owner's `Allowed` account must
+Creates the caller's margin account (layout version 3: eight empty collateral positions,
+`debt_shares = 0`) and the trade authority's PhUSD token account. While `pool.guarded`, the owner's `Allowed` account must
 exist (6034 `NotAllowlisted` otherwise). Discriminator `fb3636e9b47dcb6b`.
 
 | # | Account | w | s | Derivation / rule |
@@ -365,14 +379,16 @@ read and no health is computed here; the seams for the next slice are listed at 
 
 `guarded: bool`, `deposits_paused: bool`, `borrowing_paused: bool`, `risk_params_version: u32`,
 `risk_params_hash: [u8; 32]`, appended after `phusd_transit_bump`. `borrowing_paused` is stored now
-and enforced by the borrowing slice. There is no switch that pauses withdrawals.
+and enforced by the borrowing slice. There is no switch that pauses withdrawals. Since the lender
+pool, `deposits_paused` also blocks `lend` (6077) and `borrowing_paused` is checked by
+`Pool::add_debt` (6083); neither ever blocks `redeem` or a repayment.
 
 ### Accounts
 
 | Account | Discriminator | Size (bytes, with discriminator) | Content |
 |---|---|---|---|
-| `Pool` | `f19a6d0411b16dbc` | 322 | as above |
-| `MarginAccount` | `85dcadd5b3d32bee` | 510 (version 2); 189 (version 1) | G0 fields, then `layout_version: u8` (2), `positions: [CollateralPosition { mint, amount }; 8]` (empty slot: default mint, 0) |
+| `Pool` | `f19a6d0411b16dbc` | 468 (322 before the lender pool) | as above, then (lender pool, appended) `pending_admin: pubkey, lending: LendingParams, ledger: Ledger` |
+| `MarginAccount` | `85dcadd5b3d32bee` | 526 (version 3); 510 (version 2); 189 (version 1) | G0 fields, then `layout_version: u8` (3), `positions: [CollateralPosition { mint, amount }; 8]` (empty slot: default mint, 0), then (version 3) `debt_shares: u128` |
 | `Asset` | `eab4f1fc8be0a008` | 508 (478 before the valuation slice) | `pool, mint, token_program, decimals, class, issuer_id: u16, valuation, perp, status, cap_raw, total_escrowed_raw, params_version: u32, weights, event_windows: [TimeWindow; 8], event_window_count: u8, corporate_action: TimeWindow, bump`, then (valuation, appended) `last_multiplier: u64, corporate_action_until: i64, corporate_action_multiplier: u64, deviation_limit_bps: u16, band_margin_bps: u16, corporate_action_threshold_bps: u16` |
 | `Calendar` | `9df0ba39d593972e` | 311 | `pool, first_day, last_day, closure_count, early_close_count, closures: [u32; 48], early_closes: [u32; 16], revision: u32, bump` |
 | `Allowed` | `de9ed0cca806d147` | 73 | `pool, owner, bump` |
@@ -489,7 +505,7 @@ Discriminator `9c838e7492f7a278`.
 |---|---|---|---|---|
 | 0 | `owner` | w | s | payer of the escrow's rent on first deposit |
 | 1 | `pool` | | | PDA `["pool", usdc_mint]` |
-| 2 | `margin_account` | w | | PDA `["margin", pool, owner]`, layout version 2 |
+| 2 | `margin_account` | w | | PDA `["margin", pool, owner]`, layout version 3 |
 | 3 | `allowed` | | | PDA `["allowed", pool, owner]`; may not exist; read only while `pool.guarded` |
 | 4 | `asset` | w | | PDA `["asset", pool, mint]`; may not exist (then 6030) |
 | 5 | `mint` | | | the asset's mint |
@@ -499,7 +515,7 @@ Discriminator `9c838e7492f7a278`.
 | 9 | `system_program` | | | System |
 
 Checks, in order: `amount > 0` (6000); pool deposits not paused (6033); allowlisted if guarded
-(6034); margin layout version 2 (6047; a version 1 account fails earlier with Anchor 3003
+(6034); margin layout version 3 (6047; a version 1 or 2 account fails earlier with Anchor 3003
 `AccountDidNotDeserialize`: call `migrate_margin_account`); asset listed (6030), not delisted
 (6032), deposits not paused (6031); `total_escrowed_raw + amount ≤ cap_raw` (6042); token program
 (6036); mint owned by the asset's token program (6035), parses (6037), no transfer-hook program
@@ -526,25 +542,28 @@ A position that reaches 0 frees its slot; the escrow account stays open. Discrim
 | 6 | `escrow` | w | | PDA `["escrow", margin_account, mint]` |
 | 7 | `token_program` | | | must equal `asset.token_program` |
 
-Checks, in order: `amount > 0` (6000); layout version 2 (6047); interim funding condition (6045);
+Checks, in order: `amount > 0` (6000); layout version 3 (6047); interim funding condition (6045);
 a position of the mint holding at least `amount` (6044); destination (6046); escrow valid (6041),
 not frozen (6040). Errors also 6003, 6030 (`asset.mint` ≠ `mint`), 6036, Anchor 2006 if signed by
 another wallet. Event: `CollateralWithdrawn`.
 
 ### `migrate_margin_account()` — anyone
 
-Reallocates a version 1 margin account (the G0 layout, 189 bytes) to version 2 (510 bytes): the
-payer tops up the rent, the G0 fields are kept byte for byte, `layout_version = 2`, positions
-empty. Discriminator `707996058631057d`.
+Reallocates a version 1 margin account (the G0 layout, 189 bytes) or a version 2 one (collateral
+side, 510 bytes, recognised by its length and its layout byte, 2) to version 3 (526 bytes): the
+payer tops up the rent, every existing byte is kept except the layout byte (now 3), the added
+bytes are zero (version 1: empty positions; both: `debt_shares = 0`). Discriminator
+`707996058631057d`.
 
 | # | Account | w | s | Derivation / rule |
 |---|---|---|---|---|
 | 0 | `payer` | w | s | pays the added rent |
 | 1 | `pool` | | | PDA `["pool", usdc_mint]` |
 | 2 | `owner` | | | any key: the margin account's owner |
-| 3 | `margin_account` | w | | PDA `["margin", pool, owner]`; owned by Vigil, 189 bytes, `MarginAccount` discriminator, pool and owner fields matching |
+| 3 | `margin_account` | w | | PDA `["margin", pool, owner]`; owned by Vigil, 189 bytes, or 510 bytes with layout byte 2, `MarginAccount` discriminator, pool and owner fields matching |
 
-Errors: 6048 (already version 2), 6049 (anything else). Event: `MarginAccountMigrated`.
+Errors: 6048 (already version 3), 6049 (anything else; its message still says "version 1": error
+messages are left as they were). Event: `MarginAccountMigrated`.
 
 ### The exit clock and the credit function (pure functions)
 
@@ -649,7 +668,7 @@ Values every collateral position of a margin account and returns the result with
 | # | Account | w | s | Derivation / rule |
 |---|---|---|---|---|
 | 0 | `pool` | | | PDA `["pool", usdc_mint]` |
-| 1 | `margin_account` | | | PDA `["margin", pool, margin_account.owner]`, `margin_account.pool` = pool, layout version 2 (6047) |
+| 1 | `margin_account` | | | PDA `["margin", pool, margin_account.owner]`, `margin_account.pool` = pool, layout version 3 (6047) |
 | 2 | `calendar` | | | PDA `["calendar", pool]` |
 | 3 | `perp_asset_map` | | | `pool.perp_asset_map`, owned by Phoenix (6069) |
 | 4.. | `asset_k`, `mint_k` | | | remaining accounts: one pair per position whose mint is not the default key, in slot order (k = 0, 1, …); `asset_k` owned by Vigil with `pool` = pool and `mint` = the position's mint (6030); `mint_k` = `asset_k.mint` (6072), owned by its token program (6035). Exactly one pair per position (6072) |
@@ -690,6 +709,147 @@ clock, amount, hedged_usd)` is the pure function the health engine calls (hedged
 hedge account); `BAND_SATURATED` withholds hedge relief; `BORROWING_FROZEN` and its reasons gate
 borrowing and (for `CORPORATE_ACTION`) collateral withdrawal; the interim withdrawal rule of
 "Scaffolding status" is still in force.
+
+## Lender pool (2026-12-02): lend, redeem, accrue, reserve, caps, admin transfer, debt shares
+
+Plan item P01 (gate G4, "pool invariants"). Rules in `programs/vigil/src/lending.rs` (plain
+functions, unit and property tests in `lending/tests.rs`), instructions in
+`instructions/lender.rs` and `instructions/pool_admin.rs`; receipt `docs/pool.md`. One new PDA:
+the lender position `["lender", pool, owner]` (frozen from now on).
+
+### Units and the books
+
+All amounts are USDC atoms (micro-USDC, `u64` on the wire). `WAD` = 10^18.
+
+| Field (`pool.ledger`, type `Ledger`) | Type | Meaning |
+|---|---|---|
+| `cash` | u64 | USDC the books hold in the pool's USDC account: lent in − redeemed − borrowed + repaid. A direct transfer to the account (a donation) is **not** counted; `fund_trade` / `defund` do not touch it |
+| `total_shares` | u128 | lender shares outstanding = Σ `LenderPosition.shares` |
+| `total_debt_shares` | u128 | debt shares outstanding = Σ `MarginAccount.debt_shares` |
+| `borrow_index` | u128 | × `WAD`; `WAD` at `init_pool`; only grows |
+| `reserve_scaled` | u128 | insurance reserve, atoms × `WAD` |
+| `last_accrual_ts` | i64 | Clock `unix_timestamp` of the last accrual |
+
+| Quantity | Formula |
+|---|---|
+| debt (exact, atoms × `WAD`) | `total_debt_shares · borrow_index` |
+| one account's debt | `ceil(debt_shares · borrow_index / WAD)` atoms |
+| lenders' assets `A` (atoms × `WAD`) | `cash · WAD + debt − reserve_scaled` (never negative: proven and property-tested) |
+| share value | `(A / WAD + 1) / (total_shares + 1000)` atoms per share: 1,000 virtual shares, 1 virtual atom |
+| utilisation `U` | `debt / (cash · WAD + debt)`, × `WAD`, rounded up; 0 when both are 0; always in [0, 1] |
+| borrow rate (bps per year × `WAD`) | `base + below · min(U, k) / k + above · max(U − k, 0) / (1 − k)`, `k` = kink, rounded up |
+| accrual over `dt` seconds | `index += ceil(index · rate · dt / (10,000 · 31,536,000 · WAD))`; `reserve_scaled += floor(total_debt_shares · Δindex · reserve_factor / 10,000)` |
+
+`accrue` runs at the start of `lend`, `redeem`, `set_lending_params` and of every debt function.
+Nothing changes when the Clock's timestamp is not after `last_accrual_ts` (twice in one second, or
+a clock going back). Interest compounds at each accrual (simple interest between two).
+
+### Rounding: every rounding favours the pool
+
+| Where | Rule |
+|---|---|
+| `lend` | shares minted = `floor(amount · (S + 1000) / (ceil(A) + 1))` |
+| `redeem` | USDC paid = `floor(shares · (floor(A) + 1) / (S + 1000))` |
+| new debt (`add_debt`) | debt shares issued = `ceil(amount · WAD / index)` |
+| repayment (`reduce_debt`) | paying at least `ceil(debt)` applies exactly `ceil(debt)` and clears every share; paying less burns `floor(amount · WAD / index)` shares (the debt forgiven rounds down) |
+| an account's debt | rounded up |
+| accrual | utilisation, rate and index growth rounded up; the reserve's share rounded down (the remainder stays with the lenders) |
+
+First-deposit inflation attack: (1) donations do not move the share price, since the books ignore
+them; (2) the 1,000 virtual shares against 1 virtual atom bound what rounding can take from a
+depositor to one share's worth, and raising that worth through interest costs the attacker 1,000
+times what the victim can lose. A `lend` that would mint 0 shares, or a `redeem` that would pay 0,
+is refused (6079) rather than taking the funds.
+
+### Parameters (`pool.lending`, type `LendingParams`) and bounds
+
+`LendingParams { curve: RateCurve { base_rate_bps: u16, slope_below_bps: u16,
+kink_utilisation_bps: u16, slope_above_bps: u16 }, reserve_factor_bps: u16, max_total_lent: u64,
+max_total_debt: u64, max_debt_per_account: u64 }`.
+
+| Bound (checked by `set_lending_params`) | Error |
+|---|---|
+| `1 ≤ kink_utilisation_bps ≤ 9,999` | 6074 |
+| `base + slope_below + slope_above ≤ 10,000` bps per year (the rate at 100% utilisation) | 6074 |
+| `reserve_factor_bps ≤ 10,000` | 6075 |
+| each cap ≤ 10,000,000 USDC (`CAP_LIMIT` = 10^13 atoms) | 6076 |
+
+Launch values (`init_pool`): base 200, below 1,000, kink 8,000, above 6,000 (2% at 0, 12% at the
+kink, 72% at 100%), reserve factor 1,000, `max_total_lent` 200 USDC, `max_total_debt` 0,
+`max_debt_per_account` 0 (no borrowing until the admin sets them).
+
+**Caps.** `lend` is refused (6078) when `ceil(A) + amount > max_total_lent`; new debt is refused when
+the account's debt after it (rounded up) exceeds `max_debt_per_account` (6084) or the pool's exceeds
+`max_total_debt` (6085). A cap may be set below the current level: it then blocks new lending or
+borrowing and never blocks `redeem` or a repayment. Interest can take a level above its cap.
+
+### `lend(amount: u64)` and `redeem(shares: u128)` — the lender
+
+One account list for both. `lend` moves `amount` USDC atoms from `lender_usdc` (signed by the
+lender) into the pool's USDC account and credits the shares; the first `lend` creates the position
+(the lender pays its rent; lamports already sent to its address do not block it). `redeem` burns
+`shares` and pays out of the pool's USDC account (signed by the pool PDA) into `lender_usdc`.
+Discriminators `59224ba87a2fb92d` (`lend`), `b80c569546c461e1` (`redeem`).
+
+| # | Account | w | s | Derivation / rule |
+|---|---|---|---|---|
+| 0 | `lender` | w | s | pays the position's rent on the first `lend` |
+| 1 | `pool` | w | | PDA `["pool", usdc_mint]` |
+| 2 | `lender_position` | w | | PDA `["lender", pool, lender]`; created by the first `lend` |
+| 3 | `allowed` | | | PDA `["allowed", pool, lender]`; may not exist; read by `lend` only while `pool.guarded` |
+| 4 | `usdc_mint` | | | recorded (`pool.usdc_mint`) |
+| 5 | `usdc_vault` | w | | recorded (`["pool_usdc", pool]`) |
+| 6 | `lender_usdc` | w | | a USDC token account: the source of `lend` (the lender must be its owner or delegate), the destination of `redeem` (any USDC account); the token program checks the mint |
+| 7 | `token_program` | | | SPL Token |
+| 8 | `system_program` | | | System |
+
+`lend` checks, in order: not `deposits_paused` (6077); allowlisted while guarded (6034); the position
+(6082 if the address holds something else); `amount > 0` (6000); accrue; the cap (6078); at least one
+share (6079); then the token transfer (token-program errors pass through). Event `Lent`.
+
+`redeem` checks, in order: the position exists and is the lender's (6082); `shares > 0` (6000);
+`shares ≤` the position (6080); accrue; at least one atom paid (6079); the payment
+`≤ min(ledger.cash, balance of the pool's USDC account)` (6081, after a log line
+`Vigil: N USDC atoms available for redemption now`). Never blocked by the allowlist, a pause or a cap.
+Partial redemption: pass fewer shares. Event `Redeemed`.
+
+`LenderPosition` (absent from the IDL: no account context takes it as `Account<LenderPosition>`):
+discriminator `a562f4ccd19e5813` (`sha256("account:LenderPosition")[..8]`, pinned by
+`tests/pool.rs`), 89 bytes: `pool: pubkey, owner: pubkey, shares: u128, bump: u8`. It stays open at
+0 shares after a full redemption.
+
+### `accrue()` — anyone; `accept_admin()` — the proposed admin
+
+One account list: 0 `caller` (s; any signer for `accrue`), 1 `pool` (w, PDA `["pool", usdc_mint]`).
+
+| Instruction | Discriminator | Rule | Errors | Event |
+|---|---|---|---|---|
+| `accrue` | `174c8095e5f748e4` | brings the books to the Clock's timestamp | 6001, 6074 | `PoolAccrued` (the whole `Ledger` after the accrual) |
+| `accept_admin` | `702a2d5a74b50daa` | `caller` must equal `pool.pending_admin` (not the default key); becomes `pool.admin`, the proposal is cleared | 6086 | `AdminTransferred` |
+
+### `propose_admin(new_admin: pubkey)` and `set_lending_params(params: LendingParams)` — pool admin
+
+The account list of `set_pool_switches`: 0 `admin` (s, must equal `pool.admin`), 1 `pool` (w).
+
+| Instruction | Discriminator | Rule | Errors | Event |
+|---|---|---|---|---|
+| `propose_admin` | `79d6c7d4572775ea` | sets `pool.pending_admin`; a new call replaces the proposal; the default key cancels it. `pool.admin` (the upgrade authority until then) stays admin until `accept_admin` | 6002 | `AdminProposed` |
+| `set_lending_params` | `5bb6883766445654` | bounds above, then accrue at the old parameters, then write | 6002, 6074, 6075, 6076 | `LendingParamsSet` (old and new) |
+
+### Debt in the margin account and the seams of the borrowing slice
+
+`MarginAccount.debt_shares: u128` (layout version 3). Nothing in this slice issues debt:
+`fund_trade` and `defund` are unchanged and outside the books. The next slice calls, after its own
+checks (allowlist, asset freezes, health), on `Pool` (all in `crate::lending`; each accrues first;
+errors are `VigilError`, converted by `?`):
+
+| Function | Returns | Rule |
+|---|---|---|
+| `Pool::add_debt(&mut self, &mut MarginAccount, amount: u64, now: i64)` | debt shares issued (u128) | refused while `borrowing_paused` (6083), with `amount = 0` (6000), without the cash (`amount > ledger.cash`, 6081), above either debt cap (6084, 6085); books `cash −= amount`. The caller moves the USDC |
+| `Pool::reduce_debt(&mut self, &mut MarginAccount, amount: u64, now: i64)` | atoms applied (u64, ≤ `amount`) | never refused for paying too much (capped at the debt rounded up), for a pause or a cap; 0 for `amount = 0` or no debt; books `cash += applied`. The caller must pass what actually reached the pool (Phoenix's withdrawal fee is the borrower's, spec 4.2) |
+| `Pool::debt_of(&self, &MarginAccount, now: i64)` | debt in atoms, rounded up (u128) | accrues on a copy: writes nothing |
+| `Pool::write_off_debt(&mut self, &mut MarginAccount, now: i64)` | `Loss { debt_scaled, absorbed_scaled, socialised_scaled }` | for the liquidation slice, after it has applied what it recovered with `reduce_debt`: removes every share of the account; the reserve absorbs first; the rest lowers the lenders' assets (the share price). No instruction exposes it yet |
+| `lending::lend`, `redeem`, `accrue`, `share_value`, `borrow_rate`, `mul_div` | | the same rules on a bare `Ledger` |
 
 ## Errors
 
@@ -771,6 +931,19 @@ Anchor custom errors, `6000 + index`, appended only (never reordered).
 | 6071 | `PerpLinkMismatch` | The perp entry's index or orderbook does not match the asset's perp link |
 | 6072 | `ValuationAccountsMismatch` | Remaining accounts are not one (asset, mint) pair per collateral position, in order |
 | 6073 | `InvalidValuationGuard` | A valuation guard is above 10,000 bps |
+| 6074 | `InvalidRateCurve` | Rate curve: kink must be 1 to 9,999 bps and the rate at full utilisation at most 10,000 bps |
+| 6075 | `ReserveFactorAboveOne` | Reserve factor is above 10,000 bps |
+| 6076 | `CapAboveLimit` | A cap is above the program's limit of 10,000,000 USDC |
+| 6077 | `LendingPaused` | Lending is paused for the pool |
+| 6078 | `LendCapExceeded` | Lending would take the lenders' assets above the pool's maximum total lent |
+| 6079 | `ZeroShares` | Amount too small: no share would be minted or no USDC paid out |
+| 6080 | `InsufficientShares` | Redemption exceeds the shares held |
+| 6081 | `InsufficientPoolCash` | Not enough USDC in the pool account; the amount available is in the logs |
+| 6082 | `LenderPositionInvalid` | Account is not this owner's lender position in this pool |
+| 6083 | `BorrowingPaused` | Borrowing is paused for the pool |
+| 6084 | `AccountDebtCapExceeded` | New debt would exceed the margin account's debt cap |
+| 6085 | `TotalDebtCapExceeded` | New debt would exceed the pool's total debt cap |
+| 6086 | `NotPendingAdmin` | Signer is not the proposed pool admin |
 
 6067 is not raised by an instruction: `view_collateral` reports an uncovered instant as the
 `CLOCK_UNAVAILABLE` flag (session byte 255) instead of failing. 6068 is raised by `list_asset`,
@@ -811,10 +984,17 @@ Emitted with Anchor's `emit!` (program log, base64, 8-byte discriminator then Bo
 | `CollateralWithdrawn` | `33e0856a4aad4852` | margin_account, mint (pubkey), amount, position (u64) |
 | `ValuationGuardsSet` | `f2e9856035f8d260` | asset (pubkey), deviation_limit_bps, band_margin_bps, corporate_action_threshold_bps (u16) |
 | `MultiplierRefreshed` | `5210013d79676d96` | asset (pubkey), multiplier (u64), corporate_action_until (i64), corporate_action_multiplier (u64) |
+| `Lent` | `167889f600dbb649` | pool, lender (pubkey), amount (u64), shares, position_shares (u128) |
+| `Redeemed` | `0e1db7471fa56b26` | pool, lender (pubkey), shares (u128), amount (u64), position_shares (u128) |
+| `PoolAccrued` | `7aa66fdfda7a4614` | pool (pubkey), ledger (`Ledger`) |
+| `AdminProposed` | `81f9e2e3c7526ef3` | pool, admin, pending_admin (pubkey; default = cancelled) |
+| `AdminTransferred` | `ff93b605c7d926b3` | pool, old_admin, new_admin (pubkey) |
+| `LendingParamsSet` | `bb6989b2b59db7f5` | pool (pubkey), old, new (`LendingParams`) |
 
 Accounts: `Pool` (discriminator `f19a6d0411b16dbc`), `MarginAccount` (`85dcadd5b3d32bee`), `Asset`
 (`eab4f1fc8be0a008`), `Calendar` (`9df0ba39d593972e`), `Allowed` (`de9ed0cca806d147`); fields in
-the IDL, sizes in "Collateral side".
+the IDL, sizes in "Collateral side". `LenderPosition` (`a562f4ccd19e5813`, 89 bytes) is not in the
+IDL: layout in "Lender pool".
 
 ## Compute units and the limit a client should set
 
@@ -884,3 +1064,23 @@ a compute-unit limit; eight positions stay under the default 200,000.
 | `set_valuation_guards` | 23,775 | 40,000 |
 | `list_asset` (now reads the Clock and the multiplier) | 29,341 to 35,343 | 60,000 |
 
+Lender pool, measured the same way (`tests/pool.rs`, binary of 581,664 B at opt-level "z"). Any
+accrual over two seconds or more goes through the 256-bit division of `lending::mul_div` (about 11k
+CU): `lend` and `redeem` cost that much more whenever time has passed since the last accrual, which
+is the usual case on a live pool. An accrual within the same second does no arithmetic.
+
+| Instruction | CU measured (z) | Recommended limit |
+|---|---|---|
+| `lend`, first (creates the position), nothing to accrue | 31,707 to 34,489 | 80,000 |
+| `lend`, position exists, nothing to accrue | 27,063 to 30,063 | 80,000 |
+| `lend`, accruing one day | 41,025 | 80,000 |
+| `redeem`, nothing to accrue | 30,061 | 80,000 |
+| `redeem`, accruing one day | 41,007 | 80,000 |
+| `accrue`, one day elapsed | 22,202 | 40,000 |
+| `accrue`, same second or clock behind | 11,252 | 40,000 |
+| `set_lending_params`, accruing one year | 23,549 | 40,000 |
+| `set_lending_params`, nothing to accrue | 12,594 | 40,000 |
+| `propose_admin` | 11,033 | 20,000 |
+| `accept_admin` | 10,987 | 20,000 |
+| `migrate_margin_account`, version 2 to 3 | 13,363 | 30,000 |
+| `init_pool` (now writes the lending parameters and reads the Clock) | 48,654 | 80,000 |

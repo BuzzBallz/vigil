@@ -8,8 +8,9 @@ use crate::constants::{
 
 /// The USDC lender pool and the Phoenix-side addresses it was bound to at creation.
 ///
-/// Gate G0 holds no lending maths yet: no shares, no interest index, no caps.
-/// The two counters only make the pool's flows to Phoenix reconcilable.
+/// The lending maths (shares, borrow index, reserve, caps) is in `lending`
+/// and `ledger` at the end. `usdc_funded` / `usdc_defunded` only make the
+/// admin scaffolding's flows to Phoenix reconcilable; they are not debt.
 #[account]
 #[derive(InitSpace)]
 pub struct Pool {
@@ -47,6 +48,84 @@ pub struct Pool {
     pub risk_params_version: u32,
     /// Hash of that `risk-params.json`, set with the weight tables.
     pub risk_params_hash: [u8; 32],
+    // Lender pool (P01), appended 2026-12-02 (nothing deployed held the old layout).
+    /// Admin proposed by `propose_admin`, waiting for `accept_admin`. Default = none.
+    pub pending_admin: Pubkey,
+    /// Rate curve, reserve factor and caps (admin, `set_lending_params`).
+    pub lending: LendingParams,
+    /// Shares, cash, debt, borrow index and insurance reserve (`crate::lending`).
+    pub ledger: Ledger,
+}
+
+/// Kinked borrow-rate curve, in basis points per year (spec 4.7).
+///
+/// `rate(U) = base + slope_below · min(U, kink) / kink
+///          + slope_above · max(U − kink, 0) / (1 − kink)`,
+/// with `U` the utilisation `debt / (cash + debt)`.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct RateCurve {
+    pub base_rate_bps: u16,
+    /// Rate added between `U = 0` and the kink.
+    pub slope_below_bps: u16,
+    /// Utilisation of the kink, bps, 1 to 9,999.
+    pub kink_utilisation_bps: u16,
+    /// Rate added between the kink and `U = 1`.
+    pub slope_above_bps: u16,
+}
+
+/// Everything `set_lending_params` writes. Amounts in USDC atoms (micro-USDC).
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct LendingParams {
+    pub curve: RateCurve,
+    /// Share of accrued interest that goes to the insurance reserve, bps.
+    pub reserve_factor_bps: u16,
+    /// `lend` is refused when the lenders' assets would exceed this.
+    pub max_total_lent: u64,
+    /// New debt is refused when the pool's total debt would exceed this.
+    pub max_total_debt: u64,
+    /// New debt is refused when the margin account's debt would exceed this.
+    pub max_debt_per_account: u64,
+}
+
+/// The pool's books (`crate::lending` holds the rules).
+///
+/// Units: `cash` in USDC atoms; shares are plain counts; `borrow_index` and
+/// `reserve_scaled` are scaled by `lending::WAD` (10^18), so
+/// `debt = total_debt_shares · borrow_index / WAD` atoms and the reserve is
+/// `reserve_scaled / WAD` atoms.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct Ledger {
+    /// USDC the books hold in the pool's USDC account: lent in, minus
+    /// redeemed, minus borrowed, plus repaid. A direct transfer to the
+    /// account (a donation) is not counted.
+    pub cash: u64,
+    /// Lender shares outstanding (sum of every `LenderPosition.shares`).
+    pub total_shares: u128,
+    /// Debt shares outstanding (sum of every `MarginAccount.debt_shares`).
+    pub total_debt_shares: u128,
+    /// Borrow index, `WAD` at creation, only grows.
+    pub borrow_index: u128,
+    /// Insurance reserve, atoms × `WAD`. Excluded from the share price.
+    pub reserve_scaled: u128,
+    /// Unix timestamp of the last accrual.
+    pub last_accrual_ts: i64,
+}
+
+/// One lender's shares in one pool, `["lender", pool, owner]`. Created by the
+/// first `lend`; stays open (possibly at 0 shares) after a full redemption.
+#[account]
+#[derive(InitSpace)]
+pub struct LenderPosition {
+    pub pool: Pubkey,
+    pub owner: Pubkey,
+    pub shares: u128,
+    pub bump: u8,
 }
 
 /// One per (pool, owner): the user's two Phoenix accounts and what was advanced to them.
@@ -78,6 +157,11 @@ pub struct MarginAccount {
     pub layout_version: u8,
     /// Escrowed collateral, one slot per mint; an empty slot has the default mint and 0.
     pub positions: [CollateralPosition; MAX_COLLATERAL_POSITIONS],
+    // Layout version 3 (2026-12-02, lender pool): everything below. A version
+    // 2 account ends here (`MARGIN_ACCOUNT_V2_LEN`).
+    /// Debt shares: the debt is `debt_shares · pool.ledger.borrow_index / WAD`
+    /// USDC atoms, rounded up (`crate::lending`).
+    pub debt_shares: u128,
 }
 
 /// Raw amount of one collateral mint held in the margin account's escrow for it.

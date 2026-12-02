@@ -8,6 +8,96 @@
   },
   "instructions": [
     {
+      "name": "accept_admin",
+      "docs": [
+        "The proposed admin: take over the pool."
+      ],
+      "discriminator": [
+        112,
+        42,
+        45,
+        90,
+        116,
+        181,
+        13,
+        170
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "accrue",
+      "docs": [
+        "Anyone: accrue interest up to the Clock's timestamp."
+      ],
+      "discriminator": [
+        23,
+        76,
+        128,
+        149,
+        229,
+        247,
+        72,
+        228
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "allow_owner",
       "docs": [
         "Admin: allowlist `owner` (creates `[\"allowed\", pool, owner]`)."
@@ -1133,6 +1223,149 @@
       "args": []
     },
     {
+      "name": "lend",
+      "docs": [
+        "Lender: move `amount` USDC atoms into the pool for shares (allowlist",
+        "while guarded; refused while `deposits_paused` or above the cap)."
+      ],
+      "discriminator": [
+        89,
+        34,
+        75,
+        168,
+        122,
+        47,
+        185,
+        45
+      ],
+      "accounts": [
+        {
+          "name": "lender",
+          "docs": [
+            "Pays the position's rent on the first `lend`."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lender_position",
+          "docs": [
+            "read and written by the handler (owner, discriminator, pool, owner)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "lender"
+              }
+            ]
+          }
+        },
+        {
+          "name": "allowed",
+          "docs": [
+            "`pool.guarded`, never by `redeem`. It may not exist."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "lender"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "docs": [
+            "against both token accounts and its decimals."
+          ]
+        },
+        {
+          "name": "usdc_vault",
+          "docs": [
+            "account of the pool PDA); its balance is read by the handler."
+          ],
+          "writable": true
+        },
+        {
+          "name": "lender_usdc",
+          "docs": [
+            "of `redeem`); the token program checks its mint and, for `lend`, its owner."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "link_phoenix",
       "docs": [
         "Verify the two Phoenix trader accounts registered for the caller's",
@@ -1382,7 +1615,7 @@
     {
       "name": "migrate_margin_account",
       "docs": [
-        "Anyone: reallocate a version 1 margin account to the current layout."
+        "Anyone: reallocate a version 1 or 2 margin account to the current layout."
       ],
       "discriminator": [
         112,
@@ -1932,6 +2165,59 @@
       "args": []
     },
     {
+      "name": "propose_admin",
+      "docs": [
+        "Admin: propose a new admin (the default key cancels the proposal)."
+      ],
+      "discriminator": [
+        121,
+        214,
+        199,
+        212,
+        87,
+        39,
+        117,
+        234
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "new_admin",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
       "name": "prune_event_windows",
       "docs": [
         "Anyone: drop an asset's event windows that have ended."
@@ -1977,6 +2263,149 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "redeem",
+      "docs": [
+        "Lender: burn `shares` for USDC, limited by the cash in the pool",
+        "account. Never paused, never allowlisted, never capped."
+      ],
+      "discriminator": [
+        184,
+        12,
+        86,
+        149,
+        70,
+        196,
+        97,
+        225
+      ],
+      "accounts": [
+        {
+          "name": "lender",
+          "docs": [
+            "Pays the position's rent on the first `lend`."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lender_position",
+          "docs": [
+            "read and written by the handler (owner, discriminator, pool, owner)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "lender"
+              }
+            ]
+          }
+        },
+        {
+          "name": "allowed",
+          "docs": [
+            "`pool.guarded`, never by `redeem`. It may not exist."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "lender"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "docs": [
+            "against both token accounts and its decimals."
+          ]
+        },
+        {
+          "name": "usdc_vault",
+          "docs": [
+            "account of the pool PDA); its balance is read by the handler."
+          ],
+          "writable": true
+        },
+        {
+          "name": "lender_usdc",
+          "docs": [
+            "of `redeem`); the token program checks its mint and, for `lend`, its owner."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "shares",
+          "type": "u128"
+        }
+      ]
     },
     {
       "name": "refresh_asset",
@@ -2598,6 +3027,63 @@
       ]
     },
     {
+      "name": "set_lending_params",
+      "docs": [
+        "Admin: rate curve, reserve factor and caps."
+      ],
+      "discriminator": [
+        91,
+        182,
+        136,
+        55,
+        102,
+        68,
+        86,
+        84
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "LendingParams"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "set_pool_switches",
       "docs": [
         "Admin: the guarded-launch flag and the pause switches. Withdrawals",
@@ -3171,6 +3657,32 @@
   ],
   "events": [
     {
+      "name": "AdminProposed",
+      "discriminator": [
+        129,
+        249,
+        226,
+        227,
+        199,
+        82,
+        110,
+        243
+      ]
+    },
+    {
+      "name": "AdminTransferred",
+      "discriminator": [
+        255,
+        147,
+        182,
+        5,
+        199,
+        217,
+        38,
+        179
+      ]
+    },
+    {
       "name": "AssetConfigSet",
       "discriminator": [
         197,
@@ -3301,6 +3813,32 @@
       ]
     },
     {
+      "name": "LendingParamsSet",
+      "discriminator": [
+        187,
+        105,
+        137,
+        178,
+        181,
+        157,
+        183,
+        245
+      ]
+    },
+    {
+      "name": "Lent",
+      "discriminator": [
+        22,
+        120,
+        137,
+        246,
+        0,
+        219,
+        182,
+        73
+      ]
+    },
+    {
       "name": "MarginAccountMigrated",
       "discriminator": [
         244,
@@ -3405,6 +3943,19 @@
       ]
     },
     {
+      "name": "PoolAccrued",
+      "discriminator": [
+        122,
+        166,
+        111,
+        223,
+        218,
+        122,
+        70,
+        20
+      ]
+    },
+    {
       "name": "PoolInitialized",
       "discriminator": [
         100,
@@ -3428,6 +3979,19 @@
         52,
         64,
         126
+      ]
+    },
+    {
+      "name": "Redeemed",
+      "discriminator": [
+        14,
+        29,
+        183,
+        71,
+        31,
+        165,
+        107,
+        38
       ]
     },
     {
@@ -3866,9 +4430,117 @@
       "code": 6073,
       "name": "InvalidValuationGuard",
       "msg": "A valuation guard is above 10,000 bps"
+    },
+    {
+      "code": 6074,
+      "name": "InvalidRateCurve",
+      "msg": "Rate curve: kink must be 1 to 9,999 bps and the rate at full utilisation at most 10,000 bps"
+    },
+    {
+      "code": 6075,
+      "name": "ReserveFactorAboveOne",
+      "msg": "Reserve factor is above 10,000 bps"
+    },
+    {
+      "code": 6076,
+      "name": "CapAboveLimit",
+      "msg": "A cap is above the program's limit of 10,000,000 USDC"
+    },
+    {
+      "code": 6077,
+      "name": "LendingPaused",
+      "msg": "Lending is paused for the pool"
+    },
+    {
+      "code": 6078,
+      "name": "LendCapExceeded",
+      "msg": "Lending would take the lenders' assets above the pool's maximum total lent"
+    },
+    {
+      "code": 6079,
+      "name": "ZeroShares",
+      "msg": "Amount too small: no share would be minted or no USDC paid out"
+    },
+    {
+      "code": 6080,
+      "name": "InsufficientShares",
+      "msg": "Redemption exceeds the shares held"
+    },
+    {
+      "code": 6081,
+      "name": "InsufficientPoolCash",
+      "msg": "Not enough USDC in the pool account; the amount available is in the logs"
+    },
+    {
+      "code": 6082,
+      "name": "LenderPositionInvalid",
+      "msg": "Account is not this owner's lender position in this pool"
+    },
+    {
+      "code": 6083,
+      "name": "BorrowingPaused",
+      "msg": "Borrowing is paused for the pool"
+    },
+    {
+      "code": 6084,
+      "name": "AccountDebtCapExceeded",
+      "msg": "New debt would exceed the margin account's debt cap"
+    },
+    {
+      "code": 6085,
+      "name": "TotalDebtCapExceeded",
+      "msg": "New debt would exceed the pool's total debt cap"
+    },
+    {
+      "code": 6086,
+      "name": "NotPendingAdmin",
+      "msg": "Signer is not the proposed pool admin"
     }
   ],
   "types": [
+    {
+      "name": "AdminProposed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_admin",
+            "docs": [
+              "Default key = proposal cancelled."
+            ],
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AdminTransferred",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "old_admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "new_admin",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
     {
       "name": "Allowed",
       "docs": [
@@ -4483,6 +5155,175 @@
       }
     },
     {
+      "name": "Ledger",
+      "docs": [
+        "The pool's books (`crate::lending` holds the rules).",
+        "",
+        "Units: `cash` in USDC atoms; shares are plain counts; `borrow_index` and",
+        "`reserve_scaled` are scaled by `lending::WAD` (10^18), so",
+        "`debt = total_debt_shares · borrow_index / WAD` atoms and the reserve is",
+        "`reserve_scaled / WAD` atoms."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cash",
+            "docs": [
+              "USDC the books hold in the pool's USDC account: lent in, minus",
+              "redeemed, minus borrowed, plus repaid. A direct transfer to the",
+              "account (a donation) is not counted."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_shares",
+            "docs": [
+              "Lender shares outstanding (sum of every `LenderPosition.shares`)."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "total_debt_shares",
+            "docs": [
+              "Debt shares outstanding (sum of every `MarginAccount.debt_shares`)."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "borrow_index",
+            "docs": [
+              "Borrow index, `WAD` at creation, only grows."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "reserve_scaled",
+            "docs": [
+              "Insurance reserve, atoms × `WAD`. Excluded from the share price."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "last_accrual_ts",
+            "docs": [
+              "Unix timestamp of the last accrual."
+            ],
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LendingParams",
+      "docs": [
+        "Everything `set_lending_params` writes. Amounts in USDC atoms (micro-USDC)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "curve",
+            "type": {
+              "defined": {
+                "name": "RateCurve"
+              }
+            }
+          },
+          {
+            "name": "reserve_factor_bps",
+            "docs": [
+              "Share of accrued interest that goes to the insurance reserve, bps."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "max_total_lent",
+            "docs": [
+              "`lend` is refused when the lenders' assets would exceed this."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "max_total_debt",
+            "docs": [
+              "New debt is refused when the pool's total debt would exceed this."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "max_debt_per_account",
+            "docs": [
+              "New debt is refused when the margin account's debt would exceed this."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LendingParamsSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "old",
+            "type": {
+              "defined": {
+                "name": "LendingParams"
+              }
+            }
+          },
+          {
+            "name": "new",
+            "type": {
+              "defined": {
+                "name": "LendingParams"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Lent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "lender",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "shares",
+            "docs": [
+              "Shares minted."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "position_shares",
+            "docs": [
+              "The lender's shares after the deposit."
+            ],
+            "type": "u128"
+          }
+        ]
+      }
+    },
+    {
       "name": "ListAssetParams",
       "docs": [
         "Arguments of `list_asset`."
@@ -4621,6 +5462,14 @@
                 8
               ]
             }
+          },
+          {
+            "name": "debt_shares",
+            "docs": [
+              "Debt shares: the debt is `debt_shares · pool.ledger.borrow_index / WAD`",
+              "USDC atoms, rounded up (`crate::lending`)."
+            ],
+            "type": "u128"
           }
         ]
       }
@@ -4839,8 +5688,9 @@
       "docs": [
         "The USDC lender pool and the Phoenix-side addresses it was bound to at creation.",
         "",
-        "Gate G0 holds no lending maths yet: no shares, no interest index, no caps.",
-        "The two counters only make the pool's flows to Phoenix reconcilable."
+        "The lending maths (shares, borrow index, reserve, caps) is in `lending`",
+        "and `ledger` at the end. `usdc_funded` / `usdc_defunded` only make the",
+        "admin scaffolding's flows to Phoenix reconcilable; they are not debt."
       ],
       "type": {
         "kind": "struct",
@@ -4964,6 +5814,59 @@
                 32
               ]
             }
+          },
+          {
+            "name": "pending_admin",
+            "docs": [
+              "Admin proposed by `propose_admin`, waiting for `accept_admin`. Default = none."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "lending",
+            "docs": [
+              "Rate curve, reserve factor and caps (admin, `set_lending_params`)."
+            ],
+            "type": {
+              "defined": {
+                "name": "LendingParams"
+              }
+            }
+          },
+          {
+            "name": "ledger",
+            "docs": [
+              "Shares, cash, debt, borrow index and insurance reserve (`crate::lending`)."
+            ],
+            "type": {
+              "defined": {
+                "name": "Ledger"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PoolAccrued",
+      "docs": [
+        "The books after `accrue` (the instruction; accruals made inside other",
+        "instructions emit nothing). Units as in `Ledger`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "ledger",
+            "type": {
+              "defined": {
+                "name": "Ledger"
+              }
+            }
           }
         ]
       }
@@ -5012,6 +5915,83 @@
           {
             "name": "borrowing_paused",
             "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RateCurve",
+      "docs": [
+        "Kinked borrow-rate curve, in basis points per year (spec 4.7).",
+        "",
+        "`rate(U) = base + slope_below · min(U, kink) / kink",
+        "+ slope_above · max(U − kink, 0) / (1 − kink)`,",
+        "with `U` the utilisation `debt / (cash + debt)`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "base_rate_bps",
+            "type": "u16"
+          },
+          {
+            "name": "slope_below_bps",
+            "docs": [
+              "Rate added between `U = 0` and the kink."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "kink_utilisation_bps",
+            "docs": [
+              "Utilisation of the kink, bps, 1 to 9,999."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "slope_above_bps",
+            "docs": [
+              "Rate added between the kink and `U = 1`."
+            ],
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Redeemed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "lender",
+            "type": "pubkey"
+          },
+          {
+            "name": "shares",
+            "docs": [
+              "Shares burned."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "amount",
+            "docs": [
+              "USDC paid out."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "position_shares",
+            "docs": [
+              "The lender's shares after the redemption."
+            ],
+            "type": "u128"
           }
         ]
       }

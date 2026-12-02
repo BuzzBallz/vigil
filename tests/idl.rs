@@ -307,6 +307,43 @@ fn committed_idl_matches_the_program() {
             client::view_collateral(&world, &user, &[mint]),
             2,
         ),
+        // Lender pool (P01).
+        (
+            "lend",
+            vigil::instruction::Lend::DISCRIMINATOR,
+            client::lend(&world, &user, &mint, 1),
+            0,
+        ),
+        (
+            "redeem",
+            vigil::instruction::Redeem::DISCRIMINATOR,
+            client::redeem(&world, &user, &mint, 1),
+            0,
+        ),
+        (
+            "accrue",
+            vigil::instruction::Accrue::DISCRIMINATOR,
+            client::accrue(&world, &user),
+            0,
+        ),
+        (
+            "propose_admin",
+            vigil::instruction::ProposeAdmin::DISCRIMINATOR,
+            client::propose_admin(&world, &admin, &user),
+            0,
+        ),
+        (
+            "accept_admin",
+            vigil::instruction::AcceptAdmin::DISCRIMINATOR,
+            client::accept_admin(&world, &user),
+            0,
+        ),
+        (
+            "set_lending_params",
+            vigil::instruction::SetLendingParams::DISCRIMINATOR,
+            client::set_lending_params(&world, &admin, vigil::LendingParams::launch()),
+            0,
+        ),
     ];
     let mut idl_names: Vec<&str> = idl.instructions.iter().map(|ix| ix.name.as_str()).collect();
     let mut code_names: Vec<&str> = expected.iter().map(|(name, ..)| *name).collect();
@@ -365,10 +402,7 @@ fn committed_idl_matches_the_program() {
     );
     assert_eq!(
         (last.name.as_str(), last.code),
-        (
-            "InvalidValuationGuard",
-            error_code(VigilError::InvalidValuationGuard)
-        )
+        ("NotPendingAdmin", error_code(VigilError::NotPendingAdmin))
     );
     for (i, error) in idl.errors.iter().enumerate() {
         assert_eq!(error.code, 6000 + i as u32, "{}: code", error.name);
@@ -404,6 +438,15 @@ fn committed_idl_matches_the_program() {
             "PerpAssetMapInvalid",
             error_code(VigilError::PerpAssetMapInvalid),
         ),
+        (
+            "InvalidValuationGuard",
+            error_code(VigilError::InvalidValuationGuard),
+        ),
+        ("InvalidRateCurve", error_code(VigilError::InvalidRateCurve)),
+        (
+            "InsufficientPoolCash",
+            error_code(VigilError::InsufficientPoolCash),
+        ),
     ] {
         let error = idl
             .errors
@@ -419,6 +462,8 @@ fn committed_idl_matches_the_program() {
     assert_eq!(
         events,
         [
+            "AdminProposed",
+            "AdminTransferred",
             "AssetConfigSet",
             "AssetListed",
             "CalendarUpdated",
@@ -429,6 +474,8 @@ fn committed_idl_matches_the_program() {
             "EventWindowsPruned",
             "EventWindowsSet",
             "HedgeOrderPlaced",
+            "LendingParamsSet",
+            "Lent",
             "MarginAccountMigrated",
             "MarginAccountOpened",
             "MovedFromHedge",
@@ -437,8 +484,10 @@ fn committed_idl_matches_the_program() {
             "OwnerAllowed",
             "OwnerRevoked",
             "PhoenixLinked",
+            "PoolAccrued",
             "PoolInitialized",
             "PoolSwitchesSet",
+            "Redeemed",
             "RiskParamsUpdated",
             "TradeDefunded",
             "TradeFunded",
@@ -448,6 +497,10 @@ fn committed_idl_matches_the_program() {
     );
     let mut accounts: Vec<&str> = idl.accounts.iter().map(|a| a.name.as_str()).collect();
     accounts.sort_unstable();
+    // `LenderPosition` is not listed: no account context takes it as
+    // `Account<LenderPosition>` (`lend` creates it by hand, to save the
+    // 5,752 bytes `init_if_needed` costs). Its layout and discriminator are
+    // in docs/contracts/program-interface.md and pinned by tests/pool.rs.
     assert_eq!(
         accounts,
         ["Allowed", "Asset", "Calendar", "MarginAccount", "Pool"]

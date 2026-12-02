@@ -70,12 +70,16 @@ pub const MAX_CALENDAR_CLOSURES: usize = 48;
 pub const MAX_CALENDAR_EARLY_CLOSES: usize = 16;
 
 /// Layout of `MarginAccount` written by this program. Version 1 is the G0
-/// layout without collateral positions; `migrate_margin_account` reallocates
-/// a version 1 account to this one.
-pub const MARGIN_LAYOUT_VERSION: u8 = 2;
+/// layout without collateral positions, version 2 adds the positions,
+/// version 3 (lender pool) adds `debt_shares`; `migrate_margin_account`
+/// reallocates a version 1 or 2 account to this one.
+pub const MARGIN_LAYOUT_VERSION: u8 = 3;
 /// Size of a version 1 `MarginAccount`, discriminator included: five keys,
 /// two u64 counters, `linked`, four bumps.
 pub const MARGIN_ACCOUNT_V1_LEN: usize = 8 + 5 * 32 + 2 * 8 + 1 + 4;
+/// Size of a version 2 `MarginAccount`: version 1, `layout_version`, eight
+/// `(mint, amount)` positions.
+pub const MARGIN_ACCOUNT_V2_LEN: usize = MARGIN_ACCOUNT_V1_LEN + 1 + MAX_COLLATERAL_POSITIONS * 40;
 
 /// Basis points in one.
 pub const BPS: u16 = 10_000;
@@ -103,3 +107,36 @@ pub const DEFAULT_DEVIATION_LIMIT_BPS: u16 = 100;
 pub const DEFAULT_BAND_MARGIN_BPS: u16 = 50;
 /// Default `Asset::corporate_action_threshold_bps` (1%: a split, not a dividend).
 pub const DEFAULT_CORPORATE_ACTION_THRESHOLD_BPS: u16 = 100;
+
+// ---------------------------------------------------------------------------
+// Lender pool (P01, gate G4), added 2026-12-02. The seed is frozen like the
+// ones above. Rules and bounds: `crate::lending`, docs/pool.md.
+// ---------------------------------------------------------------------------
+
+/// `LenderPosition` PDA, one per lender: `["lender", pool, owner]`.
+pub const LENDER_SEED: &[u8] = b"lender";
+
+/// Seconds in the year of the rate curve (365 days).
+pub const SECONDS_PER_YEAR: u64 = 365 * 24 * 60 * 60;
+/// Highest borrow rate a curve may reach (at 100% utilisation), bps per year.
+pub const MAX_BORROW_RATE_BPS: u32 = 10_000;
+/// Highest value of any cap, USDC atoms (10 million USDC). With
+/// `MAX_BORROW_RATE_BPS`, keeps every quantity of the books inside u128 for
+/// ten years of per-second compounding (docs/pool.md, "Precision and overflow").
+pub const CAP_LIMIT: u64 = 10_000_000_000_000;
+/// Virtual shares and virtual assets of the share price: a share is worth
+/// `(assets + 1) / (shares + 1_000)` atoms, so the first lender gets 1,000
+/// shares per atom and rounding can take at most one share's worth from anyone.
+pub const VIRTUAL_SHARES: u128 = 1_000;
+pub const VIRTUAL_ASSETS: u128 = 1;
+
+/// Parameters `init_pool` writes (the guarded launch, spec 11).
+pub const LAUNCH_MAX_TOTAL_LENT: u64 = 200_000_000;
+/// No borrowing until the admin sets the two debt caps.
+pub const LAUNCH_MAX_TOTAL_DEBT: u64 = 0;
+pub const LAUNCH_MAX_DEBT_PER_ACCOUNT: u64 = 0;
+pub const LAUNCH_BASE_RATE_BPS: u16 = 200;
+pub const LAUNCH_SLOPE_BELOW_BPS: u16 = 1_000;
+pub const LAUNCH_KINK_BPS: u16 = 8_000;
+pub const LAUNCH_SLOPE_ABOVE_BPS: u16 = 6_000;
+pub const LAUNCH_RESERVE_FACTOR_BPS: u16 = 1_000;

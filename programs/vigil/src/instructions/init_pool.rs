@@ -18,7 +18,7 @@ use phoenix_cpi::{find_global_vault, PHOENIX_PROGRAM_ID};
 use crate::constants::{POOL_PHUSD_SEED, POOL_SEED, POOL_USDC_SEED};
 use crate::error::VigilError;
 use crate::events::PoolInitialized;
-use crate::state::Pool;
+use crate::state::{Ledger, LendingParams, Pool};
 
 /// `UpgradeableLoaderState::Program` tag (bincode, u32 LE).
 const LOADER_STATE_PROGRAM: u32 = 2;
@@ -197,6 +197,11 @@ pub fn handle_init_pool(ctx: Context<InitPool>) -> Result<()> {
     pool.borrowing_paused = false;
     pool.risk_params_version = 0;
     pool.risk_params_hash = [0; 32];
+    // Lender pool (P01): launch parameters (lending capped at 200 USDC, no
+    // borrowing until the debt caps are set), empty books from now.
+    pool.pending_admin = Pubkey::default();
+    pool.lending = LendingParams::launch();
+    pool.ledger = Ledger::new(Clock::get()?.unix_timestamp);
 
     emit!(PoolInitialized {
         pool: pool_key,
