@@ -83,6 +83,17 @@ describe("tick", () => {
     expect(simulated).toEqual([]);
   });
 
+  it("keeps the accrual state when the rebalance pass throws", async () => {
+    const chain: Chain = {
+      ...chainWith(pool(5n, 1_000n), []),
+      simulateRebalances: () => Promise.reject(new TypeError("rpc down")),
+    };
+    expect(await tick(chain, log, null, 3_600)).toEqual({
+      lastTickS: 10_000,
+      lastAccrualSimulatedS: 10_000,
+    });
+  });
+
   it("simulates the hedge rebalances of the pool it found, and only then", async () => {
     const seen: string[] = [];
     const chain: Chain = {

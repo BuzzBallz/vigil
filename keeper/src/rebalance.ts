@@ -31,6 +31,8 @@ import {
 } from "@vigil/client";
 import type { Pool } from "@vigil/client";
 
+import { describeError } from "./errors.ts";
+
 const programId = address(PROGRAM_ID);
 /** LiteSVM measured 329k; Phoenix's margin view adds up to three calls on mainnet. */
 const REBALANCE_UNITS = 600_000;
@@ -42,6 +44,8 @@ export interface RebalanceResult {
   /** The program's custom error code, when the simulation failed with one. */
   readonly code: number | null;
   readonly unitsConsumed: bigint | undefined;
+  /** Set when the position could not even be simulated (undecodable account, RPC or size error). */
+  readonly failure?: { readonly name: string; readonly code?: string | number };
 }
 
 /** `InstructionError: [index, { Custom: code }]` → code. */
@@ -85,9 +89,26 @@ export async function simulateRebalances(
   const { value: blockhash } = await rpc.getLatestBlockhash().send();
   const results: RebalanceResult[] = [];
   for (const entry of accounts) {
+    try {
+      results.push(...(await simulateAccount(entry)));
+    } catch (error: unknown) {
+      results.push({
+        marginAccount: entry.pubkey,
+        mint: PROGRAM_ID as Address,
+        ok: false,
+        code: null,
+        unitsConsumed: undefined,
+        failure: describeError(error),
+      });
+    }
+  }
+  return results;
+
+  async function simulateAccount(entry: (typeof accounts)[number]): Promise<RebalanceResult[]> {
+    const out: RebalanceResult[] = [];
     const margin = decodeMarginAccount(Buffer.from(entry.account.data[0], "base64"));
     if (!margin.linked || margin.positions.length === 0) {
-      continue;
+      return out;
     }
     const derived = await deriveAddresses(programId, pool.usdcMint, margin.owner);
     const assetAddresses = await Promise.all(
@@ -114,56 +135,67 @@ export async function simulateRebalances(
     const cash = cashAccounts(base).cash;
     const hedgePhusd = (await deriveHedgePhusd(programId, entry.pubkey)).address;
     for (const [index, slot] of assetAddresses.entries()) {
-      const account = fetched[index];
-      if (!account?.exists) {
-        continue;
-      }
-      const asset = decodeAsset(account.data);
-      const instruction = rebalanceHedgeInstruction(
-        {
-          caller,
-          pool: poolAddress,
+      try {
+        const account = fetched[index];
+        if (!account?.exists) {
+          continue;
+        }
+        const asset = decodeAsset(account.data);
+        const instruction = rebalanceHedgeInstruction(
+          {
+            caller,
+            pool: poolAddress,
+            marginAccount: entry.pubkey,
+            asset: slot.asset,
+            mint: slot.mint,
+            hedgeAuthority: derived.hedgeAuthority.address,
+            hedgeTrader: derived.hedgeTrader.address,
+            hedgePhusd,
+            orderbook: asset.perp.orderbook,
+            splineCollection: asset.perp.splineCollection,
+            callerUsdc,
+            cash,
+            calendar,
+            hawkeyeProgram: HAWKEYE_PROGRAM_ID,
+          },
+          assetAddresses,
+          HEADER_ONLY_TRADER_LISTS,
+        );
+        const message = pipe(
+          createTransactionMessage({ version: 0 }),
+          (m) => setTransactionMessageFeePayer(caller, m),
+          (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+          (m) =>
+            appendTransactionMessageInstructions(
+              [setComputeUnitLimit(REBALANCE_UNITS), instruction],
+              m,
+            ),
+        );
+        const { value } = await rpc
+          .simulateTransaction(getBase64EncodedWireTransaction(compileTransaction(message)), {
+            encoding: "base64",
+            sigVerify: false,
+            replaceRecentBlockhash: true,
+          })
+          .send();
+        out.push({
           marginAccount: entry.pubkey,
-          asset: slot.asset,
           mint: slot.mint,
-          hedgeAuthority: derived.hedgeAuthority.address,
-          hedgeTrader: derived.hedgeTrader.address,
-          hedgePhusd,
-          orderbook: asset.perp.orderbook,
-          splineCollection: asset.perp.splineCollection,
-          callerUsdc,
-          cash,
-          calendar,
-          hawkeyeProgram: HAWKEYE_PROGRAM_ID,
-        },
-        assetAddresses,
-        HEADER_ONLY_TRADER_LISTS,
-      );
-      const message = pipe(
-        createTransactionMessage({ version: 0 }),
-        (m) => setTransactionMessageFeePayer(caller, m),
-        (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
-        (m) =>
-          appendTransactionMessageInstructions(
-            [setComputeUnitLimit(REBALANCE_UNITS), instruction],
-            m,
-          ),
-      );
-      const { value } = await rpc
-        .simulateTransaction(getBase64EncodedWireTransaction(compileTransaction(message)), {
-          encoding: "base64",
-          sigVerify: false,
-          replaceRecentBlockhash: true,
-        })
-        .send();
-      results.push({
-        marginAccount: entry.pubkey,
-        mint: slot.mint,
-        ok: value.err === null,
-        code: customCode(value.err),
-        unitsConsumed: value.unitsConsumed,
-      });
+          ok: value.err === null,
+          code: customCode(value.err),
+          unitsConsumed: value.unitsConsumed,
+        });
+      } catch (error: unknown) {
+        out.push({
+          marginAccount: entry.pubkey,
+          mint: slot.mint,
+          ok: false,
+          code: null,
+          unitsConsumed: undefined,
+          failure: describeError(error),
+        });
+      }
     }
+    return out;
   }
-  return results;
 }

@@ -2,6 +2,7 @@ import type { Logger } from "pino";
 
 import { accrueDue } from "./accrue.ts";
 import type { Chain } from "./chain.ts";
+import { describeError } from "./errors.ts";
 import type { KeeperState } from "./state.ts";
 
 /** `rebalance_hedge` refuses with 6096 when neither the size nor the margin has to move. */
@@ -30,7 +31,12 @@ export async function tick(
     log.debug({ pool: found.address }, "no accrual due");
   }
   if (found !== null) {
-    const results = await chain.simulateRebalances(found.address, found.pool);
+    const results = await chain
+      .simulateRebalances(found.address, found.pool)
+      .catch((error: unknown) => {
+        log.error({ error: describeError(error) }, "rebalance pass failed");
+        return [];
+      });
     for (const result of results) {
       const nothingToMove = result.code === NOTHING_TO_MOVE;
       log[result.ok || nothingToMove ? "info" : "warn"](
@@ -39,6 +45,7 @@ export async function tick(
           mint: result.mint,
           ok: result.ok,
           code: result.code,
+          failure: result.failure,
           unitsConsumed: result.unitsConsumed?.toString(),
         },
         nothingToMove
