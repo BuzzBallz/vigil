@@ -1,0 +1,2078 @@
+{
+  "address": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "metadata": {
+    "name": "vigil",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Vigil: stock tokens as margin on Phoenix perps"
+  },
+  "instructions": [
+    {
+      "name": "defund",
+      "docs": [
+        "Admin: Phoenix withdraw from the trading account -> Ember -> pool USDC.",
+        "Remaining accounts: Phoenix GTI list then ATB list, headers first."
+      ],
+      "discriminator": [
+        64,
+        185,
+        16,
+        200,
+        109,
+        97,
+        52,
+        100
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "trade_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  100,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "phusd_mint",
+          "writable": true
+        },
+        {
+          "name": "usdc_vault",
+          "writable": true
+        },
+        {
+          "name": "phusd_transit",
+          "writable": true
+        },
+        {
+          "name": "trade_phusd",
+          "writable": true
+        },
+        {
+          "name": "trade_trader",
+          "writable": true
+        },
+        {
+          "name": "ember_program",
+          "address": "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy"
+        },
+        {
+          "name": "ember_state",
+          "address": "6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz"
+        },
+        {
+          "name": "ember_vault",
+          "writable": true,
+          "address": "FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq"
+        },
+        {
+          "name": "phoenix_program",
+          "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+        },
+        {
+          "name": "phoenix_log_authority",
+          "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+        },
+        {
+          "name": "phoenix_global_config",
+          "writable": true,
+          "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+        },
+        {
+          "name": "perp_asset_map",
+          "writable": true
+        },
+        {
+          "name": "phoenix_global_vault",
+          "writable": true
+        },
+        {
+          "name": "withdraw_queue",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "fund_trade",
+      "docs": [
+        "Admin: pool USDC -> Ember -> Phoenix deposit into the trading account.",
+        "Remaining accounts: Phoenix GTI list then ATB list, headers first."
+      ],
+      "discriminator": [
+        255,
+        175,
+        150,
+        153,
+        176,
+        237,
+        188,
+        24
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "trade_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  100,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "phusd_mint",
+          "writable": true
+        },
+        {
+          "name": "usdc_vault",
+          "writable": true
+        },
+        {
+          "name": "phusd_transit",
+          "writable": true
+        },
+        {
+          "name": "trade_phusd",
+          "writable": true
+        },
+        {
+          "name": "trade_trader",
+          "writable": true
+        },
+        {
+          "name": "ember_program",
+          "address": "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy"
+        },
+        {
+          "name": "ember_state",
+          "address": "6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz"
+        },
+        {
+          "name": "ember_vault",
+          "writable": true,
+          "address": "FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq"
+        },
+        {
+          "name": "phoenix_program",
+          "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+        },
+        {
+          "name": "phoenix_log_authority",
+          "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+        },
+        {
+          "name": "phoenix_global_config",
+          "writable": true,
+          "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+        },
+        {
+          "name": "phoenix_global_vault",
+          "docs": [
+            "Phoenix's vault PDA for the collateral mint."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "hedge_order",
+      "docs": [
+        "Admin: an IOC order on the hedge account with a mandatory limit price.",
+        "Remaining accounts: Phoenix GTI list then ATB list, headers first."
+      ],
+      "discriminator": [
+        216,
+        57,
+        165,
+        18,
+        27,
+        102,
+        225,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "hedge_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "hedge_trader",
+          "writable": true
+        },
+        {
+          "name": "phoenix_program",
+          "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+        },
+        {
+          "name": "phoenix_log_authority",
+          "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+        },
+        {
+          "name": "phoenix_global_config",
+          "writable": true,
+          "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+        },
+        {
+          "name": "perp_asset_map",
+          "writable": true
+        },
+        {
+          "name": "orderbook",
+          "docs": [
+            "gate G0 has no asset registry to bind a collateral to its perp yet."
+          ],
+          "writable": true
+        },
+        {
+          "name": "spline_collection",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "side",
+          "type": {
+            "defined": {
+              "name": "OrderSide"
+            }
+          }
+        },
+        {
+          "name": "base_lots",
+          "type": "u64"
+        },
+        {
+          "name": "limit_price_ticks",
+          "type": "u64"
+        },
+        {
+          "name": "min_base_lots_to_fill",
+          "type": "u64"
+        },
+        {
+          "name": "reduce_only",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "init_pool",
+      "docs": [
+        "Create the pool for one USDC mint, with its USDC account and its PhUSD",
+        "transit account, both owned by the pool PDA. Only the program's upgrade",
+        "authority may call it; the signer becomes admin."
+      ],
+      "discriminator": [
+        116,
+        233,
+        199,
+        204,
+        115,
+        159,
+        171,
+        36
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "docs": [
+            "Pays the rent and becomes the pool admin. Must be the program's upgrade authority."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "program",
+          "docs": [
+            "the handler reads which ProgramData account it names."
+          ],
+          "address": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "name": "program_data",
+          "docs": [
+            "upgradeable loader. The handler checks that the program account names",
+            "it, that the loader owns it, and that its upgrade authority is `admin`.",
+            "A program made immutable (no upgrade authority) can never create a pool."
+          ]
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "phusd_mint",
+          "docs": [
+            "Phoenix's collateral mint. Bound to Phoenix by `phoenix_global_vault` below."
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_vault",
+          "docs": [
+            "The lenders' USDC. Owned by the pool PDA."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108,
+                  95,
+                  117,
+                  115,
+                  100,
+                  99
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "phusd_transit",
+          "docs": [
+            "PhUSD passes through here between Ember and a trade authority. Ember",
+            "requires both of its token accounts to be owned by its signer, and the",
+            "pool PDA is that signer."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108,
+                  95,
+                  112,
+                  104,
+                  117,
+                  115,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "phoenix_global_vault",
+          "docs": [
+            "Phoenix's vault for `phusd_mint`. The handler checks that it is the",
+            "PDA `[\"vault\", phusd_mint]` under Phoenix, which is what makes",
+            "`phusd_mint` a Phoenix collateral mint rather than an arbitrary one."
+          ]
+        },
+        {
+          "name": "perp_asset_map",
+          "docs": [
+            "cannot be derived. It is recorded here and every later instruction",
+            "requires this exact address; Phoenix validates its contents."
+          ]
+        },
+        {
+          "name": "withdraw_queue"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "link_phoenix",
+      "docs": [
+        "Verify the two Phoenix trader accounts registered for the caller's",
+        "trade and hedge authorities, then make the caller the position",
+        "authority of the trading account. One-shot."
+      ],
+      "discriminator": [
+        114,
+        95,
+        112,
+        222,
+        88,
+        144,
+        38,
+        166
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "docs": [
+            "The user. Becomes the position authority of the trading account."
+          ],
+          "signer": true,
+          "relations": [
+            "margin_account"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "trade_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  100,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "hedge_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "trade_trader",
+          "docs": [
+            "address, authority and every acceptance rule."
+          ],
+          "writable": true
+        },
+        {
+          "name": "hedge_trader",
+          "docs": [
+            "the hedge account gets no delegate."
+          ]
+        },
+        {
+          "name": "phoenix_program",
+          "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+        },
+        {
+          "name": "phoenix_log_authority",
+          "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+        },
+        {
+          "name": "phoenix_global_config",
+          "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "move_from_hedge",
+      "docs": [
+        "Admin: move collateral from the hedge account back to the trading account.",
+        "Remaining accounts: Phoenix GTI list then ATB list, headers first."
+      ],
+      "discriminator": [
+        212,
+        241,
+        41,
+        31,
+        107,
+        107,
+        152,
+        105
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "hedge_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "hedge_trader",
+          "writable": true
+        },
+        {
+          "name": "trade_trader",
+          "writable": true
+        },
+        {
+          "name": "phoenix_program",
+          "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+        },
+        {
+          "name": "phoenix_log_authority",
+          "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+        },
+        {
+          "name": "phoenix_global_config",
+          "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+        },
+        {
+          "name": "perp_asset_map"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "move_to_hedge",
+      "docs": [
+        "Admin: move collateral from the trading account to the hedge account.",
+        "Remaining accounts: Phoenix GTI list then ATB list, headers first."
+      ],
+      "discriminator": [
+        89,
+        76,
+        242,
+        206,
+        145,
+        191,
+        57,
+        186
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "trade_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  100,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "trade_trader",
+          "writable": true
+        },
+        {
+          "name": "hedge_trader",
+          "writable": true
+        },
+        {
+          "name": "phoenix_program",
+          "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+        },
+        {
+          "name": "phoenix_log_authority",
+          "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+        },
+        {
+          "name": "phoenix_global_config",
+          "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+        },
+        {
+          "name": "perp_asset_map"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "open_margin_account",
+      "docs": [
+        "Create the caller's margin account and the PhUSD account of its trade authority."
+      ],
+      "discriminator": [
+        251,
+        54,
+        54,
+        233,
+        180,
+        125,
+        203,
+        107
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "margin_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "trade_authority",
+          "docs": [
+            "the user's trading Phoenix account."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  100,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "hedge_authority",
+          "docs": [
+            "the user's hedge Phoenix account."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "phusd_mint"
+        },
+        {
+          "name": "trade_phusd",
+          "docs": [
+            "Phoenix only moves PhUSD to or from a token account owned by the",
+            "trader authority (error 269 otherwise), so the trade authority needs",
+            "one of its own. It is empty between instructions."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  100,
+                  101,
+                  95,
+                  112,
+                  104,
+                  117,
+                  115,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "margin_account"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "revoke_delegate",
+      "docs": [
+        "Admin: remove the owner as position authority of the trading account."
+      ],
+      "discriminator": [
+        142,
+        66,
+        98,
+        126,
+        102,
+        60,
+        92,
+        163
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "trade_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  100,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "trade_trader",
+          "writable": true
+        },
+        {
+          "name": "phoenix_program",
+          "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+        },
+        {
+          "name": "phoenix_log_authority",
+          "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+        },
+        {
+          "name": "phoenix_global_config",
+          "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "MarginAccount",
+      "discriminator": [
+        133,
+        220,
+        173,
+        213,
+        179,
+        211,
+        43,
+        238
+      ]
+    },
+    {
+      "name": "Pool",
+      "discriminator": [
+        241,
+        154,
+        109,
+        4,
+        17,
+        177,
+        109,
+        188
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "DelegateRevoked",
+      "discriminator": [
+        10,
+        200,
+        133,
+        29,
+        238,
+        207,
+        193,
+        124
+      ]
+    },
+    {
+      "name": "HedgeOrderPlaced",
+      "discriminator": [
+        216,
+        36,
+        79,
+        166,
+        176,
+        90,
+        27,
+        110
+      ]
+    },
+    {
+      "name": "MarginAccountOpened",
+      "discriminator": [
+        189,
+        250,
+        13,
+        160,
+        253,
+        205,
+        219,
+        251
+      ]
+    },
+    {
+      "name": "MovedFromHedge",
+      "discriminator": [
+        251,
+        216,
+        148,
+        147,
+        164,
+        213,
+        240,
+        54
+      ]
+    },
+    {
+      "name": "MovedToHedge",
+      "discriminator": [
+        242,
+        0,
+        4,
+        91,
+        64,
+        250,
+        144,
+        19
+      ]
+    },
+    {
+      "name": "PhoenixLinked",
+      "discriminator": [
+        52,
+        184,
+        216,
+        12,
+        188,
+        76,
+        116,
+        225
+      ]
+    },
+    {
+      "name": "PoolInitialized",
+      "discriminator": [
+        100,
+        118,
+        173,
+        87,
+        12,
+        198,
+        254,
+        229
+      ]
+    },
+    {
+      "name": "TradeDefunded",
+      "discriminator": [
+        124,
+        95,
+        94,
+        187,
+        222,
+        164,
+        46,
+        221
+      ]
+    },
+    {
+      "name": "TradeFunded",
+      "discriminator": [
+        131,
+        232,
+        35,
+        109,
+        111,
+        251,
+        71,
+        37
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "ZeroAmount",
+      "msg": "Amount must be greater than zero"
+    },
+    {
+      "code": 6001,
+      "name": "MathOverflow",
+      "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6002,
+      "name": "NotPoolAdmin",
+      "msg": "Signer is not the pool admin"
+    },
+    {
+      "code": 6003,
+      "name": "PoolAccountMismatch",
+      "msg": "Account does not match the address recorded in the pool"
+    },
+    {
+      "code": 6004,
+      "name": "MarginAccountMismatch",
+      "msg": "Account does not match the address recorded in the margin account"
+    },
+    {
+      "code": 6005,
+      "name": "GlobalVaultMismatch",
+      "msg": "Phoenix global vault is not the vault PDA of the collateral mint"
+    },
+    {
+      "code": 6006,
+      "name": "AlreadyLinked",
+      "msg": "Phoenix accounts are already linked to this margin account"
+    },
+    {
+      "code": 6007,
+      "name": "NotLinked",
+      "msg": "Phoenix accounts are not linked to this margin account yet"
+    },
+    {
+      "code": 6008,
+      "name": "TraderNotOwnedByPhoenix",
+      "msg": "Trader account is not owned by the Phoenix program"
+    },
+    {
+      "code": 6009,
+      "name": "TraderAddressMismatch",
+      "msg": "Trader account is not the Phoenix PDA of the expected authority"
+    },
+    {
+      "code": 6010,
+      "name": "TraderDataInvalid",
+      "msg": "Trader account data is not a Phoenix trader header"
+    },
+    {
+      "code": 6011,
+      "name": "TraderAuthorityMismatch",
+      "msg": "Trader account authority is not the expected program-derived authority"
+    },
+    {
+      "code": 6012,
+      "name": "TraderKeyMismatch",
+      "msg": "Trader account key field does not match its address"
+    },
+    {
+      "code": 6013,
+      "name": "TraderNotCrossAccount",
+      "msg": "Trader account is not the cross account (pda_index 0, subaccount_index 0)"
+    },
+    {
+      "code": 6014,
+      "name": "TraderCapabilitiesInactive",
+      "msg": "Trader account lacks the market, risk-increase, deposit or withdraw capability"
+    },
+    {
+      "code": 6015,
+      "name": "TraderMaxPositionsOutOfRange",
+      "msg": "Trader account max_positions is outside the accepted range"
+    },
+    {
+      "code": 6016,
+      "name": "PositionAuthoritySwapEnabled",
+      "msg": "Trader account allows swaps signed by its position authority"
+    },
+    {
+      "code": 6017,
+      "name": "HedgeAccountDelegated",
+      "msg": "Hedge account has a position authority other than its own authority"
+    },
+    {
+      "code": 6018,
+      "name": "TradeAccountDelegatedToStranger",
+      "msg": "Trading account is already delegated to someone other than the owner"
+    },
+    {
+      "code": 6019,
+      "name": "DelegationNotApplied",
+      "msg": "Phoenix did not apply the expected position authority"
+    },
+    {
+      "code": 6020,
+      "name": "UnexpectedEmberAmount",
+      "msg": "Ember did not convert at one to one"
+    },
+    {
+      "code": 6021,
+      "name": "NothingWithdrawn",
+      "msg": "Phoenix paid out nothing for this withdrawal"
+    },
+    {
+      "code": 6022,
+      "name": "TransitBalanceNotRestored",
+      "msg": "A transit token account did not return to its starting balance"
+    },
+    {
+      "code": 6023,
+      "name": "InvalidOrder",
+      "msg": "Order needs base lots, a limit price, and a minimum fill no larger than its size"
+    },
+    {
+      "code": 6024,
+      "name": "NotUpgradeAuthority",
+      "msg": "Signer is not the upgrade authority of the Vigil program"
+    },
+    {
+      "code": 6025,
+      "name": "ProgramDataMismatch",
+      "msg": "Account is not the ProgramData account of the Vigil program"
+    },
+    {
+      "code": 6026,
+      "name": "GlobalTraderIndexMissing",
+      "msg": "First remaining account is not Phoenix's global trader index header"
+    },
+    {
+      "code": 6027,
+      "name": "ActiveTraderBufferMissing",
+      "msg": "Phoenix's active trader buffer header does not follow the global trader index list"
+    },
+    {
+      "code": 6028,
+      "name": "TraderIndexNotOwnedByPhoenix",
+      "msg": "A global trader index or active trader buffer account is not owned by Phoenix"
+    },
+    {
+      "code": 6029,
+      "name": "TraderIndexNotWritable",
+      "msg": "A global trader index or active trader buffer account is not writable"
+    }
+  ],
+  "types": [
+    {
+      "name": "DelegateRevoked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "trade_trader",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HedgeOrderPlaced",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "orderbook",
+            "type": "pubkey"
+          },
+          {
+            "name": "is_ask",
+            "type": "bool"
+          },
+          {
+            "name": "base_lots",
+            "type": "u64"
+          },
+          {
+            "name": "limit_price_ticks",
+            "type": "u64"
+          },
+          {
+            "name": "reduce_only",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarginAccount",
+      "docs": [
+        "One per (pool, owner): the user's two Phoenix accounts and what was advanced to them."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "trade_phusd",
+            "docs": [
+              "PhUSD transit token account owned by the trade authority, `[\"trade_phusd\", margin_account]`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "trade_trader",
+            "docs": [
+              "Phoenix trader account of the trade authority. Default until linked."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "hedge_trader",
+            "docs": [
+              "Phoenix trader account of the hedge authority. Default until linked."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_funded",
+            "docs": [
+              "Cumulative USDC advanced to the trading account."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "usdc_defunded",
+            "docs": [
+              "Cumulative USDC returned from the trading account."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "linked",
+            "docs": [
+              "Set once by `link_phoenix`; never cleared, so a revoked delegate cannot re-link itself."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "trade_bump",
+            "type": "u8"
+          },
+          {
+            "name": "hedge_bump",
+            "type": "u8"
+          },
+          {
+            "name": "trade_phusd_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarginAccountOpened",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "trade_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "hedge_authority",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MovedFromHedge",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MovedToHedge",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OrderSide",
+      "docs": [
+        "Order side, as an instruction argument."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Bid"
+          },
+          {
+            "name": "Ask"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PhoenixLinked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "trade_trader",
+            "type": "pubkey"
+          },
+          {
+            "name": "hedge_trader",
+            "type": "pubkey"
+          },
+          {
+            "name": "position_authority",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pool",
+      "docs": [
+        "The USDC lender pool and the Phoenix-side addresses it was bound to at creation.",
+        "",
+        "Gate G0 holds no lending maths yet: no shares, no interest index, no caps.",
+        "The two counters only make the pool's flows to Phoenix reconcilable."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "docs": [
+              "May fund, defund, hedge and revoke until the health engine replaces it."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "phusd_mint",
+            "docs": [
+              "Phoenix's collateral mint (Ember's output mint)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_vault",
+            "docs": [
+              "The pool's USDC token account, `[\"pool_usdc\", pool]`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "phusd_transit",
+            "docs": [
+              "The pool's PhUSD transit token account, `[\"pool_phusd\", pool]`. Empty between instructions."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "phoenix_global_vault",
+            "docs": [
+              "Phoenix's global vault for `phusd_mint`, PDA `[\"vault\", phusd_mint]` under Phoenix."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "perp_asset_map",
+            "docs": [
+              "Phoenix's perp asset map (a keypair account, so it is recorded, not derived)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "withdraw_queue",
+            "docs": [
+              "Phoenix's withdraw queue (a keypair account, so it is recorded, not derived)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_funded",
+            "docs": [
+              "Cumulative USDC sent to Phoenix trading accounts."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "usdc_defunded",
+            "docs": [
+              "Cumulative USDC returned from Phoenix trading accounts."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "usdc_vault_bump",
+            "type": "u8"
+          },
+          {
+            "name": "phusd_transit_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PoolInitialized",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "phusd_mint",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TradeDefunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "requested",
+            "docs": [
+              "Collateral removed from the Phoenix trading account, as requested."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "usdc_received",
+            "docs": [
+              "USDC that reached the pool. Lower than `requested` by Phoenix's withdrawal fee, if any."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TradeFunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_amount",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}

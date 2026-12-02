@@ -1,17 +1,16 @@
 //! `move_to_hedge`: `TransferCollateral` from the trading account to the hedge
 //! account, signed by the trade authority. No Ember round trip.
+//!
+//! Remaining accounts: Phoenix's global trader index list then its active
+//! trader buffer list, headers first (see `phoenix::locate_trader_index`).
 
 use anchor_lang::prelude::*;
-use phoenix_cpi::ix::TraderIndex;
-use phoenix_cpi::{
-    ACTIVE_TRADER_BUFFER_HEADER, GLOBAL_TRADER_INDEX_HEADER, PHOENIX_GLOBAL_CONFIG,
-    PHOENIX_LOG_AUTHORITY, PHOENIX_PROGRAM_ID,
-};
+use phoenix_cpi::{PHOENIX_GLOBAL_CONFIG, PHOENIX_LOG_AUTHORITY, PHOENIX_PROGRAM_ID};
 
 use crate::constants::{MARGIN_SEED, POOL_SEED, TRADE_SEED};
 use crate::error::VigilError;
 use crate::events::MovedToHedge;
-use crate::phoenix::invoke_with_seeds;
+use crate::phoenix::{invoke_with_seeds, TraderIndexAccounts};
 use crate::state::{MarginAccount, Pool};
 
 #[derive(Accounts)]
@@ -62,19 +61,15 @@ pub struct MoveToHedge<'info> {
     /// CHECK: the address recorded at `init_pool`.
     #[account(address = pool.perp_asset_map @ VigilError::PoolAccountMismatch)]
     pub perp_asset_map: UncheckedAccount<'info>,
-
-    /// CHECK: fixed address.
-    #[account(mut, address = GLOBAL_TRADER_INDEX_HEADER)]
-    pub global_trader_index: UncheckedAccount<'info>,
-
-    /// CHECK: fixed address.
-    #[account(mut, address = ACTIVE_TRADER_BUFFER_HEADER)]
-    pub active_trader_buffer: UncheckedAccount<'info>,
 }
 
-pub fn handle_move_to_hedge(ctx: Context<MoveToHedge>, amount: u64) -> Result<()> {
+pub fn handle_move_to_hedge<'info>(
+    ctx: Context<'info, MoveToHedge<'info>>,
+    amount: u64,
+) -> Result<()> {
     require!(amount > 0, VigilError::ZeroAmount);
     require!(ctx.accounts.margin_account.linked, VigilError::NotLinked);
+    let trader_index = TraderIndexAccounts::from_remaining(ctx.remaining_accounts)?;
 
     let accounts = &ctx.accounts;
     let pool_key = accounts.pool.key();
@@ -86,23 +81,24 @@ pub fn handle_move_to_hedge(ctx: Context<MoveToHedge>, amount: u64) -> Result<()
         accounts.trade_trader.key,
         accounts.hedge_trader.key,
         accounts.perp_asset_map.key,
-        TraderIndex::HEADERS_ONLY,
+        trader_index.index(),
         None,
         amount,
     );
+    let mut infos = Vec::with_capacity(7usize.saturating_add(trader_index.len()));
+    infos.extend_from_slice(&[
+        accounts.phoenix_program.to_account_info(),
+        accounts.phoenix_log_authority.to_account_info(),
+        accounts.phoenix_global_config.to_account_info(),
+        accounts.trade_authority.to_account_info(),
+        accounts.trade_trader.to_account_info(),
+        accounts.hedge_trader.to_account_info(),
+        accounts.perp_asset_map.to_account_info(),
+    ]);
+    trader_index.extend_infos(&mut infos);
     invoke_with_seeds(
         &instruction,
-        &[
-            accounts.phoenix_program.to_account_info(),
-            accounts.phoenix_log_authority.to_account_info(),
-            accounts.phoenix_global_config.to_account_info(),
-            accounts.trade_authority.to_account_info(),
-            accounts.trade_trader.to_account_info(),
-            accounts.hedge_trader.to_account_info(),
-            accounts.perp_asset_map.to_account_info(),
-            accounts.global_trader_index.to_account_info(),
-            accounts.active_trader_buffer.to_account_info(),
-        ],
+        &infos,
         &[&[
             TRADE_SEED,
             pool_key.as_ref(),

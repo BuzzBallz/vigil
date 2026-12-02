@@ -9,7 +9,11 @@
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::solana_program::program::invoke_signed;
-use phoenix_cpi::{decode_trader_header, find_trader_account, TraderHeader, PHOENIX_PROGRAM_ID};
+use phoenix_cpi::ix::TraderIndex;
+use phoenix_cpi::{
+    decode_trader_header, find_trader_account, TraderHeader, ACTIVE_TRADER_BUFFER_HEADER,
+    GLOBAL_TRADER_INDEX_HEADER, PHOENIX_PROGRAM_ID,
+};
 
 use crate::constants::{
     MAX_TRADER_MAX_POSITIONS, MIN_TRADER_MAX_POSITIONS, REQUIRED_TRADER_CAPABILITIES,
@@ -80,6 +84,104 @@ pub fn load_verified_trader(
     validate_trader_header(trader.key, &expected_address, expected_authority, &header)
         .map_err(|code| error!(code))?;
     Ok(header)
+}
+
+/// Where the active trader buffer list starts inside the remaining accounts.
+///
+/// Phoenix's global trader index (GTI) and active trader buffer (ATB) are each
+/// a header account followed by zero or more overflow arenas; the header's
+/// superblock says how many. Mainnet has one account of each today. So that a
+/// new arena on Phoenix's side does not brick Vigil, every instruction that
+/// hands them to Phoenix takes them as remaining accounts, in this order:
+///
+/// ```text
+/// GTI header, GTI arena 1, ..., ATB header, ATB arena 1, ...
+/// ```
+///
+/// Checked here: the first account is the pinned GTI header; the ATB list
+/// starts at the first occurrence of the pinned ATB header, after at least the
+/// GTI header; every account is owned by Phoenix and writable. Order is passed
+/// through unchanged, and Phoenix itself checks that the arenas are the ones
+/// its headers register, complete and in order. Each item is
+/// `(address, owner, is_writable)`; kept free of `AccountInfo` so every branch
+/// is unit-tested on the host.
+pub fn locate_trader_index<'a>(
+    accounts: impl IntoIterator<Item = (&'a Pubkey, &'a Pubkey, bool)>,
+) -> core::result::Result<usize, VigilError> {
+    let mut atb_start = None;
+    let mut count = 0usize;
+    for (position, (address, owner, is_writable)) in accounts.into_iter().enumerate() {
+        if position == 0 && *address != GLOBAL_TRADER_INDEX_HEADER {
+            return Err(VigilError::GlobalTraderIndexMissing);
+        }
+        if *owner != PHOENIX_PROGRAM_ID {
+            return Err(VigilError::TraderIndexNotOwnedByPhoenix);
+        }
+        if !is_writable {
+            return Err(VigilError::TraderIndexNotWritable);
+        }
+        if atb_start.is_none() && *address == ACTIVE_TRADER_BUFFER_HEADER {
+            atb_start = Some(position);
+        }
+        count = position.checked_add(1).ok_or(VigilError::MathOverflow)?;
+    }
+    if count == 0 {
+        return Err(VigilError::GlobalTraderIndexMissing);
+    }
+    atb_start.ok_or(VigilError::ActiveTraderBufferMissing)
+}
+
+/// The GTI and ATB lists taken from an instruction's remaining accounts.
+pub struct TraderIndexAccounts<'a, 'info> {
+    pub global_trader_index: &'a [AccountInfo<'info>],
+    pub active_trader_buffer: &'a [AccountInfo<'info>],
+    global_trader_index_keys: Vec<Pubkey>,
+    active_trader_buffer_keys: Vec<Pubkey>,
+}
+
+impl<'a, 'info> TraderIndexAccounts<'a, 'info> {
+    /// Validate and split `remaining`; see [`locate_trader_index`].
+    pub fn from_remaining(remaining: &'a [AccountInfo<'info>]) -> Result<Self> {
+        let atb_start = locate_trader_index(
+            remaining
+                .iter()
+                .map(|info| (info.key, info.owner, info.is_writable)),
+        )
+        .map_err(|code| error!(code))?;
+        let (global_trader_index, active_trader_buffer) = remaining.split_at(atb_start);
+        Ok(Self {
+            global_trader_index,
+            active_trader_buffer,
+            global_trader_index_keys: global_trader_index.iter().map(|info| *info.key).collect(),
+            active_trader_buffer_keys: active_trader_buffer.iter().map(|info| *info.key).collect(),
+        })
+    }
+
+    /// The addresses, for the `phoenix-cpi` instruction builders.
+    pub fn index(&self) -> TraderIndex<'_> {
+        TraderIndex {
+            global_trader_index: &self.global_trader_index_keys,
+            active_trader_buffer: &self.active_trader_buffer_keys,
+        }
+    }
+
+    /// Append the account infos, GTI list then ATB list, to a CPI's account list.
+    pub fn extend_infos(&self, infos: &mut Vec<AccountInfo<'info>>) {
+        infos.extend_from_slice(self.global_trader_index);
+        infos.extend_from_slice(self.active_trader_buffer);
+    }
+
+    /// Number of accounts in both lists.
+    pub fn len(&self) -> usize {
+        self.global_trader_index
+            .len()
+            .saturating_add(self.active_trader_buffer.len())
+    }
+
+    /// Never true once constructed: both headers are always present.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 /// Cross-program invocation with program-derived signers.
@@ -236,6 +338,91 @@ mod tests {
                 ..good()
             };
             assert_eq!(check(&header), Ok(()));
+        }
+    }
+
+    // -- locate_trader_index -------------------------------------------------
+
+    const GTI: Pubkey = GLOBAL_TRADER_INDEX_HEADER;
+    const ATB: Pubkey = ACTIVE_TRADER_BUFFER_HEADER;
+    const PX: Pubkey = PHOENIX_PROGRAM_ID;
+
+    fn arena(seed: u8) -> Pubkey {
+        Pubkey::new_from_array([seed; 32])
+    }
+
+    fn locate(list: &[(Pubkey, Pubkey, bool)]) -> core::result::Result<usize, VigilError> {
+        locate_trader_index(list.iter().map(|(k, o, w)| (k, o, *w)))
+    }
+
+    #[test]
+    fn the_two_headers_alone_split_after_the_first() {
+        // Positive control for every rejection below: today's mainnet layout.
+        assert_eq!(locate(&[(GTI, PX, true), (ATB, PX, true)]), Ok(1));
+    }
+
+    #[test]
+    fn overflow_arenas_stay_in_their_list_and_in_order() {
+        let list = [
+            (GTI, PX, true),
+            (arena(1), PX, true),
+            (arena(2), PX, true),
+            (ATB, PX, true),
+            (arena(3), PX, true),
+        ];
+        assert_eq!(locate(&list), Ok(3));
+        let atb_with_arenas = [
+            (GTI, PX, true),
+            (ATB, PX, true),
+            (arena(3), PX, true),
+            (arena(4), PX, true),
+        ];
+        assert_eq!(locate(&atb_with_arenas), Ok(1));
+    }
+
+    #[test]
+    fn a_missing_or_misplaced_gti_header_is_rejected() {
+        assert_eq!(locate(&[]), Err(VigilError::GlobalTraderIndexMissing));
+        assert_eq!(
+            locate(&[(ATB, PX, true), (GTI, PX, true)]),
+            Err(VigilError::GlobalTraderIndexMissing)
+        );
+        assert_eq!(
+            locate(&[(arena(1), PX, true), (GTI, PX, true), (ATB, PX, true)]),
+            Err(VigilError::GlobalTraderIndexMissing)
+        );
+    }
+
+    #[test]
+    fn a_missing_atb_header_is_rejected() {
+        assert_eq!(
+            locate(&[(GTI, PX, true)]),
+            Err(VigilError::ActiveTraderBufferMissing)
+        );
+        assert_eq!(
+            locate(&[(GTI, PX, true), (arena(1), PX, true)]),
+            Err(VigilError::ActiveTraderBufferMissing)
+        );
+    }
+
+    #[test]
+    fn an_account_not_owned_by_phoenix_or_read_only_is_rejected() {
+        let other = Pubkey::new_from_array([3; 32]);
+        for position in 0..3 {
+            let mut list = [(GTI, PX, true), (arena(1), PX, true), (ATB, PX, true)];
+            list[position].1 = other;
+            assert_eq!(
+                locate(&list),
+                Err(VigilError::TraderIndexNotOwnedByPhoenix),
+                "position {position}"
+            );
+            let mut list = [(GTI, PX, true), (arena(1), PX, true), (ATB, PX, true)];
+            list[position].2 = false;
+            assert_eq!(
+                locate(&list),
+                Err(VigilError::TraderIndexNotWritable),
+                "position {position}"
+            );
         }
     }
 

@@ -40,6 +40,12 @@ pub struct MovedToHedge {
 }
 
 #[event]
+pub struct MovedFromHedge {
+    pub margin_account: Pubkey,
+    pub amount: u64,
+}
+
+#[event]
 pub struct HedgeOrderPlaced {
     pub margin_account: Pubkey,
     pub orderbook: Pubkey,

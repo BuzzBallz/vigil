@@ -8,19 +8,21 @@
 //!    Phoenix refuses a source account its trader authority does not own
 //!    (error 269).
 //! 3. Phoenix `DepositFunds` signed by the trade authority PDA.
+//!
+//! Remaining accounts: Phoenix's global trader index list then its active
+//! trader buffer list, headers first (see `phoenix::locate_trader_index`).
 
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
-use phoenix_cpi::ix::TraderIndex;
 use phoenix_cpi::{
-    ACTIVE_TRADER_BUFFER_HEADER, EMBER_PROGRAM_ID, EMBER_STATE, EMBER_VAULT,
-    GLOBAL_TRADER_INDEX_HEADER, PHOENIX_GLOBAL_CONFIG, PHOENIX_LOG_AUTHORITY, PHOENIX_PROGRAM_ID,
+    EMBER_PROGRAM_ID, EMBER_STATE, EMBER_VAULT, PHOENIX_GLOBAL_CONFIG, PHOENIX_LOG_AUTHORITY,
+    PHOENIX_PROGRAM_ID,
 };
 
 use crate::constants::{MARGIN_SEED, POOL_SEED, TRADE_SEED};
 use crate::error::VigilError;
 use crate::events::TradeFunded;
-use crate::phoenix::invoke_with_seeds;
+use crate::phoenix::{invoke_with_seeds, TraderIndexAccounts};
 use crate::state::{MarginAccount, Pool};
 
 #[derive(Accounts)]
@@ -98,20 +100,13 @@ pub struct FundTrade<'info> {
     #[account(mut, address = pool.phoenix_global_vault @ VigilError::PoolAccountMismatch)]
     pub phoenix_global_vault: UncheckedAccount<'info>,
 
-    /// CHECK: fixed address.
-    #[account(mut, address = GLOBAL_TRADER_INDEX_HEADER)]
-    pub global_trader_index: UncheckedAccount<'info>,
-
-    /// CHECK: fixed address.
-    #[account(mut, address = ACTIVE_TRADER_BUFFER_HEADER)]
-    pub active_trader_buffer: UncheckedAccount<'info>,
-
     pub token_program: Program<'info, Token>,
 }
 
-pub fn handle_fund_trade(ctx: Context<FundTrade>, amount: u64) -> Result<()> {
+pub fn handle_fund_trade<'info>(ctx: Context<'info, FundTrade<'info>>, amount: u64) -> Result<()> {
     require!(amount > 0, VigilError::ZeroAmount);
     require!(ctx.accounts.margin_account.linked, VigilError::NotLinked);
+    let trader_index = TraderIndexAccounts::from_remaining(ctx.remaining_accounts)?;
 
     let accounts = &ctx.accounts;
     let pool_key = accounts.pool.key();
@@ -180,26 +175,23 @@ pub fn handle_fund_trade(ctx: Context<FundTrade>, amount: u64) -> Result<()> {
         trade_phusd.key,
         accounts.trade_trader.key,
         accounts.phoenix_global_vault.key,
-        TraderIndex::HEADERS_ONLY,
+        trader_index.index(),
         None,
         amount,
     );
-    invoke_with_seeds(
-        &deposit,
-        &[
-            accounts.phoenix_program.to_account_info(),
-            accounts.phoenix_log_authority.to_account_info(),
-            accounts.phoenix_global_config.to_account_info(),
-            accounts.trade_authority.to_account_info(),
-            trade_phusd.clone(),
-            accounts.trade_trader.to_account_info(),
-            accounts.phoenix_global_vault.to_account_info(),
-            accounts.token_program.to_account_info(),
-            accounts.global_trader_index.to_account_info(),
-            accounts.active_trader_buffer.to_account_info(),
-        ],
-        &[trade_seeds],
-    )?;
+    let mut infos = Vec::with_capacity(8usize.saturating_add(trader_index.len()));
+    infos.extend_from_slice(&[
+        accounts.phoenix_program.to_account_info(),
+        accounts.phoenix_log_authority.to_account_info(),
+        accounts.phoenix_global_config.to_account_info(),
+        accounts.trade_authority.to_account_info(),
+        trade_phusd.clone(),
+        accounts.trade_trader.to_account_info(),
+        accounts.phoenix_global_vault.to_account_info(),
+        accounts.token_program.to_account_info(),
+    ]);
+    trader_index.extend_infos(&mut infos);
+    invoke_with_seeds(&deposit, &infos, &[trade_seeds])?;
 
     // Nothing may be left in transit.
     require_eq!(

@@ -23,9 +23,16 @@ phoenix-rise-ix = { git = "https://github.com/Ellipsis-Labs/rise-public", rev = 
 phoenix-rise-litesvm-test = { git = "https://github.com/Ellipsis-Labs/rise-public", rev = "930d600" }
 phoenix-rise-math = { git = "https://github.com/Ellipsis-Labs/rise-public", rev = "930d600" }
 
+# Size over speed for the SBF program (measured 2026-12-02, docs/g0-predeploy.md):
+# "z" gives 324,984 B against 418,080 B at opt-level 3, i.e. 2.263 SOL of deploy
+# rent against 2.911 SOL, for 5k to 15k more CU per instruction.
+# `lto` is inert: `crate-type = ["cdylib", "lib"]` keeps cargo from applying it,
+# and with `cdylib` alone fat LTO fails to link on platform-tools v1.57 (thin
+# LTO links but is larger). It is kept so the measured binary stays the same.
 [profile.release]
 codegen-units = 1
 lto = "fat"
+opt-level = "z"
 overflow-checks = true
 
 [profile.release.build-override]

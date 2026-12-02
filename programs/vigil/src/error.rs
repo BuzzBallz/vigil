@@ -53,4 +53,17 @@ pub enum VigilError {
     TransitBalanceNotRestored,
     #[msg("Order needs base lots, a limit price, and a minimum fill no larger than its size")]
     InvalidOrder,
+    // Added after gate G0 local (2026-12-02). Append only.
+    #[msg("Signer is not the upgrade authority of the Vigil program")]
+    NotUpgradeAuthority,
+    #[msg("Account is not the ProgramData account of the Vigil program")]
+    ProgramDataMismatch,
+    #[msg("First remaining account is not Phoenix's global trader index header")]
+    GlobalTraderIndexMissing,
+    #[msg("Phoenix's active trader buffer header does not follow the global trader index list")]
+    ActiveTraderBufferMissing,
+    #[msg("A global trader index or active trader buffer account is not owned by Phoenix")]
+    TraderIndexNotOwnedByPhoenix,
+    #[msg("A global trader index or active trader buffer account is not writable")]
+    TraderIndexNotWritable,
 }

@@ -10,6 +10,10 @@
 //! produce them here: a trader account whose swap-protection bit is cleared
 //! (only the authority can clear it, and Vigil never does), and a trader
 //! account Phoenix has not activated (the fixture exchange is not gated).
+//!
+//! Vigil is loaded as mainnet deploys it (upgradeable loader); the admin of
+//! these tests is written into its ProgramData as upgrade authority, since
+//! only the upgrade authority may call `init_pool` (decision of 2 Dec, spec 8.1).
 
 use phoenix_cpi::ix::{IocOrder, Side, TraderIndex};
 use phoenix_cpi::{
@@ -87,6 +91,7 @@ impl Setup {
             registrar: world.add_signer(REGISTRAR, 10_000_000_000),
             outsider: world.add_signer(OUTSIDER, 10_000_000_000),
         };
+        world.set_vigil_upgrade_authority(Some(actors.admin));
         let pool = PoolKeys::derive(&world.usdc_mint);
         let keys = MarginKeys::derive(&pool.pool, &actors.user);
         let mut setup = Self {
@@ -600,14 +605,35 @@ fn g0_scenario() {
     let hedge_close_ix = client::hedge_order(&s.world, &admin, &user, btc, cover);
     let cu_hedge_close = s.vigil_ok("hedge_order (reduce-only close)", hedge_close_ix, ADMIN);
     assert!(s.world.open_positions(&keys.hedge_trader).is_empty());
-    let hedge_collateral_end = s.collateral(&keys.hedge_trader);
-    let hedge_trading_cost = HEDGE_AMOUNT as i64 - hedge_collateral_end;
+    let hedge_collateral_flat = s.collateral(&keys.hedge_trader);
+    let hedge_trading_cost = HEDGE_AMOUNT as i64 - hedge_collateral_flat;
     assert!(
         hedge_trading_cost > 0 && hedge_trading_cost < 25 * USDC as i64,
         "round trip on 0.005 BTC costs the spread and two taker fees, got {hedge_trading_cost}"
     );
 
-    let defund_amount = u64::try_from(trade_collateral_flat).expect("positive collateral");
+    // The hedge collateral comes back to the trading account, the only one
+    // that can be withdrawn to the pool (decision of 2 Dec, spec 8.1).
+    let release = u64::try_from(hedge_collateral_flat).expect("positive hedge collateral");
+    let back = client::move_from_hedge(&s.world, &admin, &user, release);
+    let cu_move_back = s.vigil_ok("move_from_hedge", back, ADMIN);
+    let hedge_collateral_end = s.collateral(&keys.hedge_trader);
+    assert_eq!(hedge_collateral_end, 0, "the hedge account holds nothing");
+    assert!(s.world.open_positions(&keys.hedge_trader).is_empty());
+    assert_eq!(
+        s.collateral(&keys.trade_trader),
+        trade_collateral_flat + hedge_collateral_flat
+    );
+    // A transfer is not a deposit for Phoenix's cooldown: the trading
+    // account's last deposit is still the funding, long past, so the defund
+    // below needs no warp.
+    assert_eq!(
+        s.world.trader(&keys.trade_trader).last_deposit_slot,
+        fund_slot
+    );
+
+    let defund_amount =
+        u64::try_from(s.collateral(&keys.trade_trader)).expect("positive collateral");
     let pool_usdc_before_defund = s.world.token_amount(&pool_keys.usdc_vault);
     let defund = client::defund(&s.world, &admin, &user, defund_amount);
     let cu_defund = s.vigil_ok("defund", defund, ADMIN);
@@ -652,7 +678,7 @@ fn g0_scenario() {
 
     // -- receipt -----------------------------------------------------------
     println!("G0 | step | instruction | signer | result | CU");
-    let rows: [(&str, &str, &str, u64); 11] = [
+    let rows: [(&str, &str, &str, u64); 12] = [
         (
             "a",
             "Phoenix RegisterTrader (trade PDA)",
@@ -682,6 +708,7 @@ fn g0_scenario() {
             "admin",
             cu_hedge_close,
         ),
+        ("g", "vigil move_from_hedge", "admin", cu_move_back),
         ("g", "vigil defund", "admin", cu_defund),
         ("-", "vigil init_pool", "admin", s.cu[0].1),
     ];
@@ -966,6 +993,10 @@ fn only_the_pool_admin_can_operate_the_phoenix_accounts() {
             client::hedge_order(&s.world, &user, &user, btc, short),
         ),
         (
+            "move_from_hedge",
+            client::move_from_hedge(&s.world, &user, &user, HEDGE_AMOUNT),
+        ),
+        (
             "revoke_delegate",
             client::revoke_delegate(&s.world, &user, &user),
         ),
@@ -1046,9 +1077,23 @@ fn only_the_pool_admin_can_operate_the_phoenix_accounts() {
         s.keys.trade_authority
     );
 
-    // A second pool for the same mint cannot be created over the first.
+    // A second pool for the same mint cannot be created over the first, not
+    // by an outsider (who is not the upgrade authority either) ...
     let again = client::init_pool(&s.world, &s.actors.outsider);
     let failed = s.world.send_err("second init_pool", vec![again], OUTSIDER);
+    assert!(
+        vigil_tests::harness::instruction_error(&failed).is_some(),
+        "re-initialising the pool must fail: {:?}",
+        failed.err
+    );
+    assert_eq!(s.pool_state().admin, admin);
+    // ... and not by the upgrade authority itself: the account already exists.
+    let again = client::init_pool(&s.world, &admin);
+    let failed = s.world.send_err(
+        "second init_pool by the upgrade authority",
+        vec![again],
+        ADMIN,
+    );
     assert!(
         vigil_tests::harness::instruction_error(&failed).is_some(),
         "re-initialising the pool must fail: {:?}",
@@ -1137,6 +1182,7 @@ fn defund_returns_exactly_what_phoenix_releases() {
 fn init_pool_refuses_accounts_that_are_not_phoenix() {
     let mut world = World::with_vigil();
     let admin = world.add_signer(ADMIN, 10_000_000_000);
+    world.set_vigil_upgrade_authority(Some(admin));
     let template = client::init_pool(&world, &admin);
     let position_of = |key: &Pubkey| {
         template

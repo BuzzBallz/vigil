@@ -4,19 +4,21 @@
 //! ($0.50 on 2026-12-01), so the handler never assumes that `amount` is what
 //! arrives: it measures the PhUSD that reached the trade authority's account
 //! and unwraps exactly that.
+//!
+//! Remaining accounts: Phoenix's global trader index list then its active
+//! trader buffer list, headers first (see `phoenix::locate_trader_index`).
 
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
-use phoenix_cpi::ix::TraderIndex;
 use phoenix_cpi::{
-    ACTIVE_TRADER_BUFFER_HEADER, EMBER_PROGRAM_ID, EMBER_STATE, EMBER_VAULT,
-    GLOBAL_TRADER_INDEX_HEADER, PHOENIX_GLOBAL_CONFIG, PHOENIX_LOG_AUTHORITY, PHOENIX_PROGRAM_ID,
+    EMBER_PROGRAM_ID, EMBER_STATE, EMBER_VAULT, PHOENIX_GLOBAL_CONFIG, PHOENIX_LOG_AUTHORITY,
+    PHOENIX_PROGRAM_ID,
 };
 
 use crate::constants::{MARGIN_SEED, POOL_SEED, TRADE_SEED};
 use crate::error::VigilError;
 use crate::events::TradeDefunded;
-use crate::phoenix::invoke_with_seeds;
+use crate::phoenix::{invoke_with_seeds, TraderIndexAccounts};
 use crate::state::{MarginAccount, Pool};
 
 #[derive(Accounts)]
@@ -97,14 +99,6 @@ pub struct Defund<'info> {
     #[account(mut, address = pool.phoenix_global_vault @ VigilError::PoolAccountMismatch)]
     pub phoenix_global_vault: UncheckedAccount<'info>,
 
-    /// CHECK: fixed address.
-    #[account(mut, address = GLOBAL_TRADER_INDEX_HEADER)]
-    pub global_trader_index: UncheckedAccount<'info>,
-
-    /// CHECK: fixed address.
-    #[account(mut, address = ACTIVE_TRADER_BUFFER_HEADER)]
-    pub active_trader_buffer: UncheckedAccount<'info>,
-
     /// CHECK: the address recorded at `init_pool`.
     #[account(mut, address = pool.withdraw_queue @ VigilError::PoolAccountMismatch)]
     pub withdraw_queue: UncheckedAccount<'info>,
@@ -112,9 +106,10 @@ pub struct Defund<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-pub fn handle_defund(ctx: Context<Defund>, amount: u64) -> Result<()> {
+pub fn handle_defund<'info>(ctx: Context<'info, Defund<'info>>, amount: u64) -> Result<()> {
     require!(amount > 0, VigilError::ZeroAmount);
     require!(ctx.accounts.margin_account.linked, VigilError::NotLinked);
+    let trader_index = TraderIndexAccounts::from_remaining(ctx.remaining_accounts)?;
 
     let accounts = &ctx.accounts;
     let pool_key = accounts.pool.key();
@@ -141,28 +136,25 @@ pub fn handle_defund(ctx: Context<Defund>, amount: u64) -> Result<()> {
         accounts.perp_asset_map.key,
         accounts.phoenix_global_vault.key,
         trade_phusd.key,
-        TraderIndex::HEADERS_ONLY,
+        trader_index.index(),
         accounts.withdraw_queue.key,
         amount,
     );
-    invoke_with_seeds(
-        &withdraw,
-        &[
-            accounts.phoenix_program.to_account_info(),
-            accounts.phoenix_log_authority.to_account_info(),
-            accounts.phoenix_global_config.to_account_info(),
-            accounts.trade_authority.to_account_info(),
-            accounts.trade_trader.to_account_info(),
-            accounts.perp_asset_map.to_account_info(),
-            accounts.phoenix_global_vault.to_account_info(),
-            trade_phusd.clone(),
-            accounts.token_program.to_account_info(),
-            accounts.global_trader_index.to_account_info(),
-            accounts.active_trader_buffer.to_account_info(),
-            accounts.withdraw_queue.to_account_info(),
-        ],
-        &[trade_seeds],
-    )?;
+    let mut infos = Vec::with_capacity(10usize.saturating_add(trader_index.len()));
+    infos.extend_from_slice(&[
+        accounts.phoenix_program.to_account_info(),
+        accounts.phoenix_log_authority.to_account_info(),
+        accounts.phoenix_global_config.to_account_info(),
+        accounts.trade_authority.to_account_info(),
+        accounts.trade_trader.to_account_info(),
+        accounts.perp_asset_map.to_account_info(),
+        accounts.phoenix_global_vault.to_account_info(),
+        trade_phusd.clone(),
+        accounts.token_program.to_account_info(),
+    ]);
+    trader_index.extend_infos(&mut infos);
+    infos.push(accounts.withdraw_queue.to_account_info());
+    invoke_with_seeds(&withdraw, &infos, &[trade_seeds])?;
     let received = token::accessor::amount(&trade_phusd)?
         .checked_sub(trade_phusd_before)
         .ok_or(VigilError::MathOverflow)?;

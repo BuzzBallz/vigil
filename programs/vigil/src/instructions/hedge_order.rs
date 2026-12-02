@@ -1,16 +1,16 @@
 //! `hedge_order`: an IOC order on the hedge account, signed by the hedge authority.
+//!
+//! Remaining accounts: Phoenix's global trader index list then its active
+//! trader buffer list, headers first (see `phoenix::locate_trader_index`).
 
 use anchor_lang::prelude::*;
-use phoenix_cpi::ix::{IocOrder, SelfTradeBehavior, Side, TraderIndex};
-use phoenix_cpi::{
-    ACTIVE_TRADER_BUFFER_HEADER, GLOBAL_TRADER_INDEX_HEADER, PHOENIX_GLOBAL_CONFIG,
-    PHOENIX_LOG_AUTHORITY, PHOENIX_PROGRAM_ID,
-};
+use phoenix_cpi::ix::{IocOrder, SelfTradeBehavior, Side};
+use phoenix_cpi::{PHOENIX_GLOBAL_CONFIG, PHOENIX_LOG_AUTHORITY, PHOENIX_PROGRAM_ID};
 
 use crate::constants::{HEDGE_SEED, MARGIN_SEED, POOL_SEED};
 use crate::error::VigilError;
 use crate::events::HedgeOrderPlaced;
-use crate::phoenix::invoke_with_seeds;
+use crate::phoenix::{invoke_with_seeds, TraderIndexAccounts};
 use crate::state::{MarginAccount, Pool};
 
 /// Order side, as an instruction argument.
@@ -65,14 +65,6 @@ pub struct HedgeOrder<'info> {
     #[account(mut, address = pool.perp_asset_map @ VigilError::PoolAccountMismatch)]
     pub perp_asset_map: UncheckedAccount<'info>,
 
-    /// CHECK: fixed address.
-    #[account(mut, address = GLOBAL_TRADER_INDEX_HEADER)]
-    pub global_trader_index: UncheckedAccount<'info>,
-
-    /// CHECK: fixed address.
-    #[account(mut, address = ACTIVE_TRADER_BUFFER_HEADER)]
-    pub active_trader_buffer: UncheckedAccount<'info>,
-
     /// CHECK: the market. Phoenix checks that it is one of its orderbooks;
     /// gate G0 has no asset registry to bind a collateral to its perp yet.
     #[account(mut, owner = PHOENIX_PROGRAM_ID @ VigilError::PoolAccountMismatch)]
@@ -83,8 +75,8 @@ pub struct HedgeOrder<'info> {
     pub spline_collection: UncheckedAccount<'info>,
 }
 
-pub fn handle_hedge_order(
-    ctx: Context<HedgeOrder>,
+pub fn handle_hedge_order<'info>(
+    ctx: Context<'info, HedgeOrder<'info>>,
     side: OrderSide,
     base_lots: u64,
     limit_price_ticks: u64,
@@ -98,6 +90,7 @@ pub fn handle_hedge_order(
         VigilError::InvalidOrder
     );
     require!(ctx.accounts.margin_account.linked, VigilError::NotLinked);
+    let trader_index = TraderIndexAccounts::from_remaining(ctx.remaining_accounts)?;
 
     let accounts = &ctx.accounts;
     let pool_key = accounts.pool.key();
@@ -125,25 +118,26 @@ pub fn handle_hedge_order(
         &hedge_authority,
         accounts.hedge_trader.key,
         accounts.perp_asset_map.key,
-        TraderIndex::HEADERS_ONLY,
+        trader_index.index(),
         accounts.orderbook.key,
         accounts.spline_collection.key,
         &order,
     );
+    let mut infos = Vec::with_capacity(8usize.saturating_add(trader_index.len()));
+    infos.extend_from_slice(&[
+        accounts.phoenix_program.to_account_info(),
+        accounts.phoenix_log_authority.to_account_info(),
+        accounts.phoenix_global_config.to_account_info(),
+        accounts.hedge_authority.to_account_info(),
+        accounts.hedge_trader.to_account_info(),
+        accounts.perp_asset_map.to_account_info(),
+    ]);
+    trader_index.extend_infos(&mut infos);
+    infos.push(accounts.orderbook.to_account_info());
+    infos.push(accounts.spline_collection.to_account_info());
     invoke_with_seeds(
         &instruction,
-        &[
-            accounts.phoenix_program.to_account_info(),
-            accounts.phoenix_log_authority.to_account_info(),
-            accounts.phoenix_global_config.to_account_info(),
-            accounts.hedge_authority.to_account_info(),
-            accounts.hedge_trader.to_account_info(),
-            accounts.perp_asset_map.to_account_info(),
-            accounts.global_trader_index.to_account_info(),
-            accounts.active_trader_buffer.to_account_info(),
-            accounts.orderbook.to_account_info(),
-            accounts.spline_collection.to_account_info(),
-        ],
+        &infos,
         &[&[
             HEDGE_SEED,
             pool_key.as_ref(),

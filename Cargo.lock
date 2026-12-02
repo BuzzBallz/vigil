@@ -6485,11 +6485,13 @@ name = "vigil-tests"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
+ "anchor-lang-idl",
  "litesvm",
  "phoenix-cpi",
  "phoenix-rise-accounts",
  "phoenix-rise-ix",
  "phoenix-rise-litesvm-test",
+ "serde_json",
  "sha2 0.10.9",
  "solana-account 4.3.2",
  "solana-clock",

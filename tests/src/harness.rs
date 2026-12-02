@@ -41,6 +41,73 @@ pub struct MarketKeys {
     pub spline_collection: Pubkey,
 }
 
+/// BPF Loader Upgradeable, the loader mainnet programs are deployed with.
+pub const BPF_LOADER_UPGRADEABLE_ID: Pubkey =
+    solana_pubkey::pubkey!("BPFLoaderUpgradeab1e11111111111111111111111");
+
+/// Length of the ProgramData metadata: u32 tag, u64 slot, `Option<Pubkey>`.
+pub const PROGRAM_DATA_METADATA_LEN: usize = 45;
+
+/// The ProgramData account of an upgradeable program: PDA `[program_id]` under the loader.
+pub fn program_data_address(program_id: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[program_id.as_ref()], &BPF_LOADER_UPGRADEABLE_ID).0
+}
+
+/// Phoenix's global trader index and active trader buffer lists, header first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TraderIndexKeys {
+    pub global_trader_index: Vec<Pubkey>,
+    pub active_trader_buffer: Vec<Pubkey>,
+}
+
+impl TraderIndexKeys {
+    /// The single-header layout of mainnet and of the fixture.
+    pub fn headers_only() -> Self {
+        Self {
+            global_trader_index: vec![phoenix_cpi::GLOBAL_TRADER_INDEX_HEADER],
+            active_trader_buffer: vec![phoenix_cpi::ACTIVE_TRADER_BUFFER_HEADER],
+        }
+    }
+
+    pub fn index(&self) -> TraderIndex<'_> {
+        TraderIndex {
+            global_trader_index: &self.global_trader_index,
+            active_trader_buffer: &self.active_trader_buffer,
+        }
+    }
+
+    /// The remaining accounts a Vigil instruction takes: GTI list, then ATB list, all writable.
+    pub fn remaining_metas(&self) -> Vec<AccountMeta> {
+        self.global_trader_index
+            .iter()
+            .chain(&self.active_trader_buffer)
+            .map(|key| AccountMeta::new(*key, false))
+            .collect()
+    }
+}
+
+/// Overflow arena `index` (1-based) of Phoenix's global trader index.
+pub fn global_trader_index_arena(index: u16) -> Pubkey {
+    Pubkey::find_program_address(
+        &[b"global_trader_index", &index.to_le_bytes()],
+        &phoenix_cpi::PHOENIX_PROGRAM_ID,
+    )
+    .0
+}
+
+/// Overflow arena `index` (1-based) of Phoenix's active trader buffer.
+pub fn active_trader_buffer_arena(index: u16) -> Pubkey {
+    Pubkey::find_program_address(
+        &[b"active_trader_buffer", &index.to_le_bytes()],
+        &phoenix_cpi::PHOENIX_PROGRAM_ID,
+    )
+    .0
+}
+
+/// Offsets in a multi-arena header account (`MultiArenaHeaderView` then `SuperblockView`).
+const SUPERBLOCK_NUM_ARENAS: usize = 52;
+const SUPERBLOCK_NUM_ACTIVE_ARENAS: usize = 54;
+
 /// The LiteSVM instance plus the addresses of the fixture exchange.
 pub struct World {
     pub ctx: SdkLocalnetContext,
@@ -49,6 +116,9 @@ pub struct World {
     pub perp_asset_map: Pubkey,
     pub withdraw_queue: Pubkey,
     pub phusd_global_vault: Pubkey,
+    /// The GTI and ATB lists clients must pass; headers only unless
+    /// [`World::add_empty_overflow_arenas`] registered more.
+    pub trader_index: TraderIndexKeys,
 }
 
 /// Path of the Vigil SBF artifact, `target/deploy/vigil.so` unless `VIGIL_SO` overrides it.
@@ -209,10 +279,172 @@ impl World {
             perp_asset_map,
             withdraw_queue,
             phusd_global_vault,
+            trader_index: TraderIndexKeys::headers_only(),
         };
         // Leave the setup slot behind, as the SDK's own program tests do.
         world.warp_by(200);
         world
+    }
+
+    /// Phoenix plus Vigil, deployed the way mainnet deploys it: upgradeable
+    /// loader, with `upgrade_authority` written into its ProgramData account.
+    ///
+    /// LiteSVM's `add_program` already creates the program account and its
+    /// ProgramData under the upgradeable loader, but with no upgrade
+    /// authority; this rewrites only the authority field of that metadata.
+    pub fn with_vigil_upgrade_authority(upgrade_authority: Option<Pubkey>) -> Self {
+        let mut world = Self::with_vigil();
+        world.set_vigil_upgrade_authority(upgrade_authority);
+        world
+    }
+
+    /// Rewrite the upgrade authority of the loaded Vigil program, as
+    /// `solana program set-upgrade-authority` (or `--final` for `None`) would.
+    pub fn set_vigil_upgrade_authority(&mut self, upgrade_authority: Option<Pubkey>) {
+        let program = self
+            .account(&vigil::ID)
+            .expect("the Vigil program account should exist");
+        assert_eq!(program.owner, BPF_LOADER_UPGRADEABLE_ID);
+        assert!(program.executable);
+        let program_data_key = program_data_address(&vigil::ID);
+        assert_eq!(
+            program.data.get(..4),
+            Some(2u32.to_le_bytes().as_slice()),
+            "the program account should be in the Program state"
+        );
+        assert_eq!(
+            program.data.get(4..36),
+            Some(program_data_key.as_ref()),
+            "the program account should name its ProgramData PDA"
+        );
+        let mut program_data = self
+            .account(&program_data_key)
+            .expect("the Vigil ProgramData account should exist");
+        assert_eq!(program_data.owner, BPF_LOADER_UPGRADEABLE_ID);
+        assert_eq!(
+            program_data.data.get(..4),
+            Some(3u32.to_le_bytes().as_slice()),
+            "the ProgramData account should be in the ProgramData state"
+        );
+        let metadata = &mut program_data.data[12..PROGRAM_DATA_METADATA_LEN];
+        match upgrade_authority {
+            Some(authority) => {
+                metadata[0] = 1;
+                metadata[1..].copy_from_slice(authority.as_ref());
+            }
+            None => metadata.fill(0),
+        }
+        self.set_account(program_data_key, program_data);
+        assert_eq!(self.vigil_upgrade_authority(), upgrade_authority);
+    }
+
+    /// The upgrade authority recorded in Vigil's ProgramData, decoded by
+    /// Anchor's own `ProgramData` deserializer (the bincode layout the loader writes).
+    pub fn vigil_upgrade_authority(&self) -> Option<Pubkey> {
+        use anchor_lang::AccountDeserialize;
+        let program_data = self
+            .account(&program_data_address(&vigil::ID))
+            .expect("the Vigil ProgramData account should exist");
+        anchor_lang::prelude::ProgramData::try_deserialize(&mut program_data.data.as_slice())
+            .expect("Anchor should decode the ProgramData metadata")
+            .upgrade_authority_address
+    }
+
+    /// Register `extra` empty overflow arenas after each of Phoenix's GTI and
+    /// ATB headers, and make every client pass them from now on.
+    ///
+    /// Phoenix has no instruction in the SDK fixture that adds an arena, so
+    /// this writes what such an instruction would leave: the header's
+    /// superblock counts `1 + extra` registered arenas (active count unchanged),
+    /// and each arena `i` is a Phoenix-owned PDA `[name, i as u16 LE]` holding
+    /// only its 32-byte arena header (discriminant, index). The SDK's decoders
+    /// must accept the result, which the function asserts; whether the Phoenix
+    /// binary accepts it is what the caller's test finds out.
+    pub fn add_empty_overflow_arenas(&mut self, extra: u16) {
+        use phoenix_rise_accounts::discriminants::PhoenixAccount;
+        let groups = [
+            (
+                phoenix_cpi::GLOBAL_TRADER_INDEX_HEADER,
+                PhoenixAccount::GlobalTraderIndexArenaHeader,
+                global_trader_index_arena as fn(u16) -> Pubkey,
+            ),
+            (
+                phoenix_cpi::ACTIVE_TRADER_BUFFER_HEADER,
+                PhoenixAccount::ActiveTraderBufferArenaHeader,
+                active_trader_buffer_arena as fn(u16) -> Pubkey,
+            ),
+        ];
+        let mut lists: Vec<Vec<Pubkey>> = Vec::new();
+        for (header_key, arena_kind, arena_address) in groups {
+            let mut header = self
+                .account(&header_key)
+                .unwrap_or_else(|| panic!("{header_key} should exist"));
+            let read_u16 = |data: &[u8], offset: usize| {
+                u16::from_le_bytes(data[offset..offset + 2].try_into().expect("2 bytes"))
+            };
+            let registered = read_u16(&header.data, SUPERBLOCK_NUM_ARENAS);
+            let active = read_u16(&header.data, SUPERBLOCK_NUM_ACTIVE_ARENAS);
+            assert_eq!(
+                (registered, active),
+                (1, 1),
+                "{header_key}: the fixture should start with the header arena only"
+            );
+            let total = registered + extra;
+            header.data[SUPERBLOCK_NUM_ARENAS..SUPERBLOCK_NUM_ARENAS + 2]
+                .copy_from_slice(&total.to_le_bytes());
+            self.set_account(header_key, header);
+
+            let mut list = vec![header_key];
+            for index in 1..total {
+                let mut data = vec![0u8; 32];
+                data[..8].copy_from_slice(&arena_kind.discriminant());
+                data[8..10].copy_from_slice(&index.to_le_bytes());
+                let address = arena_address(index);
+                let lamports = self.ctx.svm.minimum_balance_for_rent_exemption(data.len());
+                self.set_account(
+                    address,
+                    Account {
+                        lamports,
+                        data,
+                        owner: phoenix_cpi::PHOENIX_PROGRAM_ID,
+                        executable: false,
+                        rent_epoch: 0,
+                    },
+                );
+                list.push(address);
+            }
+            lists.push(list);
+        }
+        let active_trader_buffer = lists.pop().expect("two groups");
+        let global_trader_index = lists.pop().expect("two groups");
+        self.trader_index = TraderIndexKeys {
+            global_trader_index,
+            active_trader_buffer,
+        };
+
+        // The SDK's own decoders accept the forged layout, and refuse it
+        // without the arenas (positive and negative control of the forgery).
+        let data_of = |keys: &[Pubkey]| -> Vec<Vec<u8>> {
+            keys.iter().map(|key| self.account_data(key)).collect()
+        };
+        let gti = data_of(&self.trader_index.global_trader_index);
+        let atb = data_of(&self.trader_index.active_trader_buffer);
+        use phoenix_rise_accounts::active_trader_buffer::ActiveTraderBuffer;
+        use phoenix_rise_accounts::global_trader_index::GlobalTraderIndex;
+        GlobalTraderIndex::try_from_account_buffers(gti.iter().map(Vec::as_slice))
+            .expect("SDK should decode the GTI with its overflow arenas");
+        ActiveTraderBuffer::try_from_account_buffers(atb.iter().map(Vec::as_slice))
+            .expect("SDK should decode the ATB with its overflow arenas");
+        assert!(
+            GlobalTraderIndex::try_from_account_buffers(gti.iter().take(1).map(Vec::as_slice))
+                .is_err(),
+            "SDK should refuse the GTI header alone once arenas are registered"
+        );
+        assert!(
+            ActiveTraderBuffer::try_from_account_buffers(atb.iter().take(1).map(Vec::as_slice))
+                .is_err(),
+            "SDK should refuse the ATB header alone once arenas are registered"
+        );
     }
 
     /// Current slot of the Clock sysvar.
@@ -398,7 +630,7 @@ impl World {
             signer,
             trader_account,
             &self.perp_asset_map,
-            TraderIndex::HEADERS_ONLY,
+            self.trader_index.index(),
             &market.orderbook,
             &market.spline_collection,
             order,

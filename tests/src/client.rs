@@ -2,9 +2,8 @@
 
 use anchor_lang::{InstructionData, ToAccountMetas};
 use phoenix_cpi::{
-    ACTIVE_TRADER_BUFFER_HEADER, EMBER_PROGRAM_ID, EMBER_STATE, EMBER_VAULT,
-    GLOBAL_TRADER_INDEX_HEADER, PHOENIX_GLOBAL_CONFIG, PHOENIX_LOG_AUTHORITY, PHOENIX_PROGRAM_ID,
-    SPL_TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID,
+    EMBER_PROGRAM_ID, EMBER_STATE, EMBER_VAULT, PHOENIX_GLOBAL_CONFIG, PHOENIX_LOG_AUTHORITY,
+    PHOENIX_PROGRAM_ID, SPL_TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID,
 };
 use solana_instruction::Instruction;
 use solana_pubkey::Pubkey;
@@ -14,7 +13,7 @@ use vigil::constants::{
 };
 use vigil::OrderSide;
 
-use crate::harness::{MarketKeys, World};
+use crate::harness::{program_data_address, MarketKeys, TraderIndexKeys, World};
 
 /// Anchor's offset for `#[error_code]` enums.
 pub fn error_code(error: vigil::error::VigilError) -> u32 {
@@ -91,11 +90,24 @@ fn instruction(accounts: impl ToAccountMetas, data: impl InstructionData) -> Ins
     }
 }
 
+/// An instruction that hands Phoenix's GTI and ATB lists over as remaining accounts.
+fn instruction_with_index(
+    accounts: impl ToAccountMetas,
+    data: impl InstructionData,
+    index: &TraderIndexKeys,
+) -> Instruction {
+    let mut instruction = instruction(accounts, data);
+    instruction.accounts.extend(index.remaining_metas());
+    instruction
+}
+
 pub fn init_pool(world: &World, admin: &Pubkey) -> Instruction {
     let keys = PoolKeys::derive(&world.usdc_mint);
     instruction(
         vigil::accounts::InitPool {
             admin: *admin,
+            program: vigil::ID,
+            program_data: program_data_address(&vigil::ID),
             usdc_mint: world.usdc_mint,
             phusd_mint: world.phusd_mint,
             pool: keys.pool,
@@ -165,7 +177,7 @@ pub fn link_phoenix(world: &World, owner: &Pubkey) -> Instruction {
 pub fn fund_trade(world: &World, admin: &Pubkey, owner: &Pubkey, amount: u64) -> Instruction {
     let pool = PoolKeys::derive(&world.usdc_mint);
     let keys = MarginKeys::derive(&pool.pool, owner);
-    instruction(
+    instruction_with_index(
         vigil::accounts::FundTrade {
             admin: *admin,
             pool: pool.pool,
@@ -184,18 +196,17 @@ pub fn fund_trade(world: &World, admin: &Pubkey, owner: &Pubkey, amount: u64) ->
             phoenix_log_authority: PHOENIX_LOG_AUTHORITY,
             phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
             phoenix_global_vault: world.phusd_global_vault,
-            global_trader_index: GLOBAL_TRADER_INDEX_HEADER,
-            active_trader_buffer: ACTIVE_TRADER_BUFFER_HEADER,
             token_program: SPL_TOKEN_PROGRAM_ID,
         },
         vigil::instruction::FundTrade { amount },
+        &world.trader_index,
     )
 }
 
 pub fn defund(world: &World, admin: &Pubkey, owner: &Pubkey, amount: u64) -> Instruction {
     let pool = PoolKeys::derive(&world.usdc_mint);
     let keys = MarginKeys::derive(&pool.pool, owner);
-    instruction(
+    instruction_with_index(
         vigil::accounts::Defund {
             admin: *admin,
             pool: pool.pool,
@@ -215,19 +226,18 @@ pub fn defund(world: &World, admin: &Pubkey, owner: &Pubkey, amount: u64) -> Ins
             phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
             perp_asset_map: world.perp_asset_map,
             phoenix_global_vault: world.phusd_global_vault,
-            global_trader_index: GLOBAL_TRADER_INDEX_HEADER,
-            active_trader_buffer: ACTIVE_TRADER_BUFFER_HEADER,
             withdraw_queue: world.withdraw_queue,
             token_program: SPL_TOKEN_PROGRAM_ID,
         },
         vigil::instruction::Defund { amount },
+        &world.trader_index,
     )
 }
 
 pub fn move_to_hedge(world: &World, admin: &Pubkey, owner: &Pubkey, amount: u64) -> Instruction {
     let pool = PoolKeys::derive(&world.usdc_mint);
     let keys = MarginKeys::derive(&pool.pool, owner);
-    instruction(
+    instruction_with_index(
         vigil::accounts::MoveToHedge {
             admin: *admin,
             pool: pool.pool,
@@ -239,10 +249,30 @@ pub fn move_to_hedge(world: &World, admin: &Pubkey, owner: &Pubkey, amount: u64)
             phoenix_log_authority: PHOENIX_LOG_AUTHORITY,
             phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
             perp_asset_map: world.perp_asset_map,
-            global_trader_index: GLOBAL_TRADER_INDEX_HEADER,
-            active_trader_buffer: ACTIVE_TRADER_BUFFER_HEADER,
         },
         vigil::instruction::MoveToHedge { amount },
+        &world.trader_index,
+    )
+}
+
+pub fn move_from_hedge(world: &World, admin: &Pubkey, owner: &Pubkey, amount: u64) -> Instruction {
+    let pool = PoolKeys::derive(&world.usdc_mint);
+    let keys = MarginKeys::derive(&pool.pool, owner);
+    instruction_with_index(
+        vigil::accounts::MoveFromHedge {
+            admin: *admin,
+            pool: pool.pool,
+            margin_account: keys.margin_account,
+            hedge_authority: keys.hedge_authority,
+            hedge_trader: keys.hedge_trader,
+            trade_trader: keys.trade_trader,
+            phoenix_program: PHOENIX_PROGRAM_ID,
+            phoenix_log_authority: PHOENIX_LOG_AUTHORITY,
+            phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
+            perp_asset_map: world.perp_asset_map,
+        },
+        vigil::instruction::MoveFromHedge { amount },
+        &world.trader_index,
     )
 }
 
@@ -265,7 +295,7 @@ pub fn hedge_order(
 ) -> Instruction {
     let pool = PoolKeys::derive(&world.usdc_mint);
     let keys = MarginKeys::derive(&pool.pool, owner);
-    instruction(
+    instruction_with_index(
         vigil::accounts::HedgeOrder {
             admin: *admin,
             pool: pool.pool,
@@ -276,8 +306,6 @@ pub fn hedge_order(
             phoenix_log_authority: PHOENIX_LOG_AUTHORITY,
             phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
             perp_asset_map: world.perp_asset_map,
-            global_trader_index: GLOBAL_TRADER_INDEX_HEADER,
-            active_trader_buffer: ACTIVE_TRADER_BUFFER_HEADER,
             orderbook: market.orderbook,
             spline_collection: market.spline_collection,
         },
@@ -288,6 +316,7 @@ pub fn hedge_order(
             min_base_lots_to_fill: args.min_base_lots_to_fill,
             reduce_only: args.reduce_only,
         },
+        &world.trader_index,
     )
 }
 

@@ -36,7 +36,8 @@ pub mod vigil {
     use super::*;
 
     /// Create the pool for one USDC mint, with its USDC account and its PhUSD
-    /// transit account, both owned by the pool PDA. The signer becomes admin.
+    /// transit account, both owned by the pool PDA. Only the program's upgrade
+    /// authority may call it; the signer becomes admin.
     pub fn init_pool(ctx: Context<InitPool>) -> Result<()> {
         instructions::init_pool::handle_init_pool(ctx)
     }
@@ -54,18 +55,33 @@ pub mod vigil {
     }
 
     /// Admin: pool USDC -> Ember -> Phoenix deposit into the trading account.
-    pub fn fund_trade(ctx: Context<FundTrade>, amount: u64) -> Result<()> {
+    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
+    pub fn fund_trade<'info>(ctx: Context<'info, FundTrade<'info>>, amount: u64) -> Result<()> {
         instructions::fund_trade::handle_fund_trade(ctx, amount)
     }
 
     /// Admin: move collateral from the trading account to the hedge account.
-    pub fn move_to_hedge(ctx: Context<MoveToHedge>, amount: u64) -> Result<()> {
+    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
+    pub fn move_to_hedge<'info>(
+        ctx: Context<'info, MoveToHedge<'info>>,
+        amount: u64,
+    ) -> Result<()> {
         instructions::move_to_hedge::handle_move_to_hedge(ctx, amount)
     }
 
+    /// Admin: move collateral from the hedge account back to the trading account.
+    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
+    pub fn move_from_hedge<'info>(
+        ctx: Context<'info, MoveFromHedge<'info>>,
+        amount: u64,
+    ) -> Result<()> {
+        instructions::move_from_hedge::handle_move_from_hedge(ctx, amount)
+    }
+
     /// Admin: an IOC order on the hedge account with a mandatory limit price.
-    pub fn hedge_order(
-        ctx: Context<HedgeOrder>,
+    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
+    pub fn hedge_order<'info>(
+        ctx: Context<'info, HedgeOrder<'info>>,
         side: OrderSide,
         base_lots: u64,
         limit_price_ticks: u64,
@@ -88,7 +104,8 @@ pub mod vigil {
     }
 
     /// Admin: Phoenix withdraw from the trading account -> Ember -> pool USDC.
-    pub fn defund(ctx: Context<Defund>, amount: u64) -> Result<()> {
+    /// Remaining accounts: Phoenix GTI list then ATB list, headers first.
+    pub fn defund<'info>(ctx: Context<'info, Defund<'info>>, amount: u64) -> Result<()> {
         instructions::defund::handle_defund(ctx, amount)
     }
 }

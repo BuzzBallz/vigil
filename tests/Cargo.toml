@@ -25,6 +25,14 @@ path = "g0_local.rs"
 name = "pda_vectors"
 path = "pda_vectors.rs"
 
+[[test]]
+name = "predeploy"
+path = "predeploy.rs"
+
+[[test]]
+name = "idl"
+path = "idl.rs"
+
 [dependencies]
 anchor-lang = { workspace = true }
 litesvm = "=0.16.0"
@@ -39,3 +47,9 @@ solana-instruction = { workspace = true }
 solana-pubkey = { workspace = true }
 solana-transaction-error = "3.3"
 vigil = { path = "../programs/vigil", features = ["no-entrypoint"] }
+
+# Used by tests/idl.rs only.
+[dev-dependencies]
+# The library the Anchor CLI uses to build an IDL, called here without the CLI.
+anchor-lang-idl = { version = "=0.1.4", features = ["build"] }
+serde_json = "1"
