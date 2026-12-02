@@ -1,0 +1,51 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Keypairs: never committed, whatever the folder
+*-keypair.json
+*.keypair
+id.json
+/keys/
+
+# Dependencies
+node_modules/
+.venv/
+venv/
+
+# Build output
+target/
+dist/
+build/
+.next/
+.anchor/
+test-ledger/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Third-party program binaries
+# Recreated by scripts/fetch-mainnet-programs.sh and pinned by hash in the manifest next to them
+tests/fixtures/phoenix-mainnet/*.so
+
+# Market data
+# The raw cache and the tables derived from it are recreated by risk/scripts/fetch_all.py
+risk/data/
+risk/out/*.parquet
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Logs
+logs/
+*.log
+
+# Claude Code: working notes and local overrides, not deliverables
+/CLAUDE.md
+/.claude/
