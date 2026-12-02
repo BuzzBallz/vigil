@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { accrueDue } from "../src/accrue.ts";
 import type { Chain } from "../src/chain.ts";
 import { readConfig } from "../src/config.ts";
+import { describeError } from "../src/errors.ts";
 import { readState, writeState } from "../src/state.ts";
 import { tick } from "../src/tick.ts";
 
@@ -79,5 +80,17 @@ describe("tick", () => {
       lastAccrualSimulatedS: 8_000,
     });
     expect(simulated).toEqual([]);
+  });
+});
+
+describe("describeError", () => {
+  it("keeps the name and message and masks the RPC URL", () => {
+    const url = "https://rpc.example/?api-key=SECRET";
+    const error = new TypeError(`fetch failed for ${url}`);
+    expect(describeError(error, [url])).toEqual({
+      name: "TypeError",
+      message: "fetch failed for [redacted]",
+    });
+    expect(describeError("plain", [url])).toEqual({ name: "NonError", message: "plain" });
   });
 });
