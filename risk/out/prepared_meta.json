@@ -1,0 +1,15 @@
+{
+ "calib_date": "2026-11-30",
+ "windows": {
+  "gaps_first": "2012-01-04",
+  "gaps_last": "2026-11-30",
+  "yahoo_5m_first": "2026-10-05",
+  "yahoo_5m_last": "2026-12-01",
+  "yahoo_1h_first": "2024-12-02",
+  "yahoo_1h_last": "2026-12-01",
+  "dark_first": "2024-12-03",
+  "dark_last": "2026-12-01",
+  "phoenix_first_utc": "2026-06-10 16:26:00+00:00",
+  "phoenix_last_utc": "2026-12-02 09:40:00+00:00"
+ }
+}

@@ -1,4 +1,331 @@
-# Risk calibration v1 (R04): receipt, 2 Dec 2026
+# Risk calibration: receipts
+
+Labels: **[E]** executed here, **[R]** read on a source, **[I]** inferred, **[A]** assumption, **[D]** decision.
+v2 (below) is the current calibration; v1 is kept further down as history.
+
+# v2, 2 Dec 2026
+
+`risk_params_hash` = **`9f3b8e79419e950255239f6961aa9422011d42bc664b5d721a2f962a67607549`**, `params_version` 2,
+format `vigil-risk-params/2`, calibration date 2026-11-30 [E]. This is v2 final: it includes the two last decisions
+of 2 Dec (one weekday level; no double count in `OPEN`'s token path, v2.2 rows 10 and 11). The earlier v2 draft
+(hash `7bef5a0b…`) was never committed or loaded.
+
+## v2.1 Commands and receipts [E]
+
+**Final run, 2 Dec 2026 about 11:00 UTC.** The night measurement job finished after the runs listed below
+(25 passes instead of 23, the last two in the pre-market). Stage 1 (`scripts/build_inputs.py`) was run again and
+the table regenerated twice, once into a scratch file and once in place: both gave the hash above. Against the
+previous run (`3c97c828…`), only the hashed list of input files changed (`inputs/exit_costs.csv`); **no weight,
+bonus or margin cell changed** [E]. The run times and hashes below are those of the earlier runs.
+
+```
+cd risk && uv sync
+uv run python scripts/regenerate.py                    # tables, risk-params.json, notebook 02: about 94 s
+uv run python scripts/regenerate.py --no-notebook      # tables and risk-params.json only: 84 s
+uv run pytest
+```
+
+Two full runs of the final code on 2 Dec:
+
+```
+run D  risk_params_hash 9f3b8e79419e950255239f6961aa9422011d42bc664b5d721a2f962a67607549   real 93.50   exit 0
+run E  risk_params_hash 9f3b8e79419e950255239f6961aa9422011d42bc664b5d721a2f962a67607549   real 93.90   exit 0
+```
+
+Files D and E differ only in `unhashed.generated_at_utc`. On the v2 draft, a run with
+`--no-notebook --out <scratch dir outside the repo>` also succeeded with the same hash as its in-repo runs. The v1 run took about 10 minutes; the sensitivity runs
+live in the notebook only, and the notebook now rebuilds the model from the prepared tables that `regenerate.py`
+saves (`out/prepared_*.parquet`, `moves_z.parquet`), so it executes in about 5 s.
+
+```
+$ uv run pytest
+100 passed in 2.59s                                      (exit 0)
+  test_calibrate.py 51, test_moves.py 20, test_universe.py 3, test_gaps.py 8, test_sessions.py 15,
+  test_session_vectors.py 3
+$ uv run python scripts/export_session_vectors.py --check   (exit 0)
+```
+
+**R01 rebuild without the research folder [E].** `universe.load_universe` now reads the committed
+`risk/inputs/universe.csv` (55 underlyings; written by `build_inputs.py` from wave 1's `overlap.json`) and falls back
+to `overlap.json` only when the CSV is absent. `dataset.build_all(fetch=False)` was run into a scratch directory
+with every HTTP call replaced by one that raises: 49 s, no network call, and `gaps`, `intraday_5m`, `intraday_1h`,
+`dark_1h`, `earnings` and `coverage` (minus its fetch timestamp) are **equal** to the tables the calibration uses.
+Still missing for a fresh clone: the raw caches are git-ignored (`risk/data/raw/yahoo`, `sec`, `phoenix`, about
+1 GB with the candles), so they must be fetched once (`scripts/fetch_all.py`, `scripts/fetch_phoenix.py`); Yahoo
+and Phoenix serve data relative to the fetch time, so a new fetch gives new tables and a new hash.
+
+**`--out` outside the repository** no longer crashes: `repo_relative` returns the path as given when it is not under
+the repository (test `test_repo_relative_never_raises_outside_the_repository`).
+
+**Stage 1 snapshot.** `build_inputs.py` was re-run for v2. A token-quote job in the research folder had added one
+run since v1 (`exit_20261202T100758Z.json`, 05:07 ET, pre-market), so the token table now has 10 runs, one of them
+in `EXTENDED` pre-market. Two consecutive stage-1 runs give byte-identical CSV files.
+
+## v2.2 What changed from v1, and why [D, 2 Dec]
+
+| # | v1 | v2 [D, 2 Dec] | Why |
+|---|---|---|---|
+| 1 | One exit per row: token sale in `OPEN`, perp elsewhere | Where the perp is externally priced (`OPEN`, `EXTENDED`, `NIGHT`) the de-risking action is the perp hedge within the reaction time; the token is then sold patiently. `OPEN` takes the cheaper of the perp path and the direct token sale, per tier. `WEEKEND`, `EVENT`: R_gap + the perp cost of the first external session after the interval (`WEEKEND` -> `NIGHT`, `EVENT` -> `OPEN`) | The token sale is not a size-limited emergency exit |
+| 2 | Hedged: beta + lambda_perp($100k) + shortfall | beta + lambda_perp round trip (2 x the worst $100k cost + fee) + T + shortfall + kappa_h; one pair per row | The exit is patient, so size-free; the shortfall definition is kept (v2.4) |
+| 3 | No terminal term | T = `liq_bonus_bps` = min(ceil(token $100k sale in `OPEN` + 50), 300), in every haircut, published per token | The bonus the program will pay the liquidator; it replaces any separate token-exit term |
+| 4 | All 14 escrow-tested tokens get a table | Listing rule (spec 6.1 criterion 3): $100k `OPEN` sale measured and at most 250 bps, else `listed: false`, no table | Mechanical breadth |
+| 5 | R = reaction-time quantile only | R(s, initial) = max(q99.9 reaction, q99 whole session); R(s, maintenance) = max(q99 reaction, q95 whole session), for `OPEN`, `EXTENDED`, `NIGHT`; `NIGHT` >= `EXTENDED` kept; the separate "NIGHT whole window" table is gone | Initial weights survive the keeper missing one whole session at 99% |
+| 6 | No policy margin | kappa, a **policy parameter, not a measurement**: unhedged 500 / 250 bps, hedged 300 / 150 bps (initial / maintenance) | Model risk |
+| 7 | Perp $1M from wave 1 where fully filled, else 10 x $100k | Perp: worst pass + 3.5 bps fee for $1k, $10k, $100k; above $100k always 10 x the $100k cost, **[A] linear in size, to be measured** | Nothing above $100k was measured outside `OPEN` |
+| 8 | sigma = 60-day sd | Unchanged; the notebook adds the same table with the sd that leaves out the single largest move (sensitivity only) | NVDA's window holds the +33% open of 2026-11-23 |
+| 9 | ETFs: `EVENT` = `WEEKEND`; beta | Unchanged | |
+| 10 | Distinct `OPEN`, `EXTENDED`, `NIGHT` rows | **One weekday level**: in the final (hashed) table the three rows all take, cell by cell (each tier, each level, the hedged pair), the lowest of the three. The unequalised rows are the `kappa` layer of `unhashed.layers`, with the reason in `equalisation_reason`; `WEEKEND` and `EVENT` are untouched | The cash session moves most per minute and per session, so `OPEN` below `EXTENDED` is not an error; but the three rows rest on different sources and sample lengths (14 years of open-to-close; Phoenix blocks and 2 years of hourly bars; the dark window), so the table must not claim a difference the data cannot support, and distinct rows would hedge accounts near the limit every morning and unhedge them every evening |
+| 11 | `OPEN` token path R + lambda_token(k) + T + kappa | R(`OPEN`, L) + **max(T, lambda_token(k) + 50 bps)** + kappa_u(L) | The bonus and the token's own cost are the same money at the clip size |
+
+## v2.3 Results [E]
+
+**Listing.** 13 of the 14 tokens are listed: AAPLx, ANT-BP, CRCLx, GOOGLx, METAx, MU-BP, NVDA-BP, NVDAx, QQQx,
+SPCX-BP, SPYx, TSLA-BP, TSLAx. **NVDAon is not listed**: its $100k sale in `OPEN` was not measured (no AMM route).
+Liquidation bonus (bps): AAPLx 287, ANT-BP 95, CRCLx 145, GOOGLx 209, METAx 240, MU-BP 145, NVDA-BP 91, NVDAx 84,
+QQQx 172, SPCX-BP 82, SPYx 115, TSLA-BP 158, TSLAx 164.
+
+**Final table (hashed).** Weights in bps, initial / maintenance; tier 0 below $10k, tier 2 above $100k.
+"weekday" is the common `OPEN` = `EXTENDED` = `NIGHT` row. All 13 tokens and tier 1:
+`risk/out/calibration_summary.md`.
+
+| token | row | tier 0 init / maint | tier 2 init / maint | hedged init / maint |
+|---|---|---|---|---|
+| NVDAx | weekday | 8276 / 8984 | 7930 / 8638 | 9415 / 9604 |
+| NVDAx | WEEKEND | 5781 / 8470 | 5548 / 8238 | 9314 / 9576 |
+| NVDAx | EVENT | 2114 / 5399 | 1847 / 5132 | 7873 / 9260 |
+| TSLAx | weekday | 8602 / 9147 | 8425 / 8970 | 9363 / 9539 |
+| TSLAx | WEEKEND | 7788 / 8929 | 7618 / 8759 | 9299 / 9505 |
+| TSLAx | EVENT | 4608 / 6812 | 4508 / 6712 | 8849 / 9349 |
+| SPYx | weekday | 9060 / 9442 | 8788 / 9171 | 9452 / 9610 |
+| SPYx | WEEKEND | 8499 / 9199 | 8360 / 9059 | 9412 / 9586 |
+| SPYx | EVENT | 8494 / 9194 | 8309 / 9009 | 9442 / 9607 |
+| QQQx | weekday | 8821 / 9277 | 8447 / 8903 | 9365 / 9528 |
+| QQQx | WEEKEND | 7864 / 8964 | 7624 / 8724 | 9312 / 9498 |
+| QQQx | EVENT | 7862 / 8962 | 7580 / 8680 | 9349 / 9524 |
+| AAPLx | weekday | 8901 / 9258 | 8507 / 8882 | 9225 / 9388 |
+| AAPLx | WEEKEND | 8134 / 8987 | 7911 / 8764 | 9172 / 9351 |
+| AAPLx | EVENT | 7122 / 8201 | 6846 / 7925 | 9054 / 9304 |
+| SPCX-BP | weekday | 8564 / 9157 | 8308 / 8901 | 9443 / 9621 |
+| SPCX-BP | WEEKEND | 7630 / 8798 | 7476 / 8644 | 9363 / 9587 |
+| SPCX-BP | EVENT | 3874 / 6398 | 3750 / 6274 | 8824 / 9424 |
+| ANT-BP | weekday | 7274 / 8380 | 6978 / 8084 | 9345 / 9580 |
+| ANT-BP | WEEKEND | 5109 / 7650 | 4901 / 7442 | 9161 / 9537 |
+| ANT-BP | EVENT | 0 / 1709 | 0 / 1527 | 0 / 3962 |
+
+**Which weekday row is the lowest** (`weekday_binding_rows` per token) [E]: **`OPEN` binds every cell** (3 tiers x 2
+levels and the hedged pair) for 12 of the 13 listed tokens. AAPLx is the exception: `NIGHT` binds tier 0 and tier
+1 at maintenance (its token sale makes `OPEN` cheaper there), `OPEN` binds the other six cells.
+
+**Layers** (all in `unhashed.layers`): `model` (reaction-time R, no floor, no kappa) -> `floor` (whole-session
+floor) -> `kappa` (floor and kappa, weekday rows unequalised) -> `final` (weekday rows equalised, hashed).
+Tier 0 initial weight of the weekday rows, `OPEN` / `EXTENDED` / `NIGHT`:
+
+| token | model | floor | kappa | final |
+|---|---|---|---|---|
+| NVDAx | 9472 / 9346 / 9354 | 8776 / 9232 / 9240 | 8276 / 8732 / 8740 | 8276 |
+| TSLAx | 9550 / 9436 / 9443 | 9102 / 9363 / 9370 | 8602 / 8863 / 8870 | 8602 |
+| SPYx | 9727 / 9715 / 9718 | 9560 / 9655 / 9637 | 9060 / 9155 / 9137 | 9060 |
+| QQQx | 9581 / 9615 / 9605 | 9321 / 9522 / 9478 | 8821 / 9022 / 8978 | 8821 |
+| AAPLx | 9592 / 9472 / 9466 | 9401 / 9441 / 9435 | 8901 / 8941 / 8935 | 8901 |
+| SPCX-BP | 9585 / 9446 / 9455 | 9064 / 9360 / 9369 | 8564 / 8860 / 8869 | 8564 |
+| ANT-BP | 9076 / 8910 / 8915 | 7774 / 8697 / 8702 | 7274 / 8197 / 8202 | 7274 |
+
+`WEEKEND` and `EVENT` move only through kappa (500 / 250 bps lower from `floor` to `kappa`, identical in `final`).
+
+**Unequalised rows with kappa** (the `kappa` layer, unhashed):
+
+| token | row | tier 0 init / maint | tier 2 init / maint | hedged init / maint |
+|---|---|---|---|---|
+| NVDAx | OPEN | 8276 / 8984 | 7930 / 8638 | 9415 / 9604 |
+| NVDAx | EXTENDED | 8732 / 9252 | 8431 / 8950 | 9438 / 9619 |
+| NVDAx | NIGHT | 8740 / 9260 | 8508 / 9027 | 9438 / 9619 |
+| NVDAx | WEEKEND | 5781 / 8470 | 5548 / 8238 | 9314 / 9576 |
+| NVDAx | EVENT | 2114 / 5399 | 1847 / 5132 | 7873 / 9260 |
+| TSLAx | OPEN | 8602 / 9147 | 8425 / 8970 | 9363 / 9539 |
+| TSLAx | EXTENDED | 8863 / 9286 | 8627 / 9051 | 9378 / 9550 |
+| TSLAx | NIGHT | 8870 / 9294 | 8700 / 9123 | 9378 / 9550 |
+| TSLAx | WEEKEND | 7788 / 8929 | 7618 / 8759 | 9299 / 9505 |
+| TSLAx | EVENT | 4608 / 6812 | 4508 / 6712 | 8849 / 9349 |
+| SPYx | OPEN | 9060 / 9442 | 8788 / 9171 | 9452 / 9610 |
+| SPYx | EXTENDED | 9155 / 9462 | 8987 / 9293 | 9458 / 9613 |
+| SPYx | NIGHT | 9137 / 9461 | 8997 / 9321 | 9458 / 9613 |
+| SPYx | WEEKEND | 8499 / 9199 | 8360 / 9059 | 9412 / 9586 |
+| SPYx | EVENT | 8494 / 9194 | 8309 / 9009 | 9442 / 9607 |
+| QQQx | OPEN | 8821 / 9277 | 8447 / 8903 | 9365 / 9528 |
+| QQQx | EXTENDED | 9022 / 9361 | 8868 / 9206 | 9376 / 9535 |
+| QQQx | NIGHT | 8978 / 9345 | 8739 / 9105 | 9376 / 9534 |
+| QQQx | WEEKEND | 7864 / 8964 | 7624 / 8724 | 9312 / 9498 |
+| QQQx | EVENT | 7862 / 8962 | 7580 / 8680 | 9349 / 9524 |
+| AAPLx | OPEN | 8901 / 9276 | 8507 / 8882 | 9225 / 9388 |
+| AAPLx | EXTENDED | 8941 / 9265 | 8774 / 9098 | 9233 / 9394 |
+| AAPLx | NIGHT | 8935 / 9258 | 8711 / 9035 | 9233 / 9394 |
+| AAPLx | WEEKEND | 8134 / 8987 | 7911 / 8764 | 9172 / 9351 |
+| AAPLx | EVENT | 7122 / 8201 | 6846 / 7925 | 9054 / 9304 |
+| SPCX-BP | OPEN | 8564 / 9157 | 8308 / 8901 | 9443 / 9621 |
+| SPCX-BP | EXTENDED | 8860 / 9312 | 8715 / 9167 | 9459 / 9631 |
+| SPCX-BP | NIGHT | 8869 / 9322 | 8715 / 9167 | 9459 / 9631 |
+| SPCX-BP | WEEKEND | 7630 / 8798 | 7476 / 8644 | 9363 / 9587 |
+| SPCX-BP | EVENT | 3874 / 6398 | 3750 / 6274 | 8824 / 9424 |
+| ANT-BP | OPEN | 7274 / 8380 | 6978 / 8084 | 9345 / 9580 |
+| ANT-BP | EXTENDED | 8197 / 8951 | 7994 / 8749 | 9396 / 9610 |
+| ANT-BP | NIGHT | 8202 / 8956 | 7994 / 8749 | 9396 / 9610 |
+| ANT-BP | WEEKEND | 5109 / 7650 | 4901 / 7442 | 9161 / 9537 |
+| ANT-BP | EVENT | 0 / 1709 | 0 / 1527 | 0 / 3962 |
+
+**Model only** (reaction-time R, no floor, no kappa; unhashed, for the paper):
+
+| token | row | tier 0 init / maint | tier 2 init / maint | hedged init / maint |
+|---|---|---|---|---|
+| NVDAx | OPEN | 9472 / 9676 | 9127 / 9330 | 9771 / 9776 |
+| NVDAx | EXTENDED | 9346 / 9659 | 9045 / 9357 | 9771 / 9778 |
+| NVDAx | NIGHT | 9354 / 9666 | 9122 / 9434 | 9771 / 9778 |
+| NVDAx | WEEKEND | 6281 / 8720 | 6048 / 8488 | 9711 / 9749 |
+| NVDAx | EVENT | 2614 / 5649 | 2347 / 5382 | 9105 / 9562 |
+| TSLAx | OPEN | 9550 / 9681 | 9373 / 9504 | 9701 / 9705 |
+| TSLAx | EXTENDED | 9436 / 9637 | 9201 / 9402 | 9700 / 9706 |
+| TSLAx | NIGHT | 9443 / 9644 | 9273 / 9474 | 9700 / 9706 |
+| TSLAx | WEEKEND | 8288 / 9179 | 8118 / 9009 | 9655 / 9673 |
+| TSLAx | EVENT | 5108 / 7062 | 5008 / 6962 | 9434 / 9571 |
+| SPYx | OPEN | 9727 / 9812 | 9455 / 9540 | 9763 / 9764 |
+| SPYx | EXTENDED | 9715 / 9760 | 9546 / 9591 | 9764 / 9765 |
+| SPYx | NIGHT | 9718 / 9763 | 9578 / 9623 | 9764 / 9765 |
+| SPYx | WEEKEND | 8999 / 9449 | 8860 / 9309 | 9742 / 9748 |
+| SPYx | EVENT | 8994 / 9444 | 8809 / 9259 | 9756 / 9760 |
+| QQQx | OPEN | 9581 / 9714 | 9207 / 9340 | 9683 / 9687 |
+| QQQx | EXTENDED | 9615 / 9685 | 9460 / 9531 | 9685 / 9688 |
+| QQQx | NIGHT | 9605 / 9676 | 9366 / 9437 | 9685 / 9688 |
+| QQQx | WEEKEND | 8364 / 9214 | 8124 / 8974 | 9651 / 9661 |
+| QQQx | EVENT | 8362 / 9212 | 8080 / 8930 | 9669 / 9679 |
+| AAPLx | OPEN | 9592 / 9647 | 9197 / 9253 | 9543 / 9546 |
+| AAPLx | EXTENDED | 9472 / 9557 | 9305 / 9391 | 9543 / 9547 |
+| AAPLx | NIGHT | 9466 / 9551 | 9242 / 9328 | 9543 / 9547 |
+| AAPLx | WEEKEND | 8634 / 9237 | 8411 / 9014 | 9503 / 9513 |
+| AAPLx | EVENT | 7622 / 8451 | 7346 / 8175 | 9432 / 9477 |
+| SPCX-BP | OPEN | 9585 / 9738 | 9330 / 9482 | 9783 / 9787 |
+| SPCX-BP | EXTENDED | 9446 / 9680 | 9301 / 9535 | 9783 / 9788 |
+| SPCX-BP | NIGHT | 9455 / 9689 | 9301 / 9535 | 9783 / 9788 |
+| SPCX-BP | WEEKEND | 8130 / 9048 | 7976 / 8894 | 9738 / 9759 |
+| SPCX-BP | EVENT | 4374 / 6648 | 4250 / 6524 | 9517 / 9664 |
+| ANT-BP | OPEN | 9076 / 9456 | 8780 / 9160 | 9764 / 9774 |
+| ANT-BP | EXTENDED | 8910 / 9494 | 8707 / 9291 | 9763 / 9777 |
+| ANT-BP | NIGHT | 8915 / 9499 | 8707 / 9291 | 9763 / 9777 |
+| ANT-BP | WEEKEND | 5609 / 7900 | 5401 / 7692 | 9649 / 9727 |
+| ANT-BP | EVENT | 0 / 1959 | 0 / 1777 | 0 / 6438 |
+
+Where the whole-session floor binds [E]: in **every** `OPEN`, `EXTENDED` and `NIGHT` cell, at both levels, for
+every listed token. The `NIGHT` >= `EXTENDED` rule binds on top for every single name (not for SPYx, QQQx). In z
+units (single names, pooled): reaction q99.9 `OPEN` 0.86, `EXTENDED` 0.93, `NIGHT` 0.37; whole-session q99 `OPEN`
+2.20, `EXTENDED` 1.15, `NIGHT` 0.97.
+
+Whole-interval data behind the floor (pooled over the group; the row takes the worse source) [E]:
+
+| Row | Window | Sources and sample sizes (single names; ETFs) | Source that binds |
+|---|---|---|---|
+| `OPEN` | 09:30 to the close | official open-to-close, 2012-01-04 to 2026-11-30: 119,761; 7,416. Phoenix mark 09:30 to 16:00 blocks: 3,347; 114 | open-to-close |
+| `EXTENDED` | pre-market, the longer window | Phoenix mark 04:00 to 09:30 blocks (June to December 2026): 3,390; 116. Stock hourly bars 04:00 to 09:00, 2 years: 20,944; 988 | Phoenix (single names), stock bars (ETFs) |
+| `NIGHT` | 20:00 to 04:00 | stock "dark" window, last post print to first pre print, 2 years: 16,642; 775. Phoenix mark 20:00 to 04:00 blocks: 3,437; 118 | dark window |
+
+A Phoenix block counts when it covers at least 90% of its window (early closes and data gaps drop out). The ETF
+Phoenix whole-block samples (114 to 118) are too small for a 95% or 99% quantile and are not used.
+
+**Findings [E]**
+- **No invariant violation**: every listed final table passes the validator (the program's write invariants).
+- **Before equalisation, `OPEN` is below `EXTENDED` in every cell** for all 13 listed tokens (the `kappa` layer).
+  Cause: the `OPEN` floor is the q99 of a whole 6.5-hour session (2.20 z) against 1.15 z for the pre-market; even in
+  the model layer the regular session's 15-minute moves are larger at 99% (NVDA 240 bps against 170). Decision 10
+  turns this into one weekday level set by the lowest row, which is `OPEN` almost everywhere.
+- **Equalisation keeps every write invariant** [E]: all 13 final tables pass the validator (initial <= maintenance,
+  non-increasing with size, hedged >= tier 0 per row); the cellwise minimum of three valid rows is valid, which a
+  property test also checks on 300 random tables.
+- **ANT-BP `EVENT`**: initial weight 0 in all tiers, hedged initial 0 (U above 100% with a 968 bps daily sigma).
+- **Hedge margin across earnings** (initial level): 7,816 bps of notional for NVDAx.
+- **Every tier 2 cell rests on [A]** (perp cost above $100k = 10 x the $100k cost): `assumed_cells` per token.
+- **Fitted (GPD) cells**: `WEEKEND` both levels and `EVENT` initial for long-history single names; `EVENT` initial
+  only for CRCLx, SPCX-BP, ANT-BP; SPYx and QQQx also the reaction-time cells of `OPEN` (initial), `EXTENDED`,
+  `NIGHT` (initial) and the `EXTENDED` and `NIGHT` whole-session initial cells (ETF samples of 775 to 3,658).
+- **sigma sensitivity** (notebook section 6): without its single largest move NVDA's sd falls from 517 to 304 bps a
+  day; NVDAx tier 0 initial weights would rise `OPEN` 8270 -> 8739, `WEEKEND` 5781 -> 7247, `EVENT` 2114 -> 5092.
+
+## v2.4 Model, as built [D]
+
+```
+unhedged, perp path (OPEN, EXTENDED, NIGHT):  h = R(s, L) + lambda_perp(s, k) + beta + T + kappa_u(L)
+OPEN:                                          h = min(perp path, R(OPEN, L) + max(T, lambda_token(k) + 50 bps)
+                                                   + kappa_u(L))
+WEEKEND, EVENT:                                h = R_gap(L) + lambda_perp(NIGHT for WEEKEND, OPEN for EVENT, k)
+                                                   + beta + T + kappa_u(L)
+hedged:                                        h0 = beta + 2 (worst $100k perp cost + fee) + T + kappa_h(L)
+                                               w_hedged = (1 - h0 - U) / (1 - U), 0 when U >= 1 - h0
+                                               shortfall = U h0 / (1 - U)
+weight = 10,000 - ceil(h in bps), floor 0
+final:  OPEN, EXTENDED, NIGHT rows := cellwise minimum of the three (tiers, levels, hedged); WEEKEND, EVENT as is
+```
+
+- **shortfall [D, accepted 2 Dec as the working definition].** The short is margined to survive the L-level up-move
+  U of the interval in which no top-up can happen: `hedge_margin` = Phoenix maintenance (1 / (2 x max leverage)) +
+  the band on `WEEKEND` (1 / max leverage) + U, published per row and level. Over that up-move the short's loss
+  U x H hits the hedge account's equity in full while the long's gain is credited at w_hedged, so health falls by
+  (1 - w_hedged) U H; charging it gives the closed form above (in v2, h0 carries T and kappa_h, so the shortfall
+  is charged on every other hedged haircut). A rally beyond U is the (1 - L) tail: Phoenix may liquidate the
+  short, the stock has gained more than the margin lost (spec 4.4), no bad debt; the slice is unhedged again.
+  U for the reaction rows carries the same whole-session floor as R (up side); `NIGHT` >= `EXTENDED`.
+- **lambda_perp** per session: tier 0 = max(c($1k), c($10k)); tier 1 = the secant that covers the total cost at
+  $100k; tier 2 = 10 x c($100k) [A]; non-decreasing; + 3.5 bps fee. Fallbacks for unmeasured cells as v1 (P1
+  impact + worst $1k, P2 worst other session, P3 worst market). No perp pass was ever run in the pre-market, so
+  `EXTENDED` is the post-market only.
+- **lambda_token** (`OPEN` path only): v1's bracket secants on the AMM quote curve ($1k, $10k, $100k, $1M); no route
+  at a size = no exit (the path then loses to the perp path). The token path carries no beta (the token itself is
+  sold) and max(T, lambda_token(k) + 50 bps): the bonus and the token's own cost are the same money at the clip size
+  [D, 2 Dec]. In the final data T is the larger term at tier 0 for every token.
+- **Listing**: AMM-only quote (Jupiter Metis), worst `OPEN` run, versus multiplier x mark.
+- **beta, sigma, gap rows, pooling, estimator, rounding, canonical form, validator**: as v1 (sections 4 and below).
+- **Layers**: `model` (reaction R, no kappa), `floor` (floored R, no kappa), `kappa` (floored R and kappa, weekday
+  rows unequalised), `final` (weekday rows equalised). Only `final` is hashed and validated; the four are in
+  `unhashed.layers` with each layer's `OPEN` < `EXTENDED` cells, `weekday_binding_rows` and `equalisation_reason`.
+
+## v2.5 Hashed content [D]
+
+Format `vigil-risk-params/2`: as v1, plus `whole_interval_levels_bps`, `policy` (kappa, liquidation-bonus rule,
+listing rule, the [A] perp rule, the exit session after `WEEKEND` and `EVENT`, the weekday equalisation and the
+`OPEN` token-path formula), and per token `listed`
+(`"true"` / `"false"`; booleans are not allowed in the canonical form), `listing_reason`, `token_100k_open_bps`,
+`liq_bonus_bps`, `lambda_perp_round_trip_bps`, `floor_bound`, `weekday_binding_rows`, `assumed_cells`, and
+components (R, R_model, U_up, shortfall, hedge_margin, lambda_perp, lambda_token and the chosen path for `OPEN`).
+61 input files are hashed (v1: 59; added `intraday_1h.parquet` and `universe.csv`). The schema
+(`docs/contracts/risk-params.schema.json`) requires the tables for listed tokens and forbids them for unlisted ones.
+
+## v2.6 Points to settle
+
+1. **One weekday level** is set by `OPEN` for 12 of 13 tokens, i.e. by the whole-session floor on the cash session;
+   `EXTENDED` and `NIGHT` therefore lend less than their own data supports (NVDAx tier 0 initial 8276 against 8732
+   and 8740 unequalised).
+2. The floor makes initial weights survive a missed **whole session** at 99%, but the `WEEKEND` and `EVENT` rows have
+   no floor (they already cover their whole interval).
+3. The hedged pair is equalised too, so the weekday hedged weight is the lowest of the three rows' (`OPEN`'s up-move
+   floor is the largest).
+4. `EVENT` exits on `OPEN` (the earnings gap is measured to the open); an after-close release could be exited on
+   the perp in the post-market, which is not measured for earnings nights.
+5. kappa and the 250 bps listing threshold are policy; the paper must say so wherever a weight is quoted.
+6. Above $100k every perp cost is [A] linear; wave 1 measured $1M in `OPEN` only (NVDA 94.5% filled, SPY 19 bps).
+7. NVDAon (unlisted) has an RFQ quote of 1 bps at $1M; the listing rule counts the AMM only.
+
+## v2.7 Files changed for v2
+
+- `risk/src/vigil_risk/calibrate.py` (rewritten: exit paths, floor, kappa, weekday equalisation, `OPEN` token path
+  without the double count, listing, liquidation bonus, layers,
+  `repo_relative` fix, prepared-table save and load), `moves.py` (whole-session blocks on Phoenix candles, hourly
+  pre-market moves), `universe.py` (committed CSV, fallback), `exit_costs.py` (writes `universe.csv`).
+- `risk/scripts/regenerate.py`, `risk/scripts/make_notebook_02.py`.
+- `risk/inputs/universe.csv` (new), `risk/inputs/exit_costs.csv` (re-curated, one more token run).
+- `risk/tests/test_calibrate.py` (51 tests), `risk/tests/test_universe.py` (new, 3).
+- `risk/out/risk-params.json` (v2), `risk/out/*.md`, `risk/notebooks/02_calibration.ipynb` (executed, checked for
+  absolute paths), `risk/figures/10_components_initial.png`, `11_weekly_clock.png`, `12_layers.png` (replaces
+  `12_night_variants.png`), `13_level_sensitivity.png`.
+- `docs/contracts/risk-params.schema.json` (format 2), this file.
+
+---
+
+# v1 (history), 2 Dec 2026: superseded by v2 above
 
 What this is: the code under `risk/` that turns the measured data into the per-asset weight tables the program
 stores (`set_weight_table`), and the file an admin loads, `risk/out/risk-params.json`, with the 32-byte hash the
@@ -11,8 +338,6 @@ w_hedged(a, s, L) = 1 - [ beta(a) + lambda_perp(a) + shortfall(a, s, L) ]
 
 L is the level (maintenance at the 99% quantile, initial at 99.9%), k the size tier (brackets: below $10,000,
 $10,000 to $100,000, above). Weights are basis points; risk is rounded up, weights down.
-
-Labels: **[E]** executed here, **[R]** read on a source, **[I]** inferred, **[A]** assumption, **[D]** decision.
 
 ## 1. Commands
 

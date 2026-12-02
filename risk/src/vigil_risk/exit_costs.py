@@ -266,6 +266,9 @@ def build_inputs(research: Path = RESEARCH, out_dir: Path = INPUTS,
     _write_csv(paths["collateral"], coll)
     _write_csv(paths["basis"], basis_rows(research, quote_names))
     exits.write_csv(paths["exit_costs"])
+    from .universe import universe_from_overlap, write_universe_csv
+    paths["universe"] = write_universe_csv(
+        universe_from_overlap(research / "wave1" / "data" / "collateral" / "overlap.json"), out_dir / "universe.csv")
     if markets is not None:
         paths["perp_markets"] = out_dir / "perp_markets.csv"
         _write_csv(paths["perp_markets"], perp_market_rows(markets))

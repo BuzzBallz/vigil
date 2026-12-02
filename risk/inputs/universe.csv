@@ -1,0 +1,56 @@
+symbol,yahoo,kind,name,on_phoenix,n_tokens
+CRDO,CRDO,equity,Credo,true,2
+CRM,CRM,equity,Salesforce,true,2
+AAPL,AAPL,equity,Apple,true,3
+DELL,DELL,equity,Dell Technologies,true,3
+IBM,IBM,equity,International Business Machines,true,2
+ASML,ASML,equity,ASML,true,2
+BABA,BABA,equity,Alibaba,true,2
+PANW,PANW,equity,Palo Alto Networks Inc,true,2
+AMZN,AMZN,equity,Amazon,true,3
+ARM,ARM,equity,ARM,true,1
+SPY,SPY,etf,SPY,true,2
+SHAZ,SHAZ,equity,SharonAI Holdings Inc,true,1
+CSCO,CSCO,equity,Cisco Systems,true,2
+AMD,AMD,equity,AMD,true,3
+MRVL,MRVL,equity,"Marvell Technology, Inc.",true,3
+CRCL,CRCL,equity,Circle Internet Group,true,2
+SNDK,SNDK,equity,Sandisk,true,3
+NVDA,NVDA,equity,NVIDIA,true,3
+INTC,INTC,equity,Intel,true,3
+PLTR,PLTR,equity,Palantir,true,2
+ORCL,ORCL,equity,Oracle Corporation,true,2
+COIN,COIN,equity,Coinbase,true,1
+AVGO,AVGO,equity,Broadcom,true,3
+GOOGL,GOOGL,equity,Google,true,3
+NFLX,NFLX,equity,Netflix,true,3
+KLAC,KLAC,equity,KLA Corporation,true,2
+NET,NET,equity,Cloudflare,true,0
+CBRS,CBRS,equity,Cerebras,true,3
+IREN,IREN,equity,IREN Limited,true,3
+QCOM,QCOM,equity,Qualcomm,true,2
+LLY,LLY,equity,Eli Lilly and Company,true,3
+NBIS,NBIS,equity,Nebius,true,3
+CRWV,CRWV,equity,CoreWeave,true,3
+META,META,equity,Meta,true,3
+HOOD,HOOD,equity,Robinhood,true,2
+MRNA,MRNA,equity,Moderna,true,2
+CRWD,CRWD,equity,CrowdStrike Holdings,true,2
+MSTR,MSTR,equity,Strategy,true,2
+TXN,TXN,equity,Texas Instruments,true,2
+SKHY,SKHY,equity,SK hynix,true,3
+SOXL,SOXL,etf,Direxion Daily Semiconductor,true,2
+OPEN,OPEN,equity,Opendoor,true,1
+TSM,TSM,equity,TSMC,true,2
+QQQ,QQQ,etf,QQQ,true,3
+AMAT,AMAT,equity,Applied Materials,true,2
+MSFT,MSFT,equity,Microsoft,true,3
+TSLA,TSLA,equity,Tesla,true,2
+TLT,TLT,etf,20+ Year Treasury Bond ETF (Derivatives),true,2
+SNOW,SNOW,equity,Snowflake,true,0
+MU,MU,equity,Micron,true,3
+SPCX,SPCX,equity,SpaceX,true,5
+ANT,ANT,equity,Anthropic,true,4
+GLD,GLD,etf,GLD,false,0
+SGOV,SGOV,etf,SGOV,false,0
+BIL,BIL,etf,BIL,false,0

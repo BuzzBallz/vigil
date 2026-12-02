@@ -4,11 +4,30 @@ Cost of a sale in bps, worst run per cell. Perp: versus the mark, before Phoenix
 (3.5 bps, added by the calibration). Token: Jupiter quote versus multiplier x mark.
 An empty cell was never measured; the calibration then applies the fallback rules of `ExitBook`.
 
+## Listing rule (spec 6.1 criterion 3) and liquidation bonus
+
+| token | listed | token_100k_open_bps | liq_bonus_bps | reason |
+|---|---|---|---|---|
+| AAPLx | True | 237 | 287 | the $100k sale in OPEN costs 237 bps (at most 250) |
+| ANT-BP | True | 44.50 | 95 | the $100k sale in OPEN costs 44 bps (at most 250) |
+| CRCLx | True | 94.10 | 145 | the $100k sale in OPEN costs 94 bps (at most 250) |
+| GOOGLx | True | 158 | 209 | the $100k sale in OPEN costs 158 bps (at most 250) |
+| METAx | True | 190 | 240 | the $100k sale in OPEN costs 190 bps (at most 250) |
+| MU-BP | True | 94.50 | 145 | the $100k sale in OPEN costs 95 bps (at most 250) |
+| NVDA-BP | True | 40.50 | 91 | the $100k sale in OPEN costs 40 bps (at most 250) |
+| NVDAon | False |  |  | the $100k sale in OPEN was not measured (no AMM route or no quote) |
+| NVDAx | True | 33.50 | 84 | the $100k sale in OPEN costs 34 bps (at most 250) |
+| QQQx | True | 122 | 172 | the $100k sale in OPEN costs 122 bps (at most 250) |
+| SPCX-BP | True | 31.30 | 82 | the $100k sale in OPEN costs 31 bps (at most 250) |
+| SPYx | True | 64.70 | 115 | the $100k sale in OPEN costs 65 bps (at most 250) |
+| TSLA-BP | True | 107 | 158 | the $100k sale in OPEN costs 107 bps (at most 250) |
+| TSLAx | True | 113 | 164 | the $100k sale in OPEN costs 113 bps (at most 250) |
+
 ## Token, AMM only (Jupiter Metis)
 
 | asset | session | 1000 | 10000 | 100000 | 1000000 |
 |---|---|---|---|---|---|
-| AAPLx | EXTENDED | 13.70 | 19.10 | 223 |  |
+| AAPLx | EXTENDED | 18.90 | 26.00 | 223 |  |
 | AAPLx | NIGHT | 16.10 | 20.40 | 192 |  |
 | AAPLx | OPEN | 4.40 | 14.70 | 237 |  |
 | ANT-BP | EXTENDED | 13.80 | 19.30 | 47.00 | 520 |
@@ -26,27 +45,27 @@ An empty cell was never measured; the calibration then applies the fallback rule
 | MU-BP | EXTENDED | 40.80 | 57.30 | 96.30 | 542 |
 | MU-BP | NIGHT | 48.40 | 48.30 | 88.70 | 534 |
 | MU-BP | OPEN | 54.80 | 54.70 | 94.50 | 543 |
-| NVDA-BP | EXTENDED | 8.10 | 9.00 | 40.50 | 2,457 |
+| NVDA-BP | EXTENDED | 8.10 | 9.00 | 40.50 | 3,199 |
 | NVDA-BP | NIGHT | 2.10 | 4.00 | 39.70 | 3,096 |
 | NVDA-BP | OPEN | 1.40 | 5.10 | 40.50 | 2,570 |
 | NVDAon | EXTENDED | 2,029 |  |  |  |
 | NVDAon | OPEN | 2,018 |  |  |  |
-| NVDAx | EXTENDED | 7.40 | 11.20 | 34.40 | 2,575 |
+| NVDAx | EXTENDED | 7.40 | 11.20 | 34.40 | 4,099 |
 | NVDAx | NIGHT | 8.40 | 11.30 | 35.80 | 4,026 |
 | NVDAx | OPEN | 2.20 | 6.50 | 33.50 | 3,092 |
-| QQQx | EXTENDED | 22.50 | 31.10 | 118 | 3,258 |
+| QQQx | EXTENDED | 22.50 | 31.10 | 118 | 3,934 |
 | QQQx | NIGHT | 23.70 | 32.10 | 116 | 3,519 |
 | QQQx | OPEN | 24.90 | 34.70 | 122 | 3,714 |
-| SPCX-BP | EXTENDED | 6.80 | 10.90 | 29.20 | 425 |
+| SPCX-BP | EXTENDED | 13.50 | 13.80 | 29.20 | 446 |
 | SPCX-BP | NIGHT | 4.50 | 8.40 | 31.90 | 486 |
 | SPCX-BP | OPEN | 4.40 | 8.50 | 31.30 | 374 |
 | SPYx | EXTENDED | 3.00 | 12.20 | 64.40 | 2,263 |
 | SPYx | NIGHT | 10.50 | 18.20 | 72.60 | 2,433 |
 | SPYx | OPEN | 2.10 | 13.30 | 64.70 | 2,448 |
-| TSLA-BP | EXTENDED | -4.70 | 0.80 | 104 |  |
+| TSLA-BP | EXTENDED | -0.80 | 9.10 | 104 |  |
 | TSLA-BP | NIGHT | 1.10 | 9.00 | 65.70 |  |
 | TSLA-BP | OPEN | 1.50 | 3.30 | 107 |  |
-| TSLAx | EXTENDED | 13.10 | 20.60 | 123 | 2,663 |
+| TSLAx | EXTENDED | 16.00 | 21.00 | 123 | 2,663 |
 | TSLAx | NIGHT | 20.00 | 26.70 | 116 | 824 |
 | TSLAx | OPEN | 17.50 | 23.10 | 113 | 2,660 |
 
@@ -54,25 +73,25 @@ An empty cell was never measured; the calibration then applies the fallback rule
 
 | asset | session | 1000 | 10000 | 100000 | 1000000 |
 |---|---|---|---|---|---|
-| AAPLx | EXTENDED | 13.70 | 13.70 | 13.70 |  |
+| AAPLx | EXTENDED | 15.40 | 15.40 | 15.40 |  |
 | AAPLx | NIGHT | 17.00 | 17.00 | 17.00 |  |
 | AAPLx | OPEN | 9.90 | 9.90 | 9.90 |  |
 | ANT-BP | EXTENDED | 23.50 | 28.40 | 36.50 | 464 |
 | ANT-BP | NIGHT | 13.60 | 17.60 | 27.20 | 451 |
 | ANT-BP | OPEN | 12.50 | 12.00 | 21.10 | 500 |
-| CRCLx | EXTENDED | 4.90 | 8.50 | 8.60 | 8.60 |
+| CRCLx | EXTENDED | 4.90 | 8.50 | 16.40 | 16.40 |
 | CRCLx | NIGHT | 13.70 | 16.60 | 21.00 | 21.10 |
 | CRCLx | OPEN | -4.00 | -1.30 | 5.80 | 5.80 |
 | GOOGLx | EXTENDED | 25.50 | 29.20 | 31.60 | 25.10 |
 | GOOGLx | NIGHT | 30.50 | 33.00 | 45.90 |  |
 | GOOGLx | OPEN | 16.70 | 20.30 | 24.60 | 26.20 |
-| METAx | EXTENDED | 14.20 | 14.20 | 14.20 |  |
+| METAx | EXTENDED | 14.20 | 14.20 | 29.50 |  |
 | METAx | NIGHT | 22.10 | 24.80 | 44.90 |  |
 | METAx | OPEN | 10.80 | 10.80 | 10.80 |  |
 | MU-BP | EXTENDED | 21.20 | 20.90 | 44.80 | 512 |
 | MU-BP | NIGHT | 42.70 | 42.70 | 62.50 | 507 |
 | MU-BP | OPEN | 26.60 | 26.10 | 48.30 | 515 |
-| NVDA-BP | EXTENDED | 16.20 | 20.50 | 63.80 | 2,238 |
+| NVDA-BP | EXTENDED | 16.20 | 20.50 | 63.80 | 3,142 |
 | NVDA-BP | NIGHT | 12.00 | 12.50 | 63.80 | 3,006 |
 | NVDA-BP | OPEN | 10.80 | 15.80 | 52.20 | 2,472 |
 | NVDAon | EXTENDED | 17.20 |  |  |  |
@@ -83,16 +102,16 @@ An empty cell was never measured; the calibration then applies the fallback rule
 | QQQx | EXTENDED | 17.90 | 19.30 | 30.20 | 28.50 |
 | QQQx | NIGHT | 25.00 | 26.10 | 35.50 | 35.50 |
 | QQQx | OPEN | 21.30 | 22.50 | 22.50 | 22.50 |
-| SPCX-BP | EXTENDED | 16.40 | 16.80 | 30.00 | 370 |
+| SPCX-BP | EXTENDED | 18.80 | 21.00 | 32.60 | 413 |
 | SPCX-BP | NIGHT | 14.90 | 16.50 | 39.00 | 452 |
 | SPCX-BP | OPEN | 14.50 | 17.10 | 37.20 | 357 |
 | SPYx | EXTENDED | 12.70 | 18.00 | 74.20 | 87.90 |
 | SPYx | NIGHT | 20.50 | 26.20 | 26.20 | 26.20 |
 | SPYx | OPEN | 11.90 | 17.40 | 17.80 | 17.80 |
-| TSLA-BP | EXTENDED | 0.10 | 11.70 | 78.00 |  |
+| TSLA-BP | EXTENDED | 3.40 | 11.70 | 78.00 |  |
 | TSLA-BP | NIGHT | 4.50 | 13.60 | 74.70 |  |
 | TSLA-BP | OPEN | 3.80 | 10.50 | 68.20 |  |
-| TSLAx | EXTENDED | 18.10 | 21.90 | 23.00 | 23.00 |
+| TSLAx | EXTENDED | 18.10 | 21.90 | 24.50 | 28.10 |
 | TSLAx | NIGHT | 24.20 | 29.80 | 38.30 | 40.90 |
 | TSLAx | OPEN | 20.40 | 21.60 | 21.60 | 21.60 |
 
@@ -145,7 +164,8 @@ An empty cell was never measured; the calibration then applies the fallback rule
 | TSLA | OPEN | -5.20 | 5.20 | 10.50 | 65.30 |
 | TSLA | WEEKEND |  |  |  |  |
 
-Filled fraction of the $1M perp sale where measured (below 0.999: treated as not measured):
+Filled fraction of the $1M perp sale where measured in wave 1 (not used: above $100k the calibration
+uses 10 x the $100k cost, [A] linear in size):
 
 | asset | session | fill_min |
 |---|---|---|
@@ -161,77 +181,59 @@ Filled fraction of the $1M perp sale where measured (below 0.999: treated as not
 | SPY | OPEN | 1.00 |
 | TSLA | OPEN | 0.80 |
 
-## Bracket lambdas used, bps (fee included where the exit is the perp)
+## Bracket lambdas used, bps (perp: fee included)
 
-| token | row | tier0 | tier1 | tier2 | rule |
+| token | exit | tier0 | tier1 | tier2 [A] | rule |
 |---|---|---|---|---|---|
-| AAPLx | OPEN | 14.70 | 262 | 10,000 | token AMM sale in OPEN: T0 measured, T2 no exit measured |
-| AAPLx | EXTENDED | 10.90 | 22.00 | 195 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| AAPLx | NIGHT | 17.20 | 28.30 | 264 | perp sale in NIGHT + 3.5 bps fee: P1 impact + worst $1k vs mark, P4 linear depth from $100k |
-| AAPLx | WEEKEND | 14.70 | 262 | 10,000 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| AAPLx | EVENT | 17.20 | 262 | 10,000 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| ANT-BP | OPEN | 6.70 | 48.70 | 609 | token AMM sale in OPEN: T0 measured |
-| ANT-BP | EXTENDED | 23.60 | 26.00 | 249 | perp sale in EXTENDED + 3.5 bps fee: P2 worst other session, P3 worst of all markets, P4 linear depth from $100k |
-| ANT-BP | NIGHT | 18.50 | 26.60 | 249 | perp sale in NIGHT + 3.5 bps fee: P2 worst other session, P3 worst of all markets, P4 linear depth from $100k |
-| ANT-BP | WEEKEND | 23.60 | 48.70 | 609 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| ANT-BP | EVENT | 23.60 | 48.70 | 609 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| CRCLx | OPEN | 17.00 | 103 | 919 | token AMM sale in OPEN: T0 measured |
-| CRCLx | EXTENDED | 41.20 | 79.40 | 797 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| CRCLx | NIGHT | 32.50 | 70.90 | 703 | perp sale in NIGHT + 3.5 bps fee: P1 impact + worst $1k vs mark, P4 linear depth from $100k |
-| CRCLx | WEEKEND | 41.20 | 103 | 919 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| CRCLx | EVENT | 41.20 | 103 | 919 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| GOOGLx | OPEN | 15.50 | 174 | 5,310 | token AMM sale in OPEN: T0 measured |
-| GOOGLx | EXTENDED | 3.50 | 12.90 | 97.00 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| GOOGLx | NIGHT | 17.10 | 28.60 | 266 | perp sale in NIGHT + 3.5 bps fee: P1 impact + worst $1k vs mark, P4 linear depth from $100k |
-| GOOGLx | WEEKEND | 15.50 | 174 | 5,310 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| GOOGLx | EVENT | 17.10 | 174 | 5,310 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| METAx | OPEN | 30.70 | 207 | 10,000 | token AMM sale in OPEN: T0 measured, T2 no exit measured |
-| METAx | EXTENDED | 9.30 | 18.60 | 160 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| METAx | NIGHT | 19.80 | 29.00 | 274 | perp sale in NIGHT + 3.5 bps fee: P1 impact + worst $1k vs mark, P4 linear depth from $100k |
-| METAx | WEEKEND | 30.70 | 207 | 10,000 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| METAx | EVENT | 30.70 | 207 | 10,000 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| MU-BP | OPEN | 54.80 | 98.90 | 592 | token AMM sale in OPEN: T0 measured |
-| MU-BP | EXTENDED | 5.40 | 18.40 | 153 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| MU-BP | NIGHT | 20.50 | 33.60 | 320 | perp sale in NIGHT + 3.5 bps fee: P1 impact + worst $1k vs mark, P4 linear depth from $100k |
-| MU-BP | WEEKEND | 54.80 | 98.90 | 592 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| MU-BP | EVENT | 54.80 | 98.90 | 592 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| NVDA-BP | OPEN | 5.10 | 44.40 | 2,851 | token AMM sale in OPEN: T0 measured |
-| NVDA-BP | EXTENDED | 24.60 | 37.00 | 359 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| NVDA-BP | NIGHT | 16.90 | 29.30 | 274 | perp sale in NIGHT + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| NVDA-BP | WEEKEND | 24.60 | 44.40 | 2,851 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| NVDA-BP | EVENT | 24.60 | 44.40 | 2,851 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| NVDAon | OPEN | 10,000 | 10,000 | 10,000 | token AMM sale in OPEN: T0 measured, T2 no exit measured |
-| NVDAon | EXTENDED | 24.60 | 37.00 | 359 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| NVDAon | NIGHT | 16.90 | 29.30 | 274 | perp sale in NIGHT + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| NVDAon | WEEKEND | 10,000 | 10,000 | 10,000 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| NVDAon | EVENT | 10,000 | 10,000 | 10,000 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| NVDAx | OPEN | 6.50 | 36.50 | 3,431 | token AMM sale in OPEN: T0 measured |
-| NVDAx | EXTENDED | 24.60 | 37.00 | 359 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| NVDAx | NIGHT | 16.90 | 29.30 | 274 | perp sale in NIGHT + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| NVDAx | WEEKEND | 24.60 | 37.00 | 3,431 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| NVDAx | EVENT | 24.60 | 37.00 | 3,431 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| QQQx | OPEN | 34.70 | 131 | 4,114 | token AMM sale in OPEN: T0 measured |
-| QQQx | EXTENDED | 10.20 | 20.60 | 181 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| QQQx | NIGHT | 19.50 | 30.10 | 284 | perp sale in NIGHT + 3.5 bps fee: P1 impact + worst $1k vs mark, P4 linear depth from $100k |
-| QQQx | WEEKEND | 34.70 | 131 | 4,114 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| QQQx | EVENT | 34.70 | 131 | 4,114 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| SPCX-BP | OPEN | 8.50 | 33.80 | 412 | token AMM sale in OPEN: T0 measured |
-| SPCX-BP | EXTENDED | 23.60 | 23.60 | 185 | perp sale in EXTENDED + 3.5 bps fee: P2 worst other session, P3 worst of all markets, P4 linear depth from $100k |
-| SPCX-BP | NIGHT | 14.40 | 20.60 | 185 | perp sale in NIGHT + 3.5 bps fee: P2 worst other session, P3 worst of all markets, P4 linear depth from $100k |
-| SPCX-BP | WEEKEND | 23.60 | 33.80 | 412 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| SPCX-BP | EVENT | 23.60 | 33.80 | 412 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| SPYx | OPEN | 13.30 | 70.40 | 2,713 | token AMM sale in OPEN: T0 measured |
-| SPYx | EXTENDED | 13.00 | 22.20 | 199 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| SPYx | NIGHT | 9.70 | 19.00 | 164 | perp sale in NIGHT + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| SPYx | WEEKEND | 13.30 | 70.40 | 2,713 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| SPYx | EVENT | 13.30 | 70.40 | 2,713 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| TSLA-BP | OPEN | 3.30 | 119 | 10,000 | token AMM sale in OPEN: T0 measured, T2 no exit measured |
-| TSLA-BP | EXTENDED | 20.30 | 29.70 | 281 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| TSLA-BP | NIGHT | 13.10 | 22.40 | 201 | perp sale in NIGHT + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| TSLA-BP | WEEKEND | 20.30 | 119 | 10,000 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| TSLA-BP | EVENT | 20.30 | 119 | 10,000 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
-| TSLAx | OPEN | 23.10 | 123 | 2,943 | token AMM sale in OPEN: T0 measured |
-| TSLAx | EXTENDED | 20.30 | 29.70 | 281 | perp sale in EXTENDED + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| TSLAx | NIGHT | 13.10 | 22.40 | 201 | perp sale in NIGHT + 3.5 bps fee: P0 measured, P4 linear depth from $100k |
-| TSLAx | WEEKEND | 23.10 | 123 | 2,943 | worse of the token sale in OPEN and the perp sale in EXTENDED (exit after the reopen) |
-| TSLAx | EVENT | 23.10 | 123 | 2,943 | worst of the token sale in OPEN and the perp sale in EXTENDED and NIGHT (exit after the jump) |
+| AAPLx | perp OPEN | 20.50 | 34.20 | 296 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| AAPLx | perp EXTENDED | 10.90 | 22.00 | 178 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| AAPLx | perp NIGHT | 17.20 | 28.30 | 240 | perp sale in NIGHT, worst pass + 3.5 bps fee: P1 impact + worst $1k vs mark; tier 2 [A] 10 x the $100k cost |
+| AAPLx | token OPEN | 14.70 | 262 | 10,000 | token AMM sale in OPEN: T0 measured, T2 no exit measured |
+| ANT-BP | perp OPEN | 44.50 | 44.50 | 226 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured, P3 worst of all markets; tier 2 [A] 10 x the $100k cost |
+| ANT-BP | perp EXTENDED | 23.60 | 26.00 | 226 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P2 worst other session, P3 worst of all markets; tier 2 [A] 10 x the $100k cost |
+| ANT-BP | perp NIGHT | 18.50 | 26.60 | 226 | perp sale in NIGHT, worst pass + 3.5 bps fee: P2 worst other session, P3 worst of all markets; tier 2 [A] 10 x the $100k cost |
+| ANT-BP | token OPEN | 6.70 | 48.70 | 609 | token AMM sale in OPEN: T0 measured |
+| CRCLx | perp OPEN | 30.70 | 78.70 | 708 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| CRCLx | perp EXTENDED | 41.20 | 79.40 | 724 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| CRCLx | perp NIGHT | 32.50 | 70.90 | 640 | perp sale in NIGHT, worst pass + 3.5 bps fee: P1 impact + worst $1k vs mark; tier 2 [A] 10 x the $100k cost |
+| CRCLx | token OPEN | 17.00 | 103 | 919 | token AMM sale in OPEN: T0 measured |
+| GOOGLx | perp OPEN | 10.20 | 24.00 | 194 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| GOOGLx | perp EXTENDED | 3.50 | 12.90 | 88.50 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| GOOGLx | perp NIGHT | 17.10 | 28.60 | 243 | perp sale in NIGHT, worst pass + 3.5 bps fee: P1 impact + worst $1k vs mark; tier 2 [A] 10 x the $100k cost |
+| GOOGLx | token OPEN | 15.50 | 174 | 5,310 | token AMM sale in OPEN: T0 measured |
+| METAx | perp OPEN | 44.50 | 44.50 | 382 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| METAx | perp EXTENDED | 9.30 | 18.60 | 146 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| METAx | perp NIGHT | 19.80 | 29.00 | 249 | perp sale in NIGHT, worst pass + 3.5 bps fee: P1 impact + worst $1k vs mark; tier 2 [A] 10 x the $100k cost |
+| METAx | token OPEN | 30.70 | 207 | 10,000 | token AMM sale in OPEN: T0 measured, T2 no exit measured |
+| MU-BP | perp OPEN | 21.00 | 31.60 | 274 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| MU-BP | perp EXTENDED | 5.40 | 18.40 | 140 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| MU-BP | perp NIGHT | 20.50 | 33.60 | 292 | perp sale in NIGHT, worst pass + 3.5 bps fee: P1 impact + worst $1k vs mark; tier 2 [A] 10 x the $100k cost |
+| MU-BP | token OPEN | 54.80 | 98.90 | 592 | token AMM sale in OPEN: T0 measured |
+| NVDA-BP | perp OPEN | 16.30 | 33.20 | 284 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| NVDA-BP | perp EXTENDED | 24.60 | 37.00 | 326 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| NVDA-BP | perp NIGHT | 16.90 | 29.30 | 249 | perp sale in NIGHT, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| NVDA-BP | token OPEN | 5.10 | 44.40 | 2,851 | token AMM sale in OPEN: T0 measured |
+| NVDAx | perp OPEN | 16.30 | 33.20 | 284 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| NVDAx | perp EXTENDED | 24.60 | 37.00 | 326 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| NVDAx | perp NIGHT | 16.90 | 29.30 | 249 | perp sale in NIGHT, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| NVDAx | token OPEN | 6.50 | 36.50 | 3,431 | token AMM sale in OPEN: T0 measured |
+| QQQx | perp OPEN | 21.70 | 34.80 | 304 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| QQQx | perp EXTENDED | 10.20 | 20.60 | 164 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| QQQx | perp NIGHT | 19.50 | 30.10 | 259 | perp sale in NIGHT, worst pass + 3.5 bps fee: P1 impact + worst $1k vs mark; tier 2 [A] 10 x the $100k cost |
+| QQQx | token OPEN | 34.70 | 131 | 4,114 | token AMM sale in OPEN: T0 measured |
+| SPCX-BP | perp OPEN | 44.50 | 44.50 | 168 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured, P3 worst of all markets; tier 2 [A] 10 x the $100k cost |
+| SPCX-BP | perp EXTENDED | 23.60 | 23.60 | 168 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P2 worst other session, P3 worst of all markets; tier 2 [A] 10 x the $100k cost |
+| SPCX-BP | perp NIGHT | 14.40 | 20.60 | 168 | perp sale in NIGHT, worst pass + 3.5 bps fee: P2 worst other session, P3 worst of all markets; tier 2 [A] 10 x the $100k cost |
+| SPCX-BP | token OPEN | 8.50 | 33.80 | 412 | token AMM sale in OPEN: T0 measured |
+| SPYx | perp OPEN | 15.00 | 24.00 | 200 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| SPYx | perp EXTENDED | 13.00 | 22.20 | 182 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| SPYx | perp NIGHT | 9.70 | 19.00 | 149 | perp sale in NIGHT, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| SPYx | token OPEN | 13.30 | 70.40 | 2,713 | token AMM sale in OPEN: T0 measured |
+| TSLA-BP | perp OPEN | 8.70 | 14.60 | 108 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| TSLA-BP | perp EXTENDED | 20.30 | 29.70 | 256 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| TSLA-BP | perp NIGHT | 13.10 | 22.40 | 183 | perp sale in NIGHT, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| TSLA-BP | token OPEN | 3.30 | 119 | 10,000 | token AMM sale in OPEN: T0 measured, T2 no exit measured |
+| TSLAx | perp OPEN | 8.70 | 14.60 | 108 | perp sale in OPEN, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| TSLAx | perp EXTENDED | 20.30 | 29.70 | 256 | perp sale in EXTENDED, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| TSLAx | perp NIGHT | 13.10 | 22.40 | 183 | perp sale in NIGHT, worst pass + 3.5 bps fee: P0 measured; tier 2 [A] 10 x the $100k cost |
+| TSLAx | token OPEN | 23.10 | 123 | 2,943 | token AMM sale in OPEN: T0 measured |

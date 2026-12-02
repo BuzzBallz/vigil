@@ -1,155 +1,717 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/BuzzBallz/vigil/docs/contracts/risk-params.schema.json",
-  "title": "Vigil risk-params.json",
-  "description": "Output of risk/scripts/regenerate.py (calibration v1, spec 5). Three parts: `hashed` (the parameters; its canonical form is hashed), `hash` (SHA-256 of that canonical form: the 32 bytes the program stores as Pool.risk_params_hash), `unhashed` (diagnostics that may change at every run). Canonical form of `hashed`: JSON with object keys sorted by code point, no insignificant whitespace, ASCII strings, integers only with |n| <= 2^53 - 1, no floats, booleans or nulls (for this subset identical to RFC 8785 JCS). Units: weights in basis points of value (0 to 10000, u16 on chain); size thresholds in micro-USD (USDC atoms, u64 on chain); components in basis points rounded up; sigma in hundredths of a basis point of daily return.",
+  "title": "Vigil risk-params.json (format vigil-risk-params/2)",
+  "description": "Output of risk/scripts/regenerate.py (calibration v2, spec 5 with the decisions of 2 Dec). Three parts: `hashed` (the parameters; its canonical form is hashed), `hash` (SHA-256 of that canonical form: the 32 bytes the program stores as Pool.risk_params_hash), `unhashed` (diagnostics that may change at every run). Canonical form of `hashed`: JSON with object keys sorted by code point, no insignificant whitespace, ASCII strings, integers only with |n| <= 2^53 - 1, no floats, booleans or nulls (for this subset identical to RFC 8785 JCS). Units: weights in basis points of value (0 to 10000, u16 on chain); size thresholds in micro-USD (USDC atoms, u64 on chain); components in basis points rounded up; sigma in hundredths of a basis point of daily return. Booleans are written as the strings \"true\" / \"false\" (no booleans in the hashed part). Unlisted tokens (spec 6.1 criterion 3) carry their identity and the reason, and no table. In weight_table the OPEN, EXTENDED and NIGHT rows are equal: each cell is the lowest of the three unequalised rows (unhashed.layers.<token>.kappa).",
   "type": "object",
-  "required": ["hashed", "hash", "unhashed"],
+  "required": [
+    "hashed",
+    "hash",
+    "unhashed"
+  ],
   "additionalProperties": false,
   "properties": {
     "hashed": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["format", "params_version", "calibration_date", "data_window", "units", "levels_bps",
-                   "size_thresholds_usd", "row_order", "reaction_minutes", "default_night_variant",
-                   "night_variants", "code", "inputs", "assets"],
+      "required": [
+        "format",
+        "params_version",
+        "calibration_date",
+        "data_window",
+        "units",
+        "levels_bps",
+        "whole_interval_levels_bps",
+        "policy",
+        "size_thresholds_usd",
+        "row_order",
+        "reaction_minutes",
+        "code",
+        "inputs",
+        "assets"
+      ],
       "properties": {
-        "format": {"const": "vigil-risk-params/1"},
-        "params_version": {"type": "integer", "minimum": 1, "maximum": 4294967295,
-                           "description": "risk_params_version passed to set_weight_table (u32, >= 1)"},
-        "calibration_date": {"type": "string", "format": "date",
-                             "description": "Last trading day of the gap data; sigmas are as of its close"},
-        "data_window": {"type": "object", "additionalProperties": {"type": "string"}},
-        "units": {"type": "object", "additionalProperties": {"type": "string"}},
+        "format": {
+          "const": "vigil-risk-params/2"
+        },
+        "params_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "risk_params_version passed to set_weight_table (u32, >= 1)"
+        },
+        "calibration_date": {
+          "type": "string",
+          "format": "date",
+          "description": "Last trading day of the gap data; sigmas are as of its close"
+        },
+        "data_window": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "units": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "levels_bps": {
-          "type": "object", "additionalProperties": false, "required": ["maintenance", "initial"],
-          "properties": {"maintenance": {"type": "integer", "minimum": 5000, "maximum": 9999},
-                         "initial": {"type": "integer", "minimum": 5000, "maximum": 9999}},
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "maintenance",
+            "initial"
+          ],
+          "properties": {
+            "maintenance": {
+              "type": "integer",
+              "minimum": 5000,
+              "maximum": 9999
+            },
+            "initial": {
+              "type": "integer",
+              "minimum": 5000,
+              "maximum": 9999
+            }
+          },
           "description": "Quantile levels in bps: 9900 = the 99% quantile"
         },
-        "size_thresholds_usd": {"$ref": "#/$defs/thresholds"},
-        "row_order": {"const": ["OPEN", "EXTENDED", "NIGHT", "WEEKEND", "EVENT"]},
-        "reaction_minutes": {"type": "integer", "minimum": 1,
-                             "description": "Reaction time of the OPEN, EXTENDED and NIGHT rows, minutes"},
-        "default_night_variant": {"enum": ["reaction", "whole_window"]},
-        "night_variants": {"type": "object", "additionalProperties": {"type": "string"}},
-        "code": {"type": "object", "required": ["package", "source_sha256"],
-                 "properties": {"package": {"type": "string"}, "source_sha256": {"$ref": "#/$defs/sha256"}}},
+        "size_thresholds_usd": {
+          "$ref": "#/$defs/thresholds"
+        },
+        "row_order": {
+          "const": [
+            "OPEN",
+            "EXTENDED",
+            "NIGHT",
+            "WEEKEND",
+            "EVENT"
+          ]
+        },
+        "reaction_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Reaction time of the OPEN, EXTENDED and NIGHT rows, minutes"
+        },
+        "code": {
+          "type": "object",
+          "required": [
+            "package",
+            "source_sha256"
+          ],
+          "properties": {
+            "package": {
+              "type": "string"
+            },
+            "source_sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
         "inputs": {
-          "type": "array", "minItems": 1,
-          "items": {"type": "object", "additionalProperties": false, "required": ["path", "sha256"],
-                    "properties": {"path": {"type": "string", "pattern": "^risk/"},
-                                   "sha256": {"$ref": "#/$defs/sha256"}}},
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^risk/"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              }
+            }
+          },
           "description": "Every input file, by repository-relative path, with its SHA-256"
         },
-        "assets": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/asset"}}
+        "assets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/asset"
+          }
+        },
+        "whole_interval_levels_bps": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "maintenance",
+            "initial"
+          ],
+          "properties": {
+            "maintenance": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "initial": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            }
+          },
+          "description": "Levels of the whole-session (missed-session) floor: 9500 = the 95% quantile"
+        },
+        "policy": {
+          "type": "object",
+          "required": [
+            "kappa_unhedged_bps",
+            "kappa_hedged_bps",
+            "liq_bonus",
+            "listing"
+          ],
+          "description": "Policy parameters (not measurements): model-risk margin kappa, liquidation-bonus rule, listing rule",
+          "properties": {
+            "kappa_unhedged_bps": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "maintenance",
+                "initial"
+              ],
+              "properties": {
+                "maintenance": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "initial": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                }
+              }
+            },
+            "kappa_hedged_bps": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "maintenance",
+                "initial"
+              ],
+              "properties": {
+                "maintenance": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "initial": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                }
+              }
+            },
+            "liq_bonus": {
+              "type": "object",
+              "required": [
+                "add_bps",
+                "cap_bps"
+              ],
+              "properties": {
+                "add_bps": {
+                  "type": "integer"
+                },
+                "cap_bps": {
+                  "type": "integer"
+                }
+              }
+            },
+            "listing": {
+              "type": "object",
+              "required": [
+                "size_usd",
+                "max_cost_bps"
+              ],
+              "properties": {
+                "size_usd": {
+                  "type": "integer"
+                },
+                "max_cost_bps": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "hash": {
-      "type": "object", "additionalProperties": false, "required": ["algorithm", "over", "hex", "bytes32"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "over",
+        "hex",
+        "bytes32"
+      ],
       "properties": {
-        "algorithm": {"const": "sha256"},
-        "over": {"const": "canonical_bytes(hashed)"},
-        "hex": {"$ref": "#/$defs/sha256"},
-        "bytes32": {"type": "array", "minItems": 32, "maxItems": 32,
-                    "items": {"type": "integer", "minimum": 0, "maximum": 255},
-                    "description": "The same hash as the [u8; 32] passed to set_weight_table"}
+        "algorithm": {
+          "const": "sha256"
+        },
+        "over": {
+          "const": "canonical_bytes(hashed)"
+        },
+        "hex": {
+          "$ref": "#/$defs/sha256"
+        },
+        "bytes32": {
+          "type": "array",
+          "minItems": 32,
+          "maxItems": 32,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "description": "The same hash as the [u8; 32] passed to set_weight_table"
+        }
       }
     },
     "unhashed": {
-      "type": "object", "required": ["generated_at_utc"],
-      "properties": {"generated_at_utc": {"type": "string"}},
+      "type": "object",
+      "required": [
+        "generated_at_utc"
+      ],
+      "properties": {
+        "generated_at_utc": {
+          "type": "string"
+        }
+      },
       "description": "Run timestamp, bootstrap intervals, float components. Not covered by the hash."
     }
   },
   "$defs": {
-    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-    "bps": {"type": "integer", "minimum": 0, "maximum": 10000, "description": "basis points of value"},
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "bps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "description": "basis points of value"
+    },
     "thresholds": {
-      "type": "array", "minItems": 2, "maxItems": 2,
-      "items": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
       "description": "WeightTable.size_thresholds_usd in micro-USD: tier 0 below the first, tier 1 below the second, tier 2 above; strictly increasing (checked by the validator)"
     },
     "pair": {
-      "type": "object", "additionalProperties": false, "required": ["initial", "maintenance"],
-      "properties": {"initial": {"$ref": "#/$defs/bps"}, "maintenance": {"$ref": "#/$defs/bps"}},
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "initial",
+        "maintenance"
+      ],
+      "properties": {
+        "initial": {
+          "$ref": "#/$defs/bps"
+        },
+        "maintenance": {
+          "$ref": "#/$defs/bps"
+        }
+      },
       "description": "WeightPair; initial <= maintenance (checked by the validator and on chain)"
     },
     "row": {
-      "type": "object", "additionalProperties": false, "required": ["row", "tiers", "hedged"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "row",
+        "tiers",
+        "hedged"
+      ],
       "properties": {
-        "row": {"enum": ["OPEN", "EXTENDED", "NIGHT", "WEEKEND", "EVENT"]},
-        "tiers": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"$ref": "#/$defs/pair"},
-                  "description": "Unhedged weight per size tier, non-increasing with the tier"},
-        "hedged": {"$ref": "#/$defs/pair",
-                   "description": "w_hedged, at least the tier 0 unhedged weight of the same row and level"}
+        "row": {
+          "enum": [
+            "OPEN",
+            "EXTENDED",
+            "NIGHT",
+            "WEEKEND",
+            "EVENT"
+          ]
+        },
+        "tiers": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/pair"
+          },
+          "description": "Unhedged weight per size tier, non-increasing with the tier"
+        },
+        "hedged": {
+          "$ref": "#/$defs/pair",
+          "description": "w_hedged, at least the tier 0 unhedged weight of the same row and level"
+        }
       }
     },
     "table": {
-      "type": "object", "additionalProperties": false, "required": ["size_thresholds_usd", "rows"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "size_thresholds_usd",
+        "rows"
+      ],
       "properties": {
-        "size_thresholds_usd": {"$ref": "#/$defs/thresholds"},
-        "rows": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"$ref": "#/$defs/row"},
-                 "description": "WeightTable.rows in storage order OPEN, EXTENDED, NIGHT, WEEKEND, EVENT"}
+        "size_thresholds_usd": {
+          "$ref": "#/$defs/thresholds"
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/row"
+          },
+          "description": "WeightTable.rows in storage order OPEN, EXTENDED, NIGHT, WEEKEND, EVENT"
+        }
       }
     },
     "levelInts": {
-      "type": "object", "additionalProperties": false, "required": ["maintenance", "initial"],
-      "properties": {"maintenance": {"type": "integer"}, "initial": {"type": "integer"}}
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maintenance",
+        "initial"
+      ],
+      "properties": {
+        "maintenance": {
+          "type": "integer"
+        },
+        "initial": {
+          "type": "integer"
+        }
+      }
     },
     "rowComponents": {
-      "type": "object", "required": ["R", "U_up", "shortfall"],
+      "type": "object",
+      "required": [
+        "R",
+        "R_model",
+        "U_up",
+        "shortfall",
+        "hedge_margin",
+        "lambda_perp",
+        "exit_session"
+      ],
       "properties": {
-        "R": {"$ref": "#/$defs/levelInts", "description": "price-move risk, bps, rounded up"},
-        "lambda": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer"},
-                   "description": "exit cost per size tier, bps, rounded up"},
-        "U_up": {"$ref": "#/$defs/levelInts", "description": "up-move the short must survive, bps (band included for WEEKEND)"},
-        "shortfall": {"$ref": "#/$defs/levelInts"},
-        "hedge_margin": {"$ref": "#/$defs/levelInts",
-                         "description": "margin the hedge's short is assumed to carry, bps of notional"}
+        "R": {
+          "$ref": "#/$defs/levelInts",
+          "description": "price-move risk used (with the missed-session floor), bps, rounded up"
+        },
+        "R_model": {
+          "$ref": "#/$defs/levelInts",
+          "description": "reaction-time (or gap) risk without the floor, bps"
+        },
+        "U_up": {
+          "$ref": "#/$defs/levelInts",
+          "description": "up-move the short must survive, bps (band included for WEEKEND)"
+        },
+        "shortfall": {
+          "$ref": "#/$defs/levelInts"
+        },
+        "hedge_margin": {
+          "$ref": "#/$defs/levelInts",
+          "description": "margin the hedge's short must carry, bps of notional"
+        },
+        "lambda_perp": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "integer"
+          },
+          "description": "perp exit cost per tier (fee included), bps; tier 2 assumed linear"
+        },
+        "lambda_token": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "integer"
+          },
+          "description": "OPEN only: token AMM sale per tier, bps"
+        },
+        "exit_session": {
+          "enum": [
+            "OPEN",
+            "EXTENDED",
+            "NIGHT"
+          ]
+        },
+        "path": {
+          "type": "object",
+          "description": "OPEN only: exit path chosen per tier and level (perp | token)"
+        }
       }
     },
     "asset": {
       "type": "object",
-      "required": ["token", "mint", "issuer", "decimals", "token_program", "underlying", "perp", "group",
-                   "multiplier_effective", "sigma_daily_bps_e2", "sigma_rule", "sample_sizes", "samples",
-                   "fitted_cells", "beta_bps", "beta_rule", "lambda_perp_hedged_bps", "lambda_rules", "band_bps",
-                   "phoenix_mm_short_bps", "night_floor_bound", "components_bps", "weight_table",
-                   "weight_table_night_whole_window", "zero_weight_cells"],
+      "required": [
+        "token",
+        "mint",
+        "issuer",
+        "decimals",
+        "token_program",
+        "underlying",
+        "perp",
+        "group",
+        "multiplier_effective",
+        "listed",
+        "listing_reason"
+      ],
       "additionalProperties": false,
       "properties": {
-        "token": {"type": "string"},
-        "mint": {"type": "string", "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$", "description": "base58 mint address"},
-        "issuer": {"type": "string"},
-        "decimals": {"type": "integer", "minimum": 0, "maximum": 18},
-        "token_program": {"type": "string"},
-        "underlying": {"type": "string"},
-        "perp": {"type": "string", "description": "Linked Phoenix perp symbol"},
-        "group": {"enum": ["single_name", "etf_equity", "etf_leveraged", "etf_rates_gold"]},
-        "multiplier_effective": {"type": "string", "description": "decimal string, the token's shares per token"},
-        "sigma_daily_bps_e2": {"type": "integer", "minimum": 1,
-                               "description": "sigma used to scale z-quantiles: daily sd in hundredths of a bp, rounded up"},
-        "sigma_rule": {"type": "string"},
-        "sample_sizes": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
-        "samples": {"type": "object", "additionalProperties": {
-          "type": "object", "required": ["key", "method", "n"],
-          "properties": {"key": {"type": "string"}, "method": {"enum": ["empirical", "gpd"]},
-                         "n": {"type": "integer", "minimum": 1}}}},
-        "fitted_cells": {"type": "array", "items": {"type": "string"},
-                         "description": "cells whose R comes from a fitted (GPD) tail, not an empirical quantile"},
-        "beta_bps": {"type": "integer", "minimum": 0},
-        "beta_rule": {"type": "string"},
-        "lambda_perp_hedged_bps": {"type": "integer", "minimum": 0},
-        "lambda_rules": {"type": "object", "additionalProperties": {"type": "string"}},
-        "band_bps": {"type": "integer", "minimum": 0},
-        "phoenix_mm_short_bps": {"type": "integer", "minimum": 0},
-        "night_floor_bound": {"type": "array", "items": {"type": "string"}},
-        "components_bps": {"type": "object", "additionalProperties": {"$ref": "#/$defs/rowComponents"}},
-        "weight_table": {"$ref": "#/$defs/table", "description": "Default table (NIGHT = reaction time)"},
-        "weight_table_night_whole_window": {"$ref": "#/$defs/table",
-                                            "description": "Same table with the NIGHT row on the whole 20:00-04:00 window"},
-        "zero_weight_cells": {"type": "array", "items": {"type": "string"}}
-      }
+        "token": {
+          "type": "string"
+        },
+        "mint": {
+          "type": "string",
+          "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
+          "description": "base58 mint address"
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "decimals": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18
+        },
+        "token_program": {
+          "type": "string"
+        },
+        "underlying": {
+          "type": "string"
+        },
+        "perp": {
+          "type": "string",
+          "description": "Linked Phoenix perp symbol"
+        },
+        "group": {
+          "enum": [
+            "single_name",
+            "etf_equity",
+            "etf_leveraged",
+            "etf_rates_gold"
+          ]
+        },
+        "multiplier_effective": {
+          "type": "string",
+          "description": "decimal string, the token's shares per token"
+        },
+        "sigma_daily_bps_e2": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "sigma used to scale z-quantiles: daily sd in hundredths of a bp, rounded up"
+        },
+        "sigma_rule": {
+          "type": "string"
+        },
+        "sample_sizes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "samples": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "key",
+              "method",
+              "n"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "method": {
+                "enum": [
+                  "empirical",
+                  "gpd"
+                ]
+              },
+              "n": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "fitted_cells": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "cells whose R comes from a fitted (GPD) tail, not an empirical quantile"
+        },
+        "beta_bps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "beta_rule": {
+          "type": "string"
+        },
+        "lambda_rules": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "band_bps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "phoenix_mm_short_bps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "night_floor_bound": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "components_bps": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/rowComponents"
+          }
+        },
+        "weight_table": {
+          "$ref": "#/$defs/table",
+          "description": "The table set_weight_table loads; OPEN, EXTENDED and NIGHT rows are identical (cellwise lowest of the three)"
+        },
+        "zero_weight_cells": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "listed": {
+          "enum": [
+            "true",
+            "false"
+          ]
+        },
+        "listing_reason": {
+          "type": "string"
+        },
+        "token_100k_open_bps": {
+          "type": "integer",
+          "description": "measured AMM sale of $100k in OPEN versus multiplier x mark, bps"
+        },
+        "liq_bonus_bps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300,
+          "description": "liquidation bonus the program pays: ceil(token $100k OPEN sale + 50), capped at 300 bps; also the terminal allowance T in every haircut"
+        },
+        "lambda_perp_round_trip_bps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "floor_bound": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "<row>.<level> cells where the whole-session floor exceeds the reaction-time quantile"
+        },
+        "assumed_cells": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "cells resting on the [A] linear perp cost above $100k"
+        },
+        "weekday_binding_rows": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(OPEN|EXTENDED|NIGHT)(\\+(OPEN|EXTENDED|NIGHT))*$"
+          },
+          "description": "Per cell (tier<k>.<level>, hedged.<level>): the weekday row(s) holding the lowest weight; OPEN, EXTENDED and NIGHT all take that weight in weight_table [D, 2 Dec]"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "listed": {
+                "const": "true"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "liq_bonus_bps",
+              "sigma_daily_bps_e2",
+              "sigma_rule",
+              "sample_sizes",
+              "samples",
+              "fitted_cells",
+              "beta_bps",
+              "beta_rule",
+              "lambda_perp_round_trip_bps",
+              "lambda_rules",
+              "band_bps",
+              "phoenix_mm_short_bps",
+              "floor_bound",
+              "night_floor_bound",
+              "components_bps",
+              "weight_table",
+              "zero_weight_cells",
+              "assumed_cells",
+              "weekday_binding_rows"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "listed": {
+                "const": "false"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "weight_table"
+                  ]
+                },
+                {
+                  "required": [
+                    "liq_bonus_bps"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     }
   }
 }

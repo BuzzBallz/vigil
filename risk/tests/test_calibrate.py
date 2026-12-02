@@ -1,4 +1,5 @@
-"""Calibration v1: canonical form and hash, invariants, monotonicity, pooling, exit-cost fallbacks, schema.
+"""Calibration v2: canonical form and hash, invariants, exit paths, floor and kappa layers, listing, liquidation
+bonus, monotonicity, pooling, exit-cost fallbacks, schema.
 
 Most tests run the real model code on a small synthetic world (Student-t samples, a hand-written exit table) so
 they are fast and do not need the cached market data; the last ones check the produced risk-params.json when it
@@ -29,13 +30,18 @@ def _t(rng: np.random.Generator, n: int, df: float = 3.0, scale: float = 1.0) ->
     return scale * rng.standard_t(df, size=n)
 
 
-def make_samples(seed: int = 1, own_scale: float = 1.3) -> C.SampleSet:
+def make_samples(seed: int = 1, own_scale: float = 1.3, whole_scale: dict[str, float] | None = None) -> C.SampleSet:
     rng = np.random.default_rng(seed)
+    ws = {"OPEN": 1.0, "EXTENDED": 0.8, "NIGHT": 0.6, **(whole_scale or {})}
     z: dict[str, np.ndarray] = {}
     for grp in ("single_name", "etf_equity"):
+        react = _t(rng, 20_000, scale=0.4)       # one reaction-time sample for every row: rows differ by the floor
         for row, pairs in C.REACTION_SOURCES.items():
             for src, ph in pairs:
-                z[f"react|{grp}|{row}|{src}:{ph}"] = _t(rng, 20_000, scale=0.4 if row != "NIGHT_WHOLE" else 1.0)
+                z[f"react|{grp}|{row}|{src}:{ph}"] = react
+        for row, pairs in C.WHOLE_SOURCES.items():
+            for src, ph in pairs:
+                z[f"whole|{grp}|{row}|{src}:{ph}"] = _t(rng, 5_000, scale=ws[row])
         z[f"gap|{grp}|closed_long_ex_earn"] = _t(rng, 20_000, scale=1.2)
     z["gap|single_name|earnings"] = _t(rng, 2_000, df=4.0, scale=4.0)
     z["gap|LONG|closed_long_ex_earn"] = _t(rng, 800, scale=1.2 * own_scale)
@@ -65,11 +71,12 @@ def exit_rows(perps: list[str], tokens: list[str], cost: dict[tuple[str, str], l
 
 def make_model(sigmas: dict[str, float] | None = None, levels: dict[str, float] | None = None,
                exits: pl.DataFrame | None = None, n_gaps: dict[str, int] | None = None,
-               beta_p1: float = -40.0, samples: C.SampleSet | None = None) -> C.Model:
+               beta_p1: float = -40.0, samples: C.SampleSet | None = None, **kw: Any) -> C.Model:
     sig = sigmas or {"LONG": 0.02, "SHORT": 0.03, "SPYQ": 0.01}
     sigma_now = pl.DataFrame({"ticker": list(sig), "sigma": list(sig.values()),
                               "sigma_date": [date(2026, 11, 30)] * len(sig), "n_returns": [800] * len(sig),
-                              "sd_all": list(sig.values())})
+                              "sd_all": list(sig.values()),
+                              "sigma_drop_max": [0.8 * v for v in sig.values()]})
     basis = pl.DataFrame({"token": ["LONGx", "SHORTx"], "regime": ["open", "open"], "n": [100, 100],
                           "p1_bps": [beta_p1, beta_p1], "p50_bps": [0.0, 0.0], "p99_bps": [40.0, 40.0],
                           "unit_factor_k": [1.0, 1.0]})
@@ -78,13 +85,17 @@ def make_model(sigmas: dict[str, float] | None = None, levels: dict[str, float] 
     ex = exits if exits is not None else exit_rows(["LONG", "SHORT", "SPYQ"], ["LONGx", "SHORTx", "SPYQx"])
     return C.Model(samples or make_samples(), C.ExitBook(ex), basis, pm, sigma_now,
                    n_gaps or {"LONG": 3000, "SHORT": 120, "SPYQ": 3000},
-                   {"LONG": "single_name", "SHORT": "single_name", "SPYQ": "etf_equity"}, levels)
+                   {"LONG": "single_name", "SHORT": "single_name", "SPYQ": "etf_equity"}, levels, **kw)
 
 
 LONG = C.Collateral("LONGx", "Issuer", "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", 8, "T22", "LONG", "LONG", "1")
 SHORT = C.Collateral("SHORTx", "Issuer", "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB", 8, "T22", "SHORT", "SHORT",
                      "1")
 SPYQ = C.Collateral("SPYQx", "Issuer", "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W", 8, "T22", "SPYQ", "SPYQ", "1")
+
+
+def cells(table: dict[str, Any]) -> list[int]:
+    return [p[lvl] for r in table["rows"] for p in [*r["tiers"], r["hedged"]] for lvl in ("initial", "maintenance")]
 
 
 def unhedged(table: dict[str, Any]) -> list[int]:
@@ -214,7 +225,7 @@ def test_model_never_returns_a_table_the_chain_would_refuse() -> None:
 def test_weights_fall_when_sigma_rises() -> None:
     lo = make_model(sigmas={"LONG": 0.015, "SHORT": 0.03, "SPYQ": 0.01}).calibrate(LONG)
     hi = make_model(sigmas={"LONG": 0.030, "SHORT": 0.03, "SPYQ": 0.01}).calibrate(LONG)
-    a, b = unhedged(lo.tables["reaction"]), unhedged(hi.tables["reaction"])
+    a, b = unhedged(lo.tables["final"]), unhedged(hi.tables["final"])
     assert all(y <= x for x, y in zip(a, b, strict=True))
     assert sum(y < x for x, y in zip(a, b, strict=True)) >= len(a) // 2   # and they really move
 
@@ -222,7 +233,7 @@ def test_weights_fall_when_sigma_rises() -> None:
 def test_weights_fall_when_the_quantile_level_rises() -> None:
     lo = make_model(levels={"maintenance": 0.95, "initial": 0.99}).calibrate(LONG)
     hi = make_model(levels={"maintenance": 0.99, "initial": 0.999}).calibrate(LONG)
-    for variant in ("reaction", "whole_window"):
+    for variant in ("model", "final"):
         a, b = unhedged(lo.tables[variant]), unhedged(hi.tables[variant])
         assert all(y <= x for x, y in zip(a, b, strict=True))
         assert any(y < x for x, y in zip(a, b, strict=True))
@@ -230,12 +241,12 @@ def test_weights_fall_when_the_quantile_level_rises() -> None:
 
 def test_initial_never_above_maintenance_and_rounding_never_raises_a_weight() -> None:
     res = make_model().calibrate(LONG)
-    for variant, table in res.tables.items():
-        for r in table["rows"]:
+    for variant in C.COMPUTED_LAYERS:
+        for r in res.tables[variant]["rows"]:
             for k, pair in enumerate(r["tiers"]):
                 assert pair["initial"] <= pair["maintenance"]
                 for lvl in ("initial", "maintenance"):
-                    exact = 1e4 * (1 - res.risk_float[variant][r["row"]]["tiers"][k][lvl])
+                    exact = 1e4 * (1 - res.risk_float[variant][r["row"]]["tiers"][k][lvl]["haircut"])
                     assert pair[lvl] <= exact + 1e-9          # rounded down (or floored at 0)
     assert C.risk_to_weight(0.012300000001) == 10_000 - 124 and C.risk_to_weight(0.0123) == 10_000 - 123
     assert C.risk_to_weight(1.5) == 0
@@ -243,9 +254,9 @@ def test_initial_never_above_maintenance_and_rounding_never_raises_a_weight() ->
 
 def test_night_row_is_never_below_extended_risk() -> None:
     res = make_model().calibrate(LONG)
-    for lvl in ("maintenance", "initial"):
-        assert res.R["NIGHT"][lvl] >= res.R["EXTENDED"][lvl]
-        assert res.R["NIGHT_WHOLE"][lvl] >= res.R["EXTENDED"][lvl]
+    for layer in res.R:
+        for lvl in ("maintenance", "initial"):
+            assert res.R[layer]["NIGHT"][lvl] >= res.R[layer]["EXTENDED"][lvl]
 
 
 # ------------------------------------------------------------------------------------------- pooling
@@ -255,25 +266,25 @@ def test_pooling_applies_to_short_histories() -> None:
     short = m.calibrate(SHORT)
     long_ = m.calibrate(LONG)
     for lvl in ("maintenance", "initial"):
-        assert short.R_choice["WEEKEND"][lvl].key == "gap|single_name|closed_long_ex_earn"
-        assert long_.R_choice["WEEKEND"][lvl].key == "gap|LONG|closed_long_ex_earn"   # positive control
-        assert short.R_choice["EVENT"][lvl].key == "gap|single_name|earnings"
+        assert short.choice[f"WEEKEND.gap.{lvl}"].key == "gap|single_name|closed_long_ex_earn"
+        assert long_.choice[f"WEEKEND.gap.{lvl}"].key == "gap|LONG|closed_long_ex_earn"   # positive control
+        assert short.choice[f"EVENT.gap.{lvl}"].key == "gap|single_name|earnings"
     # the short name's own (wild) sample would have given a very different number
     own = C.tail_quantile(m.s.get("gap|SHORT|closed_long_ex_earn"), 0.99, "down")
-    assert own is None or abs(own.value - short.R_choice["WEEKEND"]["maintenance"].z) > 0.1
+    assert own is None or abs(own.value - short.choice["WEEKEND.gap.maintenance"].z) > 0.1
 
 
 def test_names_crossing_500_intervals_switch_to_their_own_sample() -> None:
     m499 = make_model(n_gaps={"LONG": 499, "SHORT": 120, "SPYQ": 3000}).calibrate(LONG)
     m500 = make_model(n_gaps={"LONG": 500, "SHORT": 120, "SPYQ": 3000}).calibrate(LONG)
-    assert m499.R_choice["WEEKEND"]["maintenance"].key.startswith("gap|single_name|")
-    assert m500.R_choice["WEEKEND"]["maintenance"].key == "gap|LONG|closed_long_ex_earn"
+    assert m499.choice["WEEKEND.gap.maintenance"].key.startswith("gap|single_name|")
+    assert m500.choice["WEEKEND.gap.maintenance"].key == "gap|LONG|closed_long_ex_earn"
 
 
 def test_group_without_earnings_uses_the_weekend_sample_for_event() -> None:
     res = make_model().calibrate(SPYQ)
-    assert "no earnings in group" in res.R_choice["EVENT"]["maintenance"].key
-    assert res.R["EVENT"]["initial"] == pytest.approx(res.R["WEEKEND"]["initial"])
+    assert "no earnings in group" in res.choice["EVENT.gap.maintenance"].key
+    assert res.R["final"]["EVENT"]["initial"] == pytest.approx(res.R["final"]["WEEKEND"]["initial"])
 
 
 def test_fitted_tail_is_used_where_the_sample_cannot_support_the_level() -> None:
@@ -310,12 +321,13 @@ def test_unmeasured_market_takes_the_worst_market() -> None:
     assert c.rule == "P3 worst of all markets" and c.bps == 90.0
 
 
-def test_partial_fill_at_1m_falls_back_to_linear_depth() -> None:
-    ex = exit_rows(["P"], ["T"]).with_columns(
-        pl.when((pl.col("instrument") == "perp") & (pl.col("size_usd") == 1_000_000)).then(0.6)
-        .otherwise(pl.col("fill_min")).alias("fill_min"))
+def test_perp_cost_above_100k_is_ten_times_the_100k_cost() -> None:
+    ex = exit_rows(["P"], ["T"])               # the table even holds a measured $1M perp cost of 60 bps: not used
     c = C.ExitBook(ex).perp("P", "OPEN", 1_000_000)
-    assert c.rule == "P4 linear depth from $100k" and c.bps == pytest.approx(150.0)   # 10 x 15
+    assert c.rule.startswith("[A] linear") and c.bps == pytest.approx(150.0)   # 10 x 15
+    lam, raw = C.perp_tier_lambdas({1_000: 2.0, 10_000: 5.0, 100_000: 15.0}, fee_bps=3.5)
+    assert raw[2] == pytest.approx(0.015) and lam[2] == pytest.approx(0.015 + 3.5e-4)
+    assert lam[0] <= lam[1] <= lam[2]
 
 
 def test_impact_only_cell_adds_the_worst_1k_cost() -> None:
@@ -326,15 +338,168 @@ def test_impact_only_cell_adds_the_worst_1k_cost() -> None:
     assert c.rule == "P1 impact + worst $1k vs mark" and c.bps == pytest.approx(12.0 + 2.0)
 
 
-def test_token_never_measured_is_no_exit_and_zeroes_the_tier() -> None:
+def test_open_takes_the_cheaper_of_the_perp_and_the_token_path() -> None:
     ex = exit_rows(["LONG", "SHORT", "SPYQ"], ["LONGx", "SHORTx", "SPYQx"],
-                   drop={("token", "LONGx", s, 1_000_000) for s in EC.SESSIONS})
+                   drop={("token", "LONGx", s, 1_000_000) for s in EC.SESSIONS})       # no $1M token route
     m = make_model(exits=ex)
     assert m.exits.token("LONGx", "OPEN", 1_000_000) == C.Cost(10_000.0, "T2 no exit measured")
     res = m.calibrate(LONG)
-    open_row = res.tables["reaction"]["rows"][0]
-    assert open_row["tiers"][2] == {"initial": 0, "maintenance": 0}
-    assert "reaction.OPEN.tier2.maintenance" in res.zero_cells
+    rf = res.risk_float["kappa"]["OPEN"]["tiers"]
+    assert rf[0]["initial"]["path"] == "token"           # deep token, small slice: the token sale is cheaper
+    assert rf[2]["initial"]["path"] == "perp"            # no $1M token route: the perp path
+    assert res.tables["final"]["rows"][0]["tiers"][2]["initial"] > 0     # so tier 2 keeps a weight
+    for k in range(3):
+        for lvl in ("initial", "maintenance"):
+            perp = res.R["final"]["OPEN"][lvl] + res.lam_perp["OPEN"][k] + res.beta + res.liq_bonus_bps / 1e4 \
+                + m.kappa_u[lvl]
+            tok = res.R["final"]["OPEN"][lvl] + max(res.liq_bonus_bps / 1e4, res.lam_token[k] + 0.005) + m.kappa_u[lvl]
+            assert rf[k][lvl]["haircut"] == pytest.approx(min(perp, tok))
+
+
+def test_token_path_counts_the_bonus_and_the_token_cost_once() -> None:
+    """R + max(T, lambda_token + 50 bps) + kappa: never T + lambda_token."""
+    for c100, tier0_cost in ((40.0, 10.0), (240.0, 10.0), (20.0, 200.0)):
+        ex = exit_rows(["LONG", "SHORT", "SPYQ"], ["LONGx", "SHORTx", "SPYQx"],
+                       cost={("token", "LONGx"): [tier0_cost, tier0_cost, c100, 400]})
+        m = make_model(exits=ex)
+        res = m.calibrate(LONG)
+        T = res.liq_bonus_bps / 1e4
+        for lvl in ("initial", "maintenance"):
+            h = res.risk_float["kappa"]["OPEN"]["tiers"][0][lvl]
+            tok = res.R["final"]["OPEN"][lvl] + max(T, res.lam_token[0] + 0.005) + m.kappa_u[lvl]
+            assert tok < res.R["final"]["OPEN"][lvl] + T + res.lam_token[0] + m.kappa_u[lvl]   # the v2 double count
+            if h["path"] == "token":
+                assert h["haircut"] == pytest.approx(tok)
+        if tier0_cost == 200.0:                       # the token's own cost exceeds the bonus: it is what counts
+            assert res.lam_token[0] + 0.005 > T
+
+
+def test_weekend_and_event_exit_on_the_next_external_session() -> None:
+    res = make_model(exits=exit_rows(["LONG", "SHORT", "SPYQ"], ["LONGx", "SHORTx", "SPYQx"],
+                                     cost={("perp", "LONG"): [1, 2, 7, 70]})).calibrate(LONG)
+    for row, nxt in (("WEEKEND", "NIGHT"), ("EVENT", "OPEN")):
+        h = res.risk_float["kappa"][row]["tiers"][1]["maintenance"]
+        assert h["path"] == f"perp in {nxt}"
+        expect = res.R["final"][row]["maintenance"] + res.lam_perp[nxt][1] + res.beta + res.liq_bonus_bps / 1e4 \
+            + C.KAPPA_U["maintenance"]
+        assert h["haircut"] == pytest.approx(expect)
+
+
+def test_liquidation_bonus_is_the_100k_open_sale_plus_50_capped_at_300() -> None:
+    for cost, expect in ((40.0, 90), (40.2, 91), (249.0, 299), (250.0, 300)):
+        ex = exit_rows(["LONG", "SHORT", "SPYQ"], ["LONGx", "SHORTx", "SPYQx"],
+                       cost={("token", "LONGx"): [5, 10, cost, 400]})
+        res = make_model(exits=ex).calibrate(LONG)
+        assert res.listed and res.liq_bonus_bps == expect
+
+
+def test_unlisted_tokens_get_no_table() -> None:
+    cases = {"not measured": exit_rows(["LONG", "SHORT", "SPYQ"], ["LONGx", "SHORTx", "SPYQx"],
+                                       drop={("token", "LONGx", "OPEN", 100_000)}),
+             "above 250": exit_rows(["LONG", "SHORT", "SPYQ"], ["LONGx", "SHORTx", "SPYQx"],
+                                    cost={("token", "LONGx"): [5, 10, 250.5, 400]})}
+    for why, ex in cases.items():
+        res = make_model(exits=ex).calibrate(LONG)
+        assert not res.listed and res.tables == {}, why
+        prep = C.Prepared(pl.DataFrame(), pl.DataFrame(), pl.DataFrame(), date(2026, 11, 30),
+                          pl.DataFrame({"ticker": ["LONG"], "n_nights": [1]}), {})
+        entry = C.asset_entry(res, prep, C.LEVELS)
+        assert entry["listed"] == "false" and "weight_table" not in entry and "liq_bonus_bps" not in entry
+    ok = make_model(exits=exit_rows(["LONG", "SHORT", "SPYQ"], ["LONGx", "SHORTx", "SPYQx"],
+                                    cost={("token", "LONGx"): [5, 10, 250.0, 400]})).calibrate(LONG)
+    assert ok.listed and "final" in ok.tables                                   # positive control at the edge
+
+
+def test_floor_and_kappa_only_ever_lower_weights() -> None:
+    for seed in range(8):
+        m = make_model(samples=make_samples(seed=seed, whole_scale={"NIGHT": 0.1 + 0.3 * seed}))
+        for c in (LONG, SHORT, SPYQ):
+            res = m.calibrate(c)
+            model, floor, kappa, final = (cells(res.tables[x]) for x in C.LAYERS)
+            assert all(b <= a for a, b in zip(model, floor, strict=True))
+            assert all(b <= a for a, b in zip(floor, kappa, strict=True))
+            assert all(b <= a for a, b in zip(kappa, final, strict=True))
+            assert any(b < a for a, b in zip(floor, kappa, strict=True))        # kappa always costs something
+
+
+def test_floor_uses_the_whole_interval_quantiles() -> None:
+    s = make_samples(whole_scale={"OPEN": 3.0})
+    res = make_model(samples=s).calibrate(LONG)
+    sig = res.sigma
+    for lvl, p_react, p_whole in (("initial", 0.999, 0.99), ("maintenance", 0.99, 0.95)):
+        react = C.reaction_z(s, "single_name", "OPEN", p_react, "down").z
+        whole = C.whole_z(s, "single_name", "OPEN", p_whole, "down").z
+        assert whole > react                                                   # the floor binds here
+        assert res.R["final"]["OPEN"][lvl] == pytest.approx(whole * sig)
+        assert res.R["model"]["OPEN"][lvl] == pytest.approx(react * sig)
+        assert f"OPEN.{lvl}" in res.floor_bound
+
+
+def test_weekday_rows_are_identical_and_the_lowest_of_the_unequalised_rows() -> None:
+    for seed, ws in ((0, {"OPEN": 4.0, "EXTENDED": 0.5}), (1, {"OPEN": 0.2, "EXTENDED": 0.5}),
+                     (2, {"NIGHT": 3.0}), (3, {})):
+        res = make_model(samples=make_samples(seed=seed, whole_scale=ws)).calibrate(LONG)
+        final = {r["row"]: r for r in res.tables["final"]["rows"]}
+        raw = {r["row"]: r for r in res.tables["kappa"]["rows"]}
+        C.validate_weight_table(res.tables["final"])
+        body = {r: (final[r]["tiers"], final[r]["hedged"]) for r in C.WEEKDAY_ROWS}
+        assert body["OPEN"] == body["EXTENDED"] == body["NIGHT"]
+        for row in C.WEEKDAY_ROWS:
+            for k in range(3):
+                for lvl in ("initial", "maintenance"):
+                    assert final[row]["tiers"][k][lvl] == min(raw[r]["tiers"][k][lvl] for r in C.WEEKDAY_ROWS)
+                    assert all(final[row]["tiers"][k][lvl] <= raw[r]["tiers"][k][lvl] for r in C.WEEKDAY_ROWS)
+            for lvl in ("initial", "maintenance"):
+                assert final[row]["hedged"][lvl] == min(raw[r]["hedged"][lvl] for r in C.WEEKDAY_ROWS)
+        for row in ("WEEKEND", "EVENT"):
+            assert final[row] == raw[row]                                     # untouched
+        b = res.weekday_binding["tier0.initial"]
+        assert final["OPEN"]["tiers"][0]["initial"] == raw[b.split("+")[0]]["tiers"][0]["initial"]
+    bad = make_model(samples=make_samples(whole_scale={"OPEN": 4.0, "EXTENDED": 0.5})).calibrate(LONG)
+    assert bad.weekday_binding["tier0.initial"] == "OPEN"                      # OPEN's floor is the lowest here
+    assert bad.open_below_extended_by_layer["kappa"] and not bad.open_below_extended_by_layer["final"]
+
+
+def test_equalisation_keeps_every_write_invariant_on_random_valid_tables() -> None:
+    rng = np.random.default_rng(9)
+    for _ in range(300):
+        rows = []
+        for row in C.ROWS:
+            m0 = int(rng.integers(2000, 10_001))
+            tiers, prev_m, prev_i = [], m0, int(rng.integers(0, m0 + 1))
+            for _k in range(3):
+                mm = int(rng.integers(0, prev_m + 1))
+                ii = int(rng.integers(0, min(mm, prev_i) + 1))
+                tiers.append({"initial": ii, "maintenance": mm})
+                prev_m, prev_i = mm, ii
+            hm = int(rng.integers(tiers[0]["maintenance"], 10_001))
+            hi = int(rng.integers(tiers[0]["initial"], hm + 1))
+            rows.append({"row": row, "tiers": tiers, "hedged": {"initial": hi, "maintenance": hm}})
+        t = {"size_thresholds_usd": [10_000_000_000, 100_000_000_000], "rows": rows}
+        C.validate_weight_table(t)
+        eq, _ = C.equalise_weekday(t)
+        C.validate_weight_table(eq)
+
+
+def test_hedged_is_never_below_unhedged_tier0_in_the_final_tables() -> None:
+    for seed in range(6):
+        res = make_model(samples=make_samples(seed=seed)).calibrate(LONG)
+        for r in res.tables["final"]["rows"]:
+            for lvl in ("initial", "maintenance"):
+                assert r["hedged"][lvl] >= r["tiers"][0][lvl]
+
+
+def test_sigma_without_the_largest_move_is_a_sensitivity_mode() -> None:
+    base = make_model()
+    alt = base.with_options(sigma_mode="own60_drop_max")
+    a, b = base.calibrate(LONG), alt.calibrate(LONG)
+    assert b.sigma == pytest.approx(0.8 * a.sigma) and "without the largest move" in b.sigma_rule
+    assert all(y >= x for x, y in zip(unhedged(a.tables["final"]), unhedged(b.tables["final"]), strict=True))
+
+
+def test_repo_relative_never_raises_outside_the_repository(tmp_path: Path) -> None:
+    assert C.repo_relative(tmp_path / "x.json") == str(tmp_path / "x.json")
+    assert C.repo_relative(C.SCHEMA) == "docs/contracts/risk-params.schema.json"
 
 
 def test_tier_lambdas_cover_the_cost_at_every_measured_size() -> None:
@@ -356,21 +521,16 @@ def test_tier_lambdas_cover_the_cost_at_every_measured_size() -> None:
 
 def _synthetic_hashed(tmp: Path) -> tuple[dict[str, Any], str]:
     m = make_model()
-    assets = []
-    for c in (LONG, SHORT, SPYQ):
-        res = m.calibrate(c)
-        for t in res.tables.values():
-            C.validate_weight_table(t)
-        prep = C.Prepared(pl.DataFrame(), pl.DataFrame(), pl.DataFrame(), date(2026, 11, 30),
-                          pl.DataFrame({"ticker": ["LONG"], "n_nights": [100]}), {})
-        assets.append(C.asset_entry(res, prep, m.levels))
-    hashed = {"format": C.FORMAT, "params_version": 1, "calibration_date": "2026-11-30", "data_window": {},
-              "units": {}, "levels_bps": {"maintenance": 9900, "initial": 9990},
-              "size_thresholds_usd": [10_000_000_000, 100_000_000_000], "row_order": list(C.ROWS),
-              "reaction_minutes": 15, "default_night_variant": "reaction", "night_variants": {},
-              "code": {"package": "vigil-risk", "source_sha256": C.code_sha256()},
-              "inputs": [{"path": "risk/inputs/x.csv", "sha256": "0" * 64}], "assets": assets}
-    hx = C.write_params(hashed, {"generated_at_utc": "now"}, tmp / "risk-params.json")
+    ex = exit_rows(["LONG", "SHORT", "SPYQ"], ["LONGx", "SHORTx", "SPYQx"],
+                   drop={("token", "SPYQx", "OPEN", 100_000)})           # one unlisted token in the file
+    m = make_model(exits=ex)
+    prep = C.Prepared(pl.DataFrame(), pl.DataFrame(), pl.DataFrame(), date(2026, 11, 30),
+                      pl.DataFrame({"ticker": ["LONG"], "n_nights": [100]}), {"gaps_last": "2026-11-30"})
+    hashed, results, _ = C.run(prep, ex, m.basis, pl.DataFrame(list(m.perp_markets.values())), [LONG, SHORT, SPYQ],
+                               {"risk/inputs/x.csv": "0" * 64}, model=m)
+    assert {t: r.listed for t, r in results.items()} == {"LONGx": True, "SHORTx": True, "SPYQx": False}
+    hx = C.write_params(hashed, {"generated_at_utc": "now", "layers": C.layers_unhashed(results)},
+                        tmp / "risk-params.json")
     return hashed, hx
 
 
@@ -388,8 +548,16 @@ def test_schema_validates_the_synthetic_file_and_rejects_a_bad_one(tmp_path: Pat
     C.validate_schema(path)
     doc = json.loads(path.read_text())
     doc["hashed"]["assets"][0]["weight_table"]["rows"][0]["tiers"][0]["initial"] = 10_001
+    unl = [a for a in doc["hashed"]["assets"] if a["listed"] == "false"][0]
+    assert "weight_table" not in unl
     bad = tmp_path / "bad.json"
     bad.write_text(json.dumps(doc))
+    with pytest.raises(C.RiskParamsInvariantError, match="schema"):
+        C.validate_schema(bad)
+    doc2 = json.loads(path.read_text())
+    unl = [a for a in doc2["hashed"]["assets"] if a["listed"] == "false"][0]
+    unl["weight_table"] = doc2["hashed"]["assets"][0]["weight_table"]        # an unlisted token with a table
+    bad.write_text(json.dumps(doc2))
     with pytest.raises(C.RiskParamsInvariantError, match="schema"):
         C.validate_schema(bad)
 
@@ -399,7 +567,17 @@ def test_published_file_hash_tables_and_schema() -> None:
     hx = C.verify_params(OUT_FILE)
     C.validate_schema(OUT_FILE)
     doc = json.loads(OUT_FILE.read_text())
-    assert hx == doc["hash"]["hex"]
-    assert {a["token"] for a in doc["hashed"]["assets"]} >= {"NVDAx", "TSLAx", "SPYx", "QQQx"}
+    assert hx == doc["hash"]["hex"] and doc["hashed"]["params_version"] == 2
+    listed = {a["token"] for a in doc["hashed"]["assets"] if a["listed"] == "true"}
+    assert listed >= {"NVDAx", "TSLAx", "SPYx", "QQQx"}
+    for t, lay in doc["unhashed"]["layers"].items():                     # layers only ever lower weights
+        final = {a["token"]: a for a in doc["hashed"]["assets"]}[t]["weight_table"]
+        assert lay["final"] == final
+        chain = [cells(lay[x]) for x in C.LAYERS]
+        for hi, lo in zip(chain, chain[1:]):
+            assert all(b <= a for a, b in zip(hi, lo, strict=True))
+        rows = {r["row"]: r for r in final["rows"]}
+        body = {r: (rows[r]["tiers"], rows[r]["hedged"]) for r in C.WEEKDAY_ROWS}
+        assert body["OPEN"] == body["EXTENDED"] == body["NIGHT"]
     raw = OUT_FILE.read_text()
     assert "/Users/" not in raw and "/private/" not in raw
