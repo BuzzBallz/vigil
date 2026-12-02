@@ -1,0 +1,66 @@
+# Receipts
+
+One JSON file per transaction sent to a real cluster, committed with the change it records. Two
+writers use this folder:
+
+- `scripts/g0-mainnet` (gate G0, registering the two Phoenix trader accounts):
+  `g0-mainnet-<trade|hedge>-<first 16 characters of the signature>.json`, schema
+  `vigil.g0-mainnet.register-receipt/1`, described in `scripts/g0-mainnet/RUNBOOK.md` section 9 and
+  `scripts/g0-mainnet/src/receipt.ts`.
+- `vigil`, the operator tool (`tools/vigil-cli`): `<command>-<first 16 characters of the
+  signature>.json`, schema `vigil.operator-receipt/1`, described below.
+
+A receipt is written only after the transaction is confirmed, and never overwrites a file. It holds
+public chain data only: **no key, no keypair path, no RPC URL** (a URL can carry an API key). If the
+file cannot be written, the tool prints the JSON instead; save it here by hand under the name it
+would have used.
+
+## `vigil.operator-receipt/1`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema` | string | `vigil.operator-receipt/1` |
+| `writtenAt` | string | UTC ISO 8601, when the receipt was written |
+| `cluster` | string | `mainnet-beta` (or `localnet`) as configured |
+| `genesisHash` | string | the endpoint's genesis hash, checked against the configured cluster before simulating |
+| `programId` | string | the Vigil program id (`declare_id!`) |
+| `programSha256` | string | SHA-256 of the deployed binary, trailing zero bytes removed, checked equal to `VIGIL_PROGRAM_SHA256` before simulating |
+| `command` | string | the tool's command (`init-pool`, `lend`, `rebalance-hedge`, `sweep`, ...) |
+| `arguments` | object | the command's arguments as the tool understood them; amounts in atoms (USDC atoms, raw token units) as strings |
+| `signer` | string | the only signer and fee payer |
+| `outcome` | string | `success`, or `failed` when the transaction landed with an error (the tool then also exits 1) |
+| `transaction.signature` | string | base58 |
+| `transaction.slot` | number | slot of the confirmed transaction |
+| `transaction.error` | string or null | the transaction error, null on success |
+| `transaction.computeUnitsConsumed` | number or null | from the confirmed transaction's metadata |
+| `transaction.computeUnitLimit` | number | the `SetComputeUnitLimit` the tool set (the interface document's recommended limit) |
+| `transaction.feeLamports` | string or null | fee paid |
+| `transaction.instructions` | array | every instruction as sent, the compute budget first: `program`, `name` (Vigil's from the IDL), `accounts` (`pubkey`, `label`, `writable`, `signer`), `dataHex` |
+| `transaction.events` | array | every `Program data:` line: `name` (from the IDL's event discriminators, `unknown` otherwise) and `data` (base64, Anchor event = 8-byte discriminator then Borsh fields) |
+| `simulationBeforeSigning` | object | `slot`, `unitsConsumed`, `balanceChanges` (`label`, `account`, `unit`, `before`, `after`, `delta`: the signer's SOL, the signer's and the pool's USDC, the token accounts the command moves) |
+| `balancesAfter` | array | the same accounts re-read after confirmation (`label`, `account`, `after`) |
+| `state.before`, `state.after` | object | the accounts the command changes, read before simulating and after confirmation, keyed by label: `{ "account": <address>, "state": <summary or null if absent> }` |
+
+State summaries (large integers as strings):
+
+| Kind | Fields |
+|---|---|
+| pool | `admin`, `pendingAdmin`, `guarded`, `depositsPaused`, `borrowingPaused`, `riskParamsVersion`, `riskParamsHash`, `usdcFunded`, `usdcDefunded`, `lending` (rate curve, reserve factor, the three caps, ceiling, sweep slippage), `ledger` (`cash`, `totalShares`, `totalDebtShares`, `borrowIndex`, `reserveScaled`, `lastAccrualTs`) |
+| margin account | `owner`, `linked`, `layoutVersion`, `positions` (`slot`, `mint`, `amount`, `hedgeFloorBps`), `debtShares`, `recovery`, `usdcFunded`, `usdcDefunded` |
+| asset | `mint`, `tokenProgram`, `decimals`, `perp`, `status`, `capRaw`, `totalEscrowedRaw`, `paramsVersion`, two weight cells, `hedge`, `guards`, `lastMultiplier`, `corporateActionUntil` |
+| lender position | `owner`, `shares` |
+| allowlist entry | `exists`, `lamports` |
+| calendar | `firstDay`, `lastDay`, `closures`, `earlyCloses`, `revision` |
+| token account | `amount` |
+| Phoenix trader account | `authority`, `positionAuthority`, `quoteLotCollateral`, `capabilityFlags`, `lastDepositSlot`, `hot`, `perpEntries` (`entries`, `open`) |
+
+## Checking a receipt against the chain
+
+The receipt is a record, not a proof: check it independently of the run that wrote it.
+
+```bash
+cargo run -p vigil-cli -- status
+```
+
+compares the pool and the signer's accounts with `state.after`. The signature opens in any block
+explorer; its instructions, signer and events must be the receipt's.

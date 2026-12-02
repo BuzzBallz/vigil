@@ -80,6 +80,8 @@ solana-instruction = { workspace = true }
 solana-pubkey = { workspace = true }
 solana-transaction-error = "3.3"
 vigil = { path = "../programs/vigil", features = ["no-entrypoint"] }
+# The instruction builders, shared with the operator CLI (src/client.rs wraps them).
+vigil-ix = { path = "../tools/vigil-ix" }
 
 # Used by tests/idl.rs only.
 [dev-dependencies]

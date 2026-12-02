@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use litesvm::types::{FailedTransactionMetadata, TransactionMetadata};
-use phoenix_cpi::ix::{IocOrder, TraderIndex};
+use phoenix_cpi::ix::IocOrder;
 use phoenix_cpi::TraderHeader;
 use phoenix_rise_litesvm_test::{
     default_sdk_localnet_fixture, parse_pubkey, SdkLocalnetContext, SdkLocalnetProgram,
@@ -34,12 +34,9 @@ pub const COMPUTE_BUDGET_PROGRAM_ID: Pubkey =
 /// Seed of the fixture's funded payer (also the fake USDC mint authority).
 pub const PAYER: &str = "payer";
 
-/// Orderbook and spline collection of one fixture market.
-#[derive(Clone, Copy, Debug)]
-pub struct MarketKeys {
-    pub orderbook: Pubkey,
-    pub spline_collection: Pubkey,
-}
+/// Orderbook and spline collection of one fixture market (defined with the
+/// shared builders, `tools/vigil-ix`).
+pub use vigil_ix::MarketKeys;
 
 /// BPF Loader Upgradeable, the loader mainnet programs are deployed with.
 pub const BPF_LOADER_UPGRADEABLE_ID: Pubkey =
@@ -53,38 +50,9 @@ pub fn program_data_address(program_id: &Pubkey) -> Pubkey {
     Pubkey::find_program_address(&[program_id.as_ref()], &BPF_LOADER_UPGRADEABLE_ID).0
 }
 
-/// Phoenix's global trader index and active trader buffer lists, header first.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TraderIndexKeys {
-    pub global_trader_index: Vec<Pubkey>,
-    pub active_trader_buffer: Vec<Pubkey>,
-}
-
-impl TraderIndexKeys {
-    /// The single-header layout of mainnet and of the fixture.
-    pub fn headers_only() -> Self {
-        Self {
-            global_trader_index: vec![phoenix_cpi::GLOBAL_TRADER_INDEX_HEADER],
-            active_trader_buffer: vec![phoenix_cpi::ACTIVE_TRADER_BUFFER_HEADER],
-        }
-    }
-
-    pub fn index(&self) -> TraderIndex<'_> {
-        TraderIndex {
-            global_trader_index: &self.global_trader_index,
-            active_trader_buffer: &self.active_trader_buffer,
-        }
-    }
-
-    /// The remaining accounts a Vigil instruction takes: GTI list, then ATB list, all writable.
-    pub fn remaining_metas(&self) -> Vec<AccountMeta> {
-        self.global_trader_index
-            .iter()
-            .chain(&self.active_trader_buffer)
-            .map(|key| AccountMeta::new(*key, false))
-            .collect()
-    }
-}
+/// Phoenix's global trader index and active trader buffer lists, header
+/// first (defined with the shared builders, `tools/vigil-ix`).
+pub use vigil_ix::TraderIndexKeys;
 
 /// Overflow arena `index` (1-based) of Phoenix's global trader index.
 pub fn global_trader_index_arena(index: u16) -> Pubkey {
@@ -540,6 +508,18 @@ impl World {
                 .is_err(),
             "SDK should refuse the ATB header alone once arenas are registered"
         );
+    }
+
+    /// The cluster-dependent addresses the shared builders (`vigil_ix`) take.
+    pub fn network(&self) -> vigil_ix::Network {
+        vigil_ix::Network {
+            usdc_mint: self.usdc_mint,
+            phusd_mint: self.phusd_mint,
+            phusd_global_vault: self.phusd_global_vault,
+            perp_asset_map: self.perp_asset_map,
+            withdraw_queue: self.withdraw_queue,
+            trader_index: self.trader_index.clone(),
+        }
     }
 
     /// Current slot of the Clock sysvar.
