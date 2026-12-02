@@ -8,6 +8,7 @@ export * from "./units.ts";
 export * from "./view-collateral.ts";
 export {
   MAINNET_USDC_MINT,
+  PHOENIX_GLOBAL_CONFIG,
   PHOENIX_PROGRAM_ID,
 } from "../../../scripts/g0-mainnet/src/constants.ts";
 export * from "./cash.ts";

@@ -1,21 +1,8 @@
+import { fetchEncodedAccounts } from "@solana/kit";
+import type { Address, Rpc, SolanaRpcApi } from "@solana/kit";
 import {
-  address,
-  appendTransactionMessageInstructions,
-  compileTransaction,
-  createTransactionMessage,
-  fetchEncodedAccounts,
-  getBase64Decoder,
-  getBase64EncodedWireTransaction,
-  pipe,
-  setTransactionMessageFeePayer,
-  setTransactionMessageLifetimeUsingBlockhash,
-} from "@solana/kit";
-import type { Address, Base64EncodedBytes, Rpc, SolanaRpcApi } from "@solana/kit";
-import {
-  ACCOUNT_DISCRIMINATORS,
   HEADER_ONLY_TRADER_LISTS,
   HAWKEYE_PROGRAM_ID,
-  MARGIN_ACCOUNT_LEN,
   PROGRAM_ID,
   cashAccounts,
   decodeAsset,
@@ -32,8 +19,8 @@ import {
 import type { Pool } from "@vigil/client";
 
 import { describeError } from "./errors.ts";
+import { fetchMarginAccountData, programId, simulate } from "./scan.ts";
 
-const programId = address(PROGRAM_ID);
 /** LiteSVM measured 329k; Phoenix's margin view adds up to three calls on mainnet. */
 const REBALANCE_UNITS = 600_000;
 
@@ -48,18 +35,6 @@ export interface RebalanceResult {
   readonly failure?: { readonly name: string; readonly code?: string | number };
 }
 
-/** `InstructionError: [index, { Custom: code }]` → code. */
-function customCode(err: unknown): number | null {
-  if (typeof err !== "object" || err === null || !("InstructionError" in err)) {
-    return null;
-  }
-  const detail = (err.InstructionError as unknown[])[1];
-  if (typeof detail === "object" && detail !== null && "Custom" in detail) {
-    return Number(detail.Custom);
-  }
-  return null;
-}
-
 /** Simulates `rebalance_hedge` for every position of every linked margin account. */
 export async function simulateRebalances(
   rpc: Rpc<SolanaRpcApi>,
@@ -67,23 +42,7 @@ export async function simulateRebalances(
   poolAddress: Address,
   pool: Pool,
 ): Promise<RebalanceResult[]> {
-  const accounts = await rpc
-    .getProgramAccounts(programId, {
-      encoding: "base64",
-      filters: [
-        { dataSize: BigInt(MARGIN_ACCOUNT_LEN) },
-        {
-          memcmp: {
-            offset: 0n,
-            bytes: getBase64Decoder().decode(
-              ACCOUNT_DISCRIMINATORS.MarginAccount,
-            ) as Base64EncodedBytes,
-            encoding: "base64",
-          },
-        },
-      ],
-    })
-    .send();
+  const accounts = await fetchMarginAccountData(rpc);
   const calendar = (await deriveCalendar(programId, poolAddress)).address;
   const callerUsdc = (await deriveAssociatedTokenAccount(caller, pool.usdcMint)).address;
   const { value: blockhash } = await rpc.getLatestBlockhash().send();
@@ -106,7 +65,7 @@ export async function simulateRebalances(
 
   async function simulateAccount(entry: (typeof accounts)[number]): Promise<RebalanceResult[]> {
     const out: RebalanceResult[] = [];
-    const margin = decodeMarginAccount(Buffer.from(entry.account.data[0], "base64"));
+    const margin = decodeMarginAccount(entry.data);
     if (!margin.linked || margin.positions.length === 0) {
       return out;
     }
@@ -161,29 +120,14 @@ export async function simulateRebalances(
           assetAddresses,
           HEADER_ONLY_TRADER_LISTS,
         );
-        const message = pipe(
-          createTransactionMessage({ version: 0 }),
-          (m) => setTransactionMessageFeePayer(caller, m),
-          (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
-          (m) =>
-            appendTransactionMessageInstructions(
-              [setComputeUnitLimit(REBALANCE_UNITS), instruction],
-              m,
-            ),
-        );
-        const { value } = await rpc
-          .simulateTransaction(getBase64EncodedWireTransaction(compileTransaction(message)), {
-            encoding: "base64",
-            sigVerify: false,
-            replaceRecentBlockhash: true,
-          })
-          .send();
+        const outcome = await simulate(rpc, caller, blockhash, [
+          setComputeUnitLimit(REBALANCE_UNITS),
+          instruction,
+        ]);
         out.push({
           marginAccount: entry.pubkey,
           mint: slot.mint,
-          ok: value.err === null,
-          code: customCode(value.err),
-          unitsConsumed: value.unitsConsumed,
+          ...outcome,
         });
       } catch (error: unknown) {
         out.push({

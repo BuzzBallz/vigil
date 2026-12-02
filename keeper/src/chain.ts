@@ -20,6 +20,8 @@ import {
 } from "@vigil/client";
 import type { Pool } from "@vigil/client";
 
+import { probeLiquidations } from "./liquidate.ts";
+import type { LiquidationProbe } from "./liquidate.ts";
 import { simulateRebalances } from "./rebalance.ts";
 import type { RebalanceResult } from "./rebalance.ts";
 
@@ -36,6 +38,8 @@ export interface Chain {
   }>;
   /** Simulates `rebalance_hedge` on every hedged position; never signs, never sends. */
   readonly simulateRebalances: (poolAddress: Address, pool: Pool) => Promise<RebalanceResult[]>;
+  /** Simulates `liquidate` on every account owing debt; never signs, never sends. */
+  readonly probeLiquidations: (poolAddress: Address, pool: Pool) => Promise<LiquidationProbe[]>;
   readonly nowS: () => Promise<number>;
 }
 
@@ -73,6 +77,7 @@ export function connect(rpcUrl: string, callerAddress: string): Chain {
       };
     },
     simulateRebalances: (poolAddress, pool) => simulateRebalances(rpc, caller, poolAddress, pool),
+    probeLiquidations: (poolAddress, pool) => probeLiquidations(rpc, caller, poolAddress, pool),
     async nowS() {
       const slot = await rpc.getSlot().send();
       const time = await rpc.getBlockTime(slot).send();

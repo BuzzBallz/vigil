@@ -54,5 +54,21 @@ export async function tick(
       );
     }
   }
+  if (found !== null) {
+    const probes = await chain
+      .probeLiquidations(found.address, found.pool)
+      .catch((error: unknown) => {
+        log.error({ error: describeError(error) }, "liquidation pass failed");
+        return [];
+      });
+    for (const probe of probes) {
+      log[probe.status === "liquidatable" ? "warn" : "info"](
+        { ...probe },
+        probe.status === "liquidatable"
+          ? "account below maintenance: liquidate would be accepted (simulation-only mode)"
+          : "liquidation probe",
+      );
+    }
+  }
   return { lastTickS: nowS, lastAccrualSimulatedS };
 }
