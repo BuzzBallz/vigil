@@ -64,6 +64,7 @@ export default async function Risk(): Promise<ReactNode> {
             <tr>
               <th>Perp</th>
               <th>Token</th>
+              <th>Listing</th>
               <th>OPEN weight</th>
               <th>WEEKEND weight</th>
               <th>Cap (raw)</th>
@@ -74,15 +75,16 @@ export default async function Risk(): Promise<ReactNode> {
             {params.assets.map((asset, index) => {
               const listed = assets[index]?.account ?? null;
               const row = (name: string): number | undefined =>
-                asset.weight_table.rows.find((candidate) => candidate.row === name)?.tiers[0]
+                asset.weight_table?.rows.find((candidate) => candidate.row === name)?.tiers[0]
                   ?.maintenance;
               return (
                 <tr key={`${asset.perp}-${asset.mint}`}>
                   <td>{asset.perp}</td>
                   <td>{shortAddress(asset.mint)}</td>
+                  <td title={asset.listing_reason}>{asset.listed ? "listed" : "not listed"}</td>
                   <td>{bps(row("OPEN"))}</td>
                   <td>{bps(row("WEEKEND"))}</td>
-                  <td>{listed === null ? "not listed" : listed.capRaw.toString()}</td>
+                  <td>{listed === null ? "not on chain" : listed.capRaw.toString()}</td>
                   <td>{listed === null ? "n/a" : listed.totalEscrowedRaw.toString()}</td>
                 </tr>
               );
