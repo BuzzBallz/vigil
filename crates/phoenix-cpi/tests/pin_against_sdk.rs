@@ -897,3 +897,218 @@ fn trader_header_decoder_matches_the_sdk_layout() {
     );
     assert!(SdkHeader::try_read_from_account_bytes(&wrong).is_err());
 }
+
+// ---------------------------------------------------------------------------
+// Hawkeye ViewMargin (health slice, 2026-12-02)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn view_margin_matches_the_sdk() {
+    use phoenix_cpi::hawkeye;
+    use phoenix_rise_ix::discriminants::HawkeyeInstruction;
+    let k = keys();
+    assert_eq!(
+        hawkeye::DISC_VIEW_MARGIN,
+        HawkeyeInstruction::ViewMargin.discriminant()
+    );
+    let sdk_ix = |trader: Pubkey, gti: Vec<Pubkey>, atb: Vec<Pubkey>| -> Instruction {
+        px::create_hawkeye_view_margin_ix(px::HawkeyeTraderViewAccounts {
+            phoenix_program_id: ids::PHOENIX_PROGRAM_ID,
+            global_config: ids::PHOENIX_GLOBAL_CONFIG,
+            global_trader_index: gti,
+            active_trader_buffer: atb,
+            perp_asset_map: ids::mainnet::PERP_ASSET_MAP,
+            trader,
+        })
+        .into()
+    };
+    let mine = hawkeye::view_margin(&ids::mainnet::PERP_ASSET_MAP, &k.trader, index(&k));
+    assert_same(
+        "view_margin",
+        &mine,
+        &sdk_ix(k.trader, k.gti.clone(), k.atb.clone()),
+    );
+    // With one overflow arena per list, still in the SDK's order.
+    let gti = vec![ids::GLOBAL_TRADER_INDEX_HEADER, label(40)];
+    let atb = vec![ids::ACTIVE_TRADER_BUFFER_HEADER, label(41)];
+    let with_arenas = hawkeye::view_margin(
+        &ids::mainnet::PERP_ASSET_MAP,
+        &k.trader,
+        TraderIndex {
+            global_trader_index: &gti,
+            active_trader_buffer: &atb,
+        },
+    );
+    assert_same(
+        "view_margin with arenas",
+        &with_arenas,
+        &sdk_ix(k.trader, gti.clone(), atb.clone()),
+    );
+    // Every account read-only, none signer.
+    assert!(mine.accounts.iter().all(|m| !m.is_writable && !m.is_signer));
+    // Positive control: another trader is another instruction.
+    assert_ne!(mine, sdk_ix(k.other_trader, k.gti.clone(), k.atb.clone()));
+}
+
+#[test]
+fn view_margin_return_decoder_matches_the_sdk_layout() {
+    use phoenix_cpi::hawkeye::{self, HawkeyeReturnError};
+    use phoenix_rise_ix::hawkeye::{
+        decode_hawkeye_return_data, HawkeyeReturnData, ViewMarginReturn,
+    };
+
+    assert_eq!(
+        hawkeye::VIEW_MARGIN_RETURN_LEN,
+        core::mem::size_of::<ViewMarginReturn>()
+    );
+    // Every field distinct, through the SDK's own #[repr(C)] struct; the
+    // magic is ours, so the SDK accepting it as a margin answer pins it.
+    let sdk = ViewMarginReturn {
+        magic: u64::from_le_bytes(hawkeye::VIEW_MARGIN_RETURN_MAGIC),
+        version: 1,
+        position_count: 3,
+        risk_state: 4,
+        risk_tier: 5,
+        is_liquidatable: 1,
+        _padding: 0,
+        collateral_quote_lots: -11,
+        effective_collateral_quote_lots: -22_000_000_000,
+        free_collateral_quote_lots: 33,
+        withdrawable_collateral_quote_lots: 44,
+        initial_margin_quote_lots: 55,
+        maintenance_margin_quote_lots: 66,
+        cancel_margin_quote_lots: 77,
+        backstop_margin_quote_lots: 88,
+        high_risk_margin_quote_lots: 99,
+        unrealized_pnl_quote_lots: -111,
+        discounted_unrealized_pnl_quote_lots: -122,
+        unsettled_funding_quote_lots: 133,
+    };
+    let bytes = bytemuck::bytes_of(&sdk).to_vec();
+    assert_eq!(
+        decode_hawkeye_return_data(&bytes),
+        Ok(HawkeyeReturnData::Margin(sdk)),
+        "the SDK reads our magic as a ViewMargin answer"
+    );
+    let mine = hawkeye::decode_view_margin(&bytes).unwrap();
+    assert_eq!(mine.position_count, sdk.position_count);
+    assert_eq!(mine.risk_state, sdk.risk_state);
+    assert_eq!(mine.risk_tier, sdk.risk_tier);
+    assert!(mine.is_liquidatable);
+    assert_eq!(mine.collateral, sdk.collateral_quote_lots);
+    assert_eq!(
+        mine.effective_collateral,
+        sdk.effective_collateral_quote_lots
+    );
+    assert_eq!(mine.free_collateral, sdk.free_collateral_quote_lots);
+    assert_eq!(
+        mine.withdrawable_collateral,
+        sdk.withdrawable_collateral_quote_lots
+    );
+    assert_eq!(mine.initial_margin, sdk.initial_margin_quote_lots);
+    assert_eq!(mine.maintenance_margin, sdk.maintenance_margin_quote_lots);
+    assert_eq!(mine.unrealized_pnl, sdk.unrealized_pnl_quote_lots);
+    assert_eq!(
+        mine.discounted_unrealized_pnl,
+        sdk.discounted_unrealized_pnl_quote_lots
+    );
+    assert_eq!(mine.unsettled_funding, sdk.unsettled_funding_quote_lots);
+
+    // Positive controls: a flipped magic is refused by both decoders; the
+    // SDK's other answers (here an order quote of another length) are not
+    // margin answers for ours.
+    let mut wrong = bytes.clone();
+    wrong[7] ^= 0x80;
+    assert!(decode_hawkeye_return_data(&wrong).is_err());
+    assert_eq!(
+        hawkeye::decode_view_margin(&wrong),
+        Err(HawkeyeReturnError::WrongMagic)
+    );
+    let quote =
+        bytemuck::bytes_of(&phoenix_rise_ix::hawkeye::ViewOrderQuoteReturn::default()).to_vec();
+    assert_eq!(
+        hawkeye::decode_view_margin(&quote),
+        Err(HawkeyeReturnError::WrongLength)
+    );
+}
+
+#[test]
+fn trader_position_decoder_matches_the_sdk() {
+    use phoenix_rise_accounts::discriminants::PhoenixAccount;
+    use phoenix_rise_accounts::trader::{Trader, TraderHeader as SdkHeader};
+
+    let mut header: SdkHeader = bytemuck::Zeroable::zeroed();
+    header.discriminant = PhoenixAccount::Trader.tag();
+    header.max_positions = 8;
+    let mut account = bytemuck::bytes_of(&header).to_vec();
+    // Position map: len 4 of capacity 6.
+    account.extend_from_slice(&4u64.to_le_bytes());
+    account.extend_from_slice(&6u64.to_le_bytes());
+    let entry = |key: u64, base: i64| -> Vec<u8> {
+        let mut e = vec![0u8; trader::TRADER_POSITION_ENTRY_LEN];
+        e[..8].copy_from_slice(&key.to_le_bytes());
+        e[8..16].copy_from_slice(&base.to_le_bytes());
+        e[16..24].copy_from_slice(&(base * 3).to_le_bytes()); // virtual quote lots
+        e
+    };
+    // A short on perp 2, a long on perp 0, a spot-collateral key, a locked
+    // deposit key; then two unused slots holding stale data for perp 7.
+    account.extend(entry(2, -1_234));
+    account.extend(entry(0, 50));
+    account.extend(entry(0xFFFE_0003, 999));
+    account.extend(entry(0xFFFF_0001, 777));
+    account.extend(entry(7, -5));
+    account.extend(entry(7, -5));
+
+    let sdk = Trader::try_from_account_bytes(&account).unwrap();
+    let theirs: Vec<(u64, i128)> = sdk
+        .positions()
+        .map(|(id, p)| (id, p.base_lot_position().as_i128()))
+        .collect();
+    assert_eq!(theirs, vec![(2, -1_234), (0, 50)]);
+    for (id, base) in theirs {
+        assert_eq!(
+            i128::from(trader::trader_base_lots(&account, id as u32).unwrap()),
+            base
+        );
+    }
+    // Keys the SDK does not list as positions, and slots past `len`, read as flat.
+    for absent in [1u32, 3, 7, 0xFFFE_0003, 0xFFFF_0001] {
+        assert_eq!(
+            trader::trader_base_lots(&account, absent),
+            Ok(0),
+            "{absent:#x}"
+        );
+        assert!(sdk.positions().all(|(id, _)| id != u64::from(absent)));
+    }
+    // Positive control: raising `len` to 5 makes the stale slot active for both.
+    let mut longer = account.clone();
+    longer[224..232].copy_from_slice(&5u64.to_le_bytes());
+    assert_eq!(trader::trader_base_lots(&longer, 7), Ok(-5));
+    assert!(Trader::try_from_account_bytes(&longer)
+        .unwrap()
+        .positions()
+        .any(|(id, _)| id == 7));
+    // Malformed maps are errors, never panics.
+    let mut over = account.clone();
+    over[224..232].copy_from_slice(&7u64.to_le_bytes());
+    assert_eq!(
+        trader::trader_base_lots(&over, 2),
+        Err(trader::TraderHeaderError::PositionMapInvalid)
+    );
+    let cut = &account[..trader::TRADER_POSITION_ENTRIES_START + 3 * 40 - 1];
+    assert_eq!(
+        trader::trader_base_lots(cut, 2),
+        Err(trader::TraderHeaderError::PositionMapInvalid)
+    );
+    assert_eq!(
+        trader::trader_base_lots(&account[..trader::TRADER_HEADER_LEN + 8], 2),
+        Err(trader::TraderHeaderError::TooShort)
+    );
+    let mut wrong = account.clone();
+    wrong[0] ^= 1;
+    assert_eq!(
+        trader::trader_base_lots(&wrong, 2),
+        Err(trader::TraderHeaderError::WrongDiscriminant)
+    );
+}

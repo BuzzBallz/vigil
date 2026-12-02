@@ -196,7 +196,22 @@ impl World {
         Self::with_programs(vec![vigil_program()])
     }
 
+    /// Phoenix plus Vigil, with the exchange set up at `unix_timestamp`
+    /// (the fixture's own clock starts at 0, outside any calendar).
+    ///
+    /// The time is written before Phoenix's setup runs, because moving the
+    /// Clock by years after the setup makes the fixture's next oracle
+    /// update run out of compute (`tests/pool.rs`); small moves afterwards
+    /// (hours, days) refresh fine.
+    pub fn with_vigil_at(unix_timestamp: i64) -> Self {
+        Self::with_programs_at(vec![vigil_program()], Some(unix_timestamp))
+    }
+
     fn with_programs(extra: Vec<SdkLocalnetProgram>) -> Self {
+        Self::with_programs_at(extra, None)
+    }
+
+    fn with_programs_at(extra: Vec<SdkLocalnetProgram>, start: Option<i64>) -> Self {
         for (var, reason) in [
             (
                 "PHOENIX_MAINNET_BPF_PROGRAMS",
@@ -262,6 +277,11 @@ impl World {
         let phusd_global_vault = pk(&fixture.addresses.global_vault);
 
         let mut ctx = SdkLocalnetContext::new_with_programs(fixture, paths, extra);
+        if let Some(unix_timestamp) = start {
+            let mut clock: solana_clock::Clock = ctx.svm.get_sysvar();
+            clock.unix_timestamp = unix_timestamp;
+            ctx.svm.set_sysvar(&clock);
+        }
         ctx.execute_setup();
 
         let usdc_mint = ctx.fake_usdc_mint();

@@ -121,11 +121,7 @@ pub fn handle_view_collateral(ctx: Context<ViewCollateral>) -> Result<()> {
         VigilError::MarginLayoutOutdated
     );
     let exit = session_state(&ctx.accounts.calendar.view(), clock.unix_timestamp);
-    let inputs = ClockInputs {
-        slot: clock.slot,
-        now: clock.unix_timestamp,
-        exit,
-    };
+    let inputs = ClockInputs::real(clock.slot, clock.unix_timestamp, exit);
     let map = ctx.accounts.perp_asset_map.try_borrow_data()?;
     let remaining = ctx.remaining_accounts;
 

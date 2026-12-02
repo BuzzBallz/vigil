@@ -3,8 +3,9 @@
 //!
 //! - `init_pool` is reserved to the program's upgrade authority, read from
 //!   the ProgramData account of a program loaded by the upgradeable loader;
-//! - `move_from_hedge` brings hedge collateral back to the trading account,
-//!   admin-only like the other raw instructions;
+//! - `move_from_hedge` brings hedge collateral back through the trading
+//!   account (since the health slice, repaying debt on the way), admin-only
+//!   like the other hedge scaffolding;
 //! - Phoenix's global trader index (GTI) and active trader buffer (ATB) lists
 //!   are taken as remaining accounts, validated, and passed through in order,
 //!   including with overflow arenas registered after their headers.
@@ -19,37 +20,38 @@ use solana_instruction::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
 use vigil::error::VigilError;
 use vigil::state::Pool;
-use vigil::OrderSide;
+use vigil::{OrderSide, RepaySource};
 use vigil_tests::client::{self, error_code, HedgeOrderArgs, MarginKeys, PoolKeys};
+use vigil_tests::desk::{self, Desk, T0};
 use vigil_tests::harness::{
     assert_custom_error, assert_instruction_error, instruction_error, program_compute_units,
     program_data_address, TraderIndexKeys, World, BPF_LOADER_UPGRADEABLE_ID,
 };
 
-const ADMIN: &str = "vigil-admin";
-const USER: &str = "vigil-user";
-const REGISTRAR: &str = "vigil-registrar";
+const ADMIN: &str = desk::SEEDS.admin;
+const USER: &str = desk::SEEDS.user;
 const OUTSIDER: &str = "vigil-outsider";
+const REGISTRAR: &str = desk::SEEDS.registrar;
 
 const USDC: u64 = 1_000_000;
 const POOL_DEPOSIT: u64 = 10_000 * USDC;
 const FUND_AMOUNT: u64 = 5_000 * USDC;
 const HEDGE_AMOUNT: u64 = 1_000 * USDC;
 const HEDGE_LOTS: u64 = 50;
-/// The fixture exchange's deposit cooldown, in slots (0 on mainnet).
-const FIXTURE_DEPOSIT_COOLDOWN_SLOTS: u64 = 150;
 /// Phoenix `MarginInsufficientCollateral`.
 const PHOENIX_INSUFFICIENT_COLLATERAL: u32 = 20_484;
 
-/// Every Vigil instruction that hands Phoenix's GTI and ATB lists to Phoenix.
-/// `link_phoenix` and `revoke_delegate` CPI into `DelegateTrader`, which takes
-/// neither list.
-const PHOENIX_INSTRUCTIONS: [&str; 5] = [
-    "fund_trade",
+/// Every Vigil instruction that hands Phoenix's GTI and ATB lists to Phoenix
+/// (or Hawkeye). `link_phoenix` and `revoke_delegate` CPI into
+/// `DelegateTrader`, which takes neither list; `withdraw_collateral` and
+/// `view_health` read them only for Hawkeye's view, read-only (`tests/health.rs`).
+const PHOENIX_INSTRUCTIONS: [&str; 6] = [
+    "borrow",
     "move_to_hedge",
     "hedge_order",
     "move_from_hedge",
-    "defund",
+    "withdraw_from_trade",
+    "repay",
 ];
 
 /// Require a failure inside instruction 0 that Phoenix raised, not Vigil.
@@ -77,6 +79,7 @@ fn assert_refused_by_phoenix(label: &str, failed: &FailedTransactionMetadata) {
 struct Actors {
     admin: Pubkey,
     user: Pubkey,
+    #[allow(dead_code)]
     registrar: Pubkey,
     outsider: Pubkey,
 }
@@ -90,65 +93,50 @@ fn actors(world: &mut World) -> Actors {
     }
 }
 
-/// Pool created by the upgrade authority and funded, margin account opened,
-/// both Phoenix accounts registered and linked. Nothing funded on Phoenix.
+/// Pool created by the upgrade authority with `POOL_DEPOSIT` lent, the
+/// calendar loaded, the margin account opened with 100 TSLAx of collateral,
+/// both Phoenix accounts registered and linked; Phoenix's deposit cooldown
+/// at mainnet's 0 slots (`move_to_hedge` deposits and transfers in one
+/// instruction, which the fixture's 150 slots would always refuse). Nothing
+/// borrowed.
 struct Linked {
     world: World,
     actors: Actors,
     pool: PoolKeys,
     keys: MarginKeys,
+    tsla: Pubkey,
+    user_usdc: Pubkey,
 }
 
 impl Linked {
     fn new() -> Self {
-        let mut world = World::with_vigil();
-        let actors = actors(&mut world);
-        world.set_vigil_upgrade_authority(Some(actors.admin));
-        let pool = PoolKeys::derive(&world.usdc_mint);
-        let keys = MarginKeys::derive(&pool.pool, &actors.user);
-
-        world.send_ok(
-            "init_pool",
-            vec![client::init_pool(&world, &actors.admin)],
-            ADMIN,
-        );
-        world.mint_usdc(pool.usdc_vault, POOL_DEPOSIT);
-        // Guarded launch: the pool starts with its allowlist on.
-        world.send_ok(
-            "allow_owner",
-            vec![client::allow_owner(&world, &actors.admin, &actors.user)],
-            ADMIN,
-        );
-        world.send_ok(
-            "open_margin_account",
-            vec![client::open_margin_account(&world, &actors.user)],
-            USER,
-        );
-        for (authority, trader) in [
-            (keys.trade_authority, keys.trade_trader),
-            (keys.hedge_authority, keys.hedge_trader),
-        ] {
-            let register = phoenix_cpi::ix::register_trader(
-                &actors.registrar,
-                &authority,
-                &trader,
-                128,
-                0,
-                0,
-                0,
-            );
-            world.send_ok("RegisterTrader", vec![register], REGISTRAR);
-        }
-        world.send_ok(
-            "link_phoenix",
-            vec![client::link_phoenix(&world, &actors.user)],
-            USER,
-        );
-        Self {
-            world,
-            actors,
+        let mut d = Desk::new_at(T0, POOL_DEPOSIT);
+        let tsla = d.list_tslax();
+        d.deposit(&tsla, 100 * 100_000_000);
+        d.set_deposit_cooldown(0);
+        let Desk {
+            mut world,
+            admin,
+            user,
+            registrar,
             pool,
             keys,
+            user_usdc,
+            ..
+        } = d;
+        let outsider = world.add_signer(OUTSIDER, 10_000_000_000);
+        Self {
+            world,
+            actors: Actors {
+                admin,
+                user,
+                registrar,
+                outsider,
+            },
+            pool,
+            keys,
+            tsla: tsla.address,
+            user_usdc,
         }
     }
 
@@ -173,7 +161,9 @@ impl Linked {
     fn phoenix_instruction(&self, label: &str) -> Instruction {
         let (admin, user) = (self.actors.admin, self.actors.user);
         match label {
-            "fund_trade" => client::fund_trade(&self.world, &admin, &user, FUND_AMOUNT),
+            // Half the ceiling's room, so that a little hedge debt taken
+            // beforehand (see `every_phoenix_instruction_...`) leaves it free.
+            "borrow" => client::borrow(&self.world, &user, &[self.tsla], FUND_AMOUNT / 2),
             "move_to_hedge" => client::move_to_hedge(&self.world, &admin, &user, HEDGE_AMOUNT),
             "hedge_order" => client::hedge_order(
                 &self.world,
@@ -183,22 +173,38 @@ impl Linked {
                 self.hedge_args(OrderSide::Ask, 99_000.0, false),
             ),
             "move_from_hedge" => client::move_from_hedge(&self.world, &admin, &user, USDC),
-            "defund" => client::defund(&self.world, &admin, &user, USDC),
+            "withdraw_from_trade" => {
+                client::withdraw_from_trade(&self.world, &user, &self.user_usdc, &[self.tsla], USDC)
+            }
+            "repay" => client::repay(
+                &self.world,
+                &user,
+                &self.user_usdc,
+                USDC,
+                RepaySource::TradeAccount,
+            ),
             other => panic!("unknown instruction {other}"),
         }
     }
 
-    /// Send the five instructions in order, each alone, warping past the
-    /// fixture's deposit cooldown before each transfer or withdrawal (mainnet:
-    /// 0 slots). Returns the compute units of each.
+    /// Who signs each of [`PHOENIX_INSTRUCTIONS`].
+    fn signer(label: &str) -> &'static str {
+        if matches!(label, "move_to_hedge" | "hedge_order" | "move_from_hedge") {
+            ADMIN
+        } else {
+            USER
+        }
+    }
+
+    /// Send the six instructions in order, each alone. Returns the compute
+    /// units of each.
     fn run_phoenix_round_trip(&mut self) -> Vec<(&'static str, u64)> {
         let mut units = Vec::new();
         for label in PHOENIX_INSTRUCTIONS {
-            if matches!(label, "move_to_hedge" | "move_from_hedge" | "defund") {
-                self.world.warp_by(FIXTURE_DEPOSIT_COOLDOWN_SLOTS + 1);
-            }
             let instruction = self.phoenix_instruction(label);
-            let meta = self.world.send_ok(label, vec![instruction], ADMIN);
+            let meta = self
+                .world
+                .send_ok(label, vec![instruction], Self::signer(label));
             units.push((label, program_compute_units(&meta.logs, &vigil::ID)));
         }
         units
@@ -400,6 +406,12 @@ fn move_from_hedge_returns_hedge_collateral_and_only_the_admin_can_send_it() {
     let mut s = Linked::new();
     let (admin, user, outsider) = (s.actors.admin, s.actors.user, s.actors.outsider);
     let keys = s.keys;
+    let debt = |s: &Linked| -> u64 {
+        let pool: Pool = client::read_account(&s.world, &s.pool.pool);
+        let margin: vigil::state::MarginAccount =
+            client::read_account(&s.world, &keys.margin_account);
+        u64::try_from(pool.ledger.debt_of(margin.debt_shares).unwrap()).unwrap()
+    };
 
     // Before anything is funded: nothing to move, Phoenix refuses.
     let empty = client::move_from_hedge(&s.world, &admin, &user, 1);
@@ -409,26 +421,25 @@ fn move_from_hedge_returns_hedge_collateral_and_only_the_admin_can_send_it() {
     assert_custom_error("empty hedge", &failed, 0, PHOENIX_INSUFFICIENT_COLLATERAL);
 
     s.world.send_ok(
-        "fund_trade",
-        vec![client::fund_trade(&s.world, &admin, &user, FUND_AMOUNT)],
-        ADMIN,
+        "borrow",
+        vec![client::borrow(&s.world, &user, &[s.tsla], FUND_AMOUNT)],
+        USER,
     );
-    s.world.warp_by(FIXTURE_DEPOSIT_COOLDOWN_SLOTS + 1);
     s.world.send_ok(
         "move_to_hedge",
         vec![client::move_to_hedge(&s.world, &admin, &user, HEDGE_AMOUNT)],
         ADMIN,
     );
     assert_eq!(s.collateral(&keys.hedge_trader), HEDGE_AMOUNT as i64);
-    assert_eq!(
-        s.collateral(&keys.trade_trader),
-        (FUND_AMOUNT - HEDGE_AMOUNT) as i64
-    );
+    assert_eq!(s.collateral(&keys.trade_trader), FUND_AMOUNT as i64);
+    assert_eq!(debt(&s), FUND_AMOUNT + HEDGE_AMOUNT);
 
     // A TransferCollateral is not a deposit for Phoenix's cooldown: the
     // destination's `last_deposit_slot` is left alone, and the hedge PDA can
-    // send collateral back in the same slot it arrived.
+    // send collateral back in the same slot it arrived. Through the trading
+    // account it repays debt: the trading account ends where it started.
     assert_eq!(s.world.trader(&keys.hedge_trader).last_deposit_slot, 0);
+    let vault = s.world.token_amount(&s.pool.usdc_vault);
     let immediate = client::move_from_hedge(&s.world, &admin, &user, USDC);
     s.world.send_ok(
         "move_from_hedge in the slot of the move_to_hedge",
@@ -439,6 +450,9 @@ fn move_from_hedge_returns_hedge_collateral_and_only_the_admin_can_send_it() {
         s.collateral(&keys.hedge_trader),
         (HEDGE_AMOUNT - USDC) as i64
     );
+    assert_eq!(s.collateral(&keys.trade_trader), FUND_AMOUNT as i64);
+    assert_eq!(s.world.token_amount(&s.pool.usdc_vault), vault + USDC);
+    assert_eq!(debt(&s), FUND_AMOUNT + HEDGE_AMOUNT - USDC);
     assert_eq!(s.world.trader(&keys.hedge_trader).last_deposit_slot, 0);
     let hedge_now = u64::try_from(s.collateral(&keys.hedge_trader)).expect("non-negative");
 
@@ -500,30 +514,63 @@ fn move_from_hedge_returns_hedge_collateral_and_only_the_admin_can_send_it() {
     );
     assert_eq!(s.collateral(&keys.hedge_trader), hedge_now as i64);
 
-    // Positive control: the admin moves everything back.
-    let trade_before = s.collateral(&keys.trade_trader);
+    // Positive control: the admin moves everything back; it repays that much.
     let back = client::move_from_hedge(&s.world, &admin, &user, hedge_now);
     s.world.send_ok("move_from_hedge (all)", vec![back], ADMIN);
     assert_eq!(s.collateral(&keys.hedge_trader), 0);
     assert_eq!(
         s.collateral(&keys.trade_trader),
-        trade_before + hedge_now as i64
-    );
-    assert_eq!(
-        s.collateral(&keys.trade_trader),
         FUND_AMOUNT as i64,
-        "no fee on a transfer between two accounts"
+        "no fee on a transfer between two accounts, the rest went to the pool"
     );
-    assert_eq!(s.collateral(&keys.hedge_trader), 0);
-    // And the whole amount leaves Phoenix through the trading account.
-    s.world.warp_by(FIXTURE_DEPOSIT_COOLDOWN_SLOTS + 1);
+    assert_eq!(debt(&s), FUND_AMOUNT);
+    // And the borrowed cash leaves Phoenix through the trading account.
     s.world.send_ok(
-        "defund (all)",
-        vec![client::defund(&s.world, &admin, &user, FUND_AMOUNT)],
-        ADMIN,
+        "repay (all, trading account)",
+        vec![client::repay(
+            &s.world,
+            &user,
+            &s.user_usdc,
+            FUND_AMOUNT,
+            RepaySource::TradeAccount,
+        )],
+        USER,
     );
     assert_eq!(s.collateral(&keys.trade_trader), 0);
+    assert_eq!(debt(&s), 0);
     assert_eq!(s.world.token_amount(&s.pool.usdc_vault), POOL_DEPOSIT);
+
+    // With no debt, move_from_hedge is a plain transfer: the cash stays in
+    // the trading account (the owner's, never counted).
+    s.world.send_ok(
+        "move_to_hedge again",
+        vec![client::move_to_hedge(&s.world, &admin, &user, HEDGE_AMOUNT)],
+        ADMIN,
+    );
+    s.world.mint_usdc(s.user_usdc, HEDGE_AMOUNT);
+    let repay = client::repay(
+        &s.world,
+        &user,
+        &s.user_usdc,
+        HEDGE_AMOUNT,
+        RepaySource::Wallet,
+    );
+    s.world
+        .send_ok("repay the hedge debt from the wallet", vec![repay], USER);
+    assert_eq!(debt(&s), 0);
+    let vault = s.world.token_amount(&s.pool.usdc_vault);
+    s.world.send_ok(
+        "move_from_hedge with no debt",
+        vec![client::move_from_hedge(
+            &s.world,
+            &admin,
+            &user,
+            HEDGE_AMOUNT,
+        )],
+        ADMIN,
+    );
+    assert_eq!(s.collateral(&keys.trade_trader), HEDGE_AMOUNT as i64);
+    assert_eq!(s.world.token_amount(&s.pool.usdc_vault), vault);
 }
 
 #[test]
@@ -620,6 +667,12 @@ fn every_phoenix_instruction_validates_its_trader_index_accounts() {
         ),
     ];
 
+    // `repay` refuses an account that owes nothing before it reaches Phoenix:
+    // a little hedge debt makes its Phoenix-side case reach Phoenix.
+    let (admin, user) = (s.actors.admin, s.actors.user);
+    let owe = client::move_to_hedge(&s.world, &admin, &user, USDC);
+    s.world
+        .send_ok("move_to_hedge (some debt)", vec![owe], ADMIN);
     for name in PHOENIX_INSTRUCTIONS {
         let template = s.phoenix_instruction(name);
         let fixed = template.accounts.len() - 2;
@@ -631,7 +684,7 @@ fn every_phoenix_instruction_validates_its_trader_index_accounts() {
         for (label, remaining, code) in &cases {
             let ix = with_remaining(template.clone(), fixed, remaining.clone());
             let label = format!("{name}: {label}");
-            let failed = s.world.send_err(&label, vec![ix], ADMIN);
+            let failed = s.world.send_err(&label, vec![ix], Linked::signer(name));
             assert_custom_error(&label, &failed, 0, *code);
         }
         // Phoenix-owned but not an arena its header registers: Vigil passes it
@@ -642,13 +695,13 @@ fn every_phoenix_instruction_validates_its_trader_index_accounts() {
             vec![w(gti), w(s.world.perp_asset_map), w(atb)],
         );
         let label = format!("{name}: a Phoenix account that is not a GTI arena");
-        let failed = s.world.send_err(&label, vec![ix], ADMIN);
+        let failed = s.world.send_err(&label, vec![ix], Linked::signer(name));
         assert_refused_by_phoenix(&label, &failed);
     }
 
-    // Positive control: the same five instructions with the right lists.
+    // Positive control: the same six instructions with the right lists.
     let units = s.run_phoenix_round_trip();
-    assert_eq!(units.len(), 5);
+    assert_eq!(units.len(), 6);
     for (label, cu) in &units {
         println!("PREDEPLOY | arenas | headers only (mainnet today) | {label} | CU {cu}");
     }
@@ -658,7 +711,7 @@ fn every_phoenix_instruction_validates_its_trader_index_accounts() {
 #[test]
 fn overflow_arenas_are_passed_through_to_phoenix() {
     let mut s = Linked::new();
-    let fund_headers_only = s.phoenix_instruction("fund_trade");
+    let fund_headers_only = s.phoenix_instruction("borrow");
 
     // One empty overflow arena registered after each header.
     s.world.add_empty_overflow_arenas(1);
@@ -668,16 +721,15 @@ fn overflow_arenas_are_passed_through_to_phoenix() {
     // Negative control: with the arenas registered, the headers alone are
     // refused by Phoenix. Vigil's own check accepts them (it cannot know the
     // count), so the error must come from Phoenix.
-    let label = "fund_trade with the headers only, arenas registered";
-    let failed = s.world.send_err(label, vec![fund_headers_only], ADMIN);
+    let label = "borrow with the headers only, arenas registered";
+    let failed = s.world.send_err(label, vec![fund_headers_only], USER);
     assert_refused_by_phoenix(label, &failed);
     println!(
         "PREDEPLOY | arenas | headers only with 1 arena registered | refused by Phoenix: {:?}",
         failed.err
     );
 
-    // Positive: the five instructions with the arenas, then the same flow
-    // with two arenas each.
+    // Positive: the six instructions with the arenas.
     let units = s.run_phoenix_round_trip();
     for (label, cu) in &units {
         println!("PREDEPLOY | arenas | 1 overflow arena per list | {label} | CU {cu}");
@@ -696,18 +748,18 @@ fn two_overflow_arenas_per_list_are_passed_through_in_order() {
     // preserves the order it is given, so Phoenix sees them out of order.
     let mut reordered = s.world.trader_index.clone();
     reordered.global_trader_index.swap(1, 2);
-    let template = client::fund_trade(&s.world, &s.actors.admin, &s.actors.user, FUND_AMOUNT);
+    let template = client::borrow(&s.world, &s.actors.user, &[s.tsla], FUND_AMOUNT);
     let fixed = template.accounts.len() - 6;
     let ix = with_remaining(template.clone(), fixed, reordered.remaining_metas());
-    let label = "fund_trade with GTI arenas out of order";
-    let failed = s.world.send_err(label, vec![ix], ADMIN);
+    let label = "borrow with GTI arenas out of order";
+    let failed = s.world.send_err(label, vec![ix], USER);
     assert_refused_by_phoenix(label, &failed);
     // Missing the last arena.
     let mut short = s.world.trader_index.clone();
     short.active_trader_buffer.pop();
     let ix = with_remaining(template, fixed, short.remaining_metas());
-    let label = "fund_trade with an ATB arena missing";
-    let failed = s.world.send_err(label, vec![ix], ADMIN);
+    let label = "borrow with an ATB arena missing";
+    let failed = s.world.send_err(label, vec![ix], USER);
     assert_refused_by_phoenix(label, &failed);
     assert_eq!(s.collateral(&s.keys.trade_trader), 0);
 

@@ -2,10 +2,10 @@
 
 use anchor_lang::{InstructionData, ToAccountMetas};
 use phoenix_cpi::{
-    EMBER_PROGRAM_ID, EMBER_STATE, EMBER_VAULT, PHOENIX_GLOBAL_CONFIG, PHOENIX_LOG_AUTHORITY,
-    PHOENIX_PROGRAM_ID, SPL_TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID,
+    EMBER_PROGRAM_ID, EMBER_STATE, EMBER_VAULT, HAWKEYE_PROGRAM_ID, PHOENIX_GLOBAL_CONFIG,
+    PHOENIX_LOG_AUTHORITY, PHOENIX_PROGRAM_ID, SPL_TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID,
 };
-use solana_instruction::Instruction;
+use solana_instruction::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
 use vigil::constants::{
     ALLOWED_SEED, ASSET_SEED, CALENDAR_SEED, ESCROW_SEED, HEDGE_SEED, LENDER_SEED, MARGIN_SEED,
@@ -175,103 +175,186 @@ pub fn link_phoenix(world: &World, owner: &Pubkey) -> Instruction {
     link_phoenix_with(world, owner, &keys.trade_trader, &keys.hedge_trader)
 }
 
-pub fn fund_trade(world: &World, admin: &Pubkey, owner: &Pubkey, amount: u64) -> Instruction {
+/// The cash path between the pool and `owner`'s trading account.
+pub fn cash_path(world: &World, owner: &Pubkey) -> vigil::accounts::CashPath {
     let pool = PoolKeys::derive(&world.usdc_mint);
     let keys = MarginKeys::derive(&pool.pool, owner);
-    instruction_with_index(
-        vigil::accounts::FundTrade {
-            admin: *admin,
-            pool: pool.pool,
-            margin_account: keys.margin_account,
-            trade_authority: keys.trade_authority,
-            usdc_mint: world.usdc_mint,
-            phusd_mint: world.phusd_mint,
-            usdc_vault: pool.usdc_vault,
-            phusd_transit: pool.phusd_transit,
-            trade_phusd: keys.trade_phusd,
-            trade_trader: keys.trade_trader,
-            ember_program: EMBER_PROGRAM_ID,
-            ember_state: EMBER_STATE,
-            ember_vault: EMBER_VAULT,
-            phoenix_program: PHOENIX_PROGRAM_ID,
-            phoenix_log_authority: PHOENIX_LOG_AUTHORITY,
-            phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
-            phoenix_global_vault: world.phusd_global_vault,
-            token_program: SPL_TOKEN_PROGRAM_ID,
-        },
-        vigil::instruction::FundTrade { amount },
-        &world.trader_index,
-    )
+    vigil::accounts::CashPath {
+        usdc_mint: world.usdc_mint,
+        phusd_mint: world.phusd_mint,
+        usdc_vault: pool.usdc_vault,
+        phusd_transit: pool.phusd_transit,
+        trade_phusd: keys.trade_phusd,
+        trade_trader: keys.trade_trader,
+        ember_program: EMBER_PROGRAM_ID,
+        ember_state: EMBER_STATE,
+        ember_vault: EMBER_VAULT,
+        phoenix_program: PHOENIX_PROGRAM_ID,
+        phoenix_log_authority: PHOENIX_LOG_AUTHORITY,
+        phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
+        phoenix_global_vault: world.phusd_global_vault,
+        perp_asset_map: world.perp_asset_map,
+        withdraw_queue: world.withdraw_queue,
+        token_program: SPL_TOKEN_PROGRAM_ID,
+    }
 }
 
-pub fn defund(world: &World, admin: &Pubkey, owner: &Pubkey, amount: u64) -> Instruction {
+/// Calendar, hedge account and Hawkeye, for `owner`'s margin account.
+pub fn health_accounts(world: &World, owner: &Pubkey) -> vigil::accounts::HealthAccounts {
+    let pool = PoolKeys::derive(&world.usdc_mint);
+    vigil::accounts::HealthAccounts {
+        calendar: calendar_address(&pool.pool),
+        hedge_trader: MarginKeys::derive(&pool.pool, owner).hedge_trader,
+        hawkeye_program: HAWKEYE_PROGRAM_ID,
+    }
+}
+
+/// Phoenix's map, global configuration and program, read-only.
+pub fn phoenix_read(world: &World) -> vigil::accounts::PhoenixRead {
+    vigil::accounts::PhoenixRead {
+        perp_asset_map: world.perp_asset_map,
+        phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
+        phoenix_program: PHOENIX_PROGRAM_ID,
+    }
+}
+
+/// One read-only `(asset, mint)` pair per mint, in the given order.
+pub fn position_pairs(world: &World, mints: &[Pubkey]) -> Vec<AccountMeta> {
+    let pool = pool_of(world);
+    mints
+        .iter()
+        .flat_map(|mint| {
+            [
+                AccountMeta::new_readonly(asset_address(&pool, mint), false),
+                AccountMeta::new_readonly(*mint, false),
+            ]
+        })
+        .collect()
+}
+
+/// The GTI and ATB lists, read-only (what Hawkeye's view needs).
+pub fn index_readonly(index: &TraderIndexKeys) -> Vec<AccountMeta> {
+    index
+        .remaining_metas()
+        .into_iter()
+        .map(|meta| AccountMeta::new_readonly(meta.pubkey, false))
+        .collect()
+}
+
+fn owner_cash(world: &World, owner: &Pubkey, owner_usdc: &Pubkey) -> vigil::accounts::OwnerCash {
     let pool = PoolKeys::derive(&world.usdc_mint);
     let keys = MarginKeys::derive(&pool.pool, owner);
-    instruction_with_index(
-        vigil::accounts::Defund {
-            admin: *admin,
-            pool: pool.pool,
-            margin_account: keys.margin_account,
-            trade_authority: keys.trade_authority,
-            usdc_mint: world.usdc_mint,
-            phusd_mint: world.phusd_mint,
-            usdc_vault: pool.usdc_vault,
-            phusd_transit: pool.phusd_transit,
-            trade_phusd: keys.trade_phusd,
-            trade_trader: keys.trade_trader,
-            ember_program: EMBER_PROGRAM_ID,
-            ember_state: EMBER_STATE,
-            ember_vault: EMBER_VAULT,
-            phoenix_program: PHOENIX_PROGRAM_ID,
-            phoenix_log_authority: PHOENIX_LOG_AUTHORITY,
-            phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
-            perp_asset_map: world.perp_asset_map,
-            phoenix_global_vault: world.phusd_global_vault,
-            withdraw_queue: world.withdraw_queue,
-            token_program: SPL_TOKEN_PROGRAM_ID,
+    vigil::accounts::OwnerCash {
+        owner: *owner,
+        pool: pool.pool,
+        margin_account: keys.margin_account,
+        allowed: allowed_address(&pool.pool, owner),
+        trade_authority: keys.trade_authority,
+        owner_usdc: *owner_usdc,
+        cash: cash_path(world, owner),
+        health: health_accounts(world, owner),
+    }
+}
+
+/// `borrow(amount)`: `mints` are the margin account's non-empty positions in
+/// slot order; the GTI and ATB lists follow their pairs.
+pub fn borrow(world: &World, owner: &Pubkey, mints: &[Pubkey], amount: u64) -> Instruction {
+    // `owner_usdc` is unused by `borrow`; any account will do.
+    let mut ix = instruction(
+        owner_cash(world, owner, owner),
+        vigil::instruction::Borrow { amount },
+    );
+    ix.accounts.extend(position_pairs(world, mints));
+    ix.accounts.extend(world.trader_index.remaining_metas());
+    ix
+}
+
+/// `repay(amount, source)`; from the wallet, `owner_usdc` is the source.
+pub fn repay(
+    world: &World,
+    owner: &Pubkey,
+    owner_usdc: &Pubkey,
+    amount: u64,
+    source: vigil::RepaySource,
+) -> Instruction {
+    let ix = instruction(
+        owner_cash(world, owner, owner_usdc),
+        vigil::instruction::Repay { amount, source },
+    );
+    match source {
+        vigil::RepaySource::Wallet => ix,
+        vigil::RepaySource::TradeAccount => {
+            let mut ix = ix;
+            ix.accounts.extend(world.trader_index.remaining_metas());
+            ix
+        }
+    }
+}
+
+/// `withdraw_from_trade(amount)` into `owner_usdc`.
+pub fn withdraw_from_trade(
+    world: &World,
+    owner: &Pubkey,
+    owner_usdc: &Pubkey,
+    mints: &[Pubkey],
+    amount: u64,
+) -> Instruction {
+    let mut ix = instruction(
+        owner_cash(world, owner, owner_usdc),
+        vigil::instruction::WithdrawFromTrade { amount },
+    );
+    ix.accounts.extend(position_pairs(world, mints));
+    ix.accounts.extend(world.trader_index.remaining_metas());
+    ix
+}
+
+/// `view_health` of `owner`'s margin account, every account read-only.
+pub fn view_health(
+    world: &World,
+    owner: &Pubkey,
+    mints: &[Pubkey],
+    session_override: Option<u8>,
+) -> Instruction {
+    let pool = pool_of(world);
+    let mut ix = instruction(
+        vigil::accounts::ViewHealth {
+            pool,
+            margin_account: MarginKeys::derive(&pool, owner).margin_account,
+            phoenix: phoenix_read(world),
+            health: health_accounts(world, owner),
         },
-        vigil::instruction::Defund { amount },
-        &world.trader_index,
-    )
+        vigil::instruction::ViewHealth { session_override },
+    );
+    ix.accounts.extend(position_pairs(world, mints));
+    ix.accounts.extend(index_readonly(&world.trader_index));
+    ix
+}
+
+fn admin_hedge(world: &World, admin: &Pubkey, owner: &Pubkey) -> vigil::accounts::AdminHedge {
+    let pool = PoolKeys::derive(&world.usdc_mint);
+    let keys = MarginKeys::derive(&pool.pool, owner);
+    vigil::accounts::AdminHedge {
+        admin: *admin,
+        pool: pool.pool,
+        margin_account: keys.margin_account,
+        trade_authority: keys.trade_authority,
+        hedge_authority: keys.hedge_authority,
+        hedge_trader: keys.hedge_trader,
+        cash: cash_path(world, owner),
+    }
 }
 
 pub fn move_to_hedge(world: &World, admin: &Pubkey, owner: &Pubkey, amount: u64) -> Instruction {
-    let pool = PoolKeys::derive(&world.usdc_mint);
-    let keys = MarginKeys::derive(&pool.pool, owner);
     instruction_with_index(
-        vigil::accounts::MoveToHedge {
-            admin: *admin,
-            pool: pool.pool,
-            margin_account: keys.margin_account,
-            trade_authority: keys.trade_authority,
-            trade_trader: keys.trade_trader,
-            hedge_trader: keys.hedge_trader,
-            phoenix_program: PHOENIX_PROGRAM_ID,
-            phoenix_log_authority: PHOENIX_LOG_AUTHORITY,
-            phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
-            perp_asset_map: world.perp_asset_map,
-        },
+        admin_hedge(world, admin, owner),
         vigil::instruction::MoveToHedge { amount },
         &world.trader_index,
     )
 }
 
 pub fn move_from_hedge(world: &World, admin: &Pubkey, owner: &Pubkey, amount: u64) -> Instruction {
-    let pool = PoolKeys::derive(&world.usdc_mint);
-    let keys = MarginKeys::derive(&pool.pool, owner);
     instruction_with_index(
-        vigil::accounts::MoveFromHedge {
-            admin: *admin,
-            pool: pool.pool,
-            margin_account: keys.margin_account,
-            hedge_authority: keys.hedge_authority,
-            hedge_trader: keys.hedge_trader,
-            trade_trader: keys.trade_trader,
-            phoenix_program: PHOENIX_PROGRAM_ID,
-            phoenix_log_authority: PHOENIX_LOG_AUTHORITY,
-            phoenix_global_config: PHOENIX_GLOBAL_CONFIG,
-            perp_asset_map: world.perp_asset_map,
-        },
+        admin_hedge(world, admin, owner),
         vigil::instruction::MoveFromHedge { amount },
         &world.trader_index,
     )
@@ -614,6 +697,8 @@ pub fn deposit_collateral(
     )
 }
 
+/// `withdraw_collateral` with no remaining accounts: enough while the
+/// margin account owes nothing (the health accounts are not read then).
 pub fn withdraw_collateral(
     world: &World,
     owner: &Pubkey,
@@ -634,9 +719,29 @@ pub fn withdraw_collateral(
             destination: *destination,
             escrow: escrow_address(&keys.margin_account, mint),
             token_program: *token_program,
+            phoenix: phoenix_read(world),
+            health: health_accounts(world, owner),
         },
         vigil::instruction::WithdrawCollateral { amount },
     )
+}
+
+/// `withdraw_collateral` with debt: `after` are the non-empty positions
+/// after the withdrawal, in slot order; the GTI and ATB lists follow.
+#[allow(clippy::too_many_arguments)]
+pub fn withdraw_collateral_with_health(
+    world: &World,
+    owner: &Pubkey,
+    mint: &Pubkey,
+    token_program: &Pubkey,
+    destination: &Pubkey,
+    amount: u64,
+    after: &[Pubkey],
+) -> Instruction {
+    let mut ix = withdraw_collateral(world, owner, mint, token_program, destination, amount);
+    ix.accounts.extend(position_pairs(world, after));
+    ix.accounts.extend(index_readonly(&world.trader_index));
+    ix
 }
 
 pub fn migrate_margin_account(world: &World, payer: &Pubkey, owner: &Pubkey) -> Instruction {

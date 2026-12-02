@@ -140,3 +140,7 @@ pub const LAUNCH_SLOPE_BELOW_BPS: u16 = 1_000;
 pub const LAUNCH_KINK_BPS: u16 = 8_000;
 pub const LAUNCH_SLOPE_ABOVE_BPS: u16 = 6_000;
 pub const LAUNCH_RESERVE_FACTOR_BPS: u16 = 1_000;
+/// Borrowing ceiling (spec 4.7): `borrow` is refused when it would take the
+/// pool's utilisation above this, so that hedges keep pool liquidity for
+/// their margin; the hedge instructions are not bound by it.
+pub const LAUNCH_MAX_UTILISATION_BPS: u16 = 5_000;

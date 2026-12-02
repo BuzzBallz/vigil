@@ -90,7 +90,7 @@ pub fn handle_hedge_order<'info>(
         VigilError::InvalidOrder
     );
     require!(ctx.accounts.margin_account.linked, VigilError::NotLinked);
-    let trader_index = TraderIndexAccounts::from_remaining(ctx.remaining_accounts)?;
+    let trader_index = TraderIndexAccounts::from_remaining(ctx.remaining_accounts, true)?;
 
     let accounts = &ctx.accounts;
     let pool_key = accounts.pool.key();

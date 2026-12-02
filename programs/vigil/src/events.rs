@@ -27,22 +27,20 @@ pub struct PhoenixLinked {
     pub position_authority: Pubkey,
 }
 
-#[event]
-pub struct TradeFunded {
-    pub margin_account: Pubkey,
-    pub usdc_amount: u64,
-}
-
+/// `move_to_hedge`: `amount` of new debt, now hedge-account collateral.
 #[event]
 pub struct MovedToHedge {
     pub margin_account: Pubkey,
     pub amount: u64,
 }
 
+/// `move_from_hedge`: `amount` moved hedge → trading; `repaid` of debt
+/// applied from what reached the pool (0 with no debt).
 #[event]
 pub struct MovedFromHedge {
     pub margin_account: Pubkey,
     pub amount: u64,
+    pub repaid: u64,
 }
 
 #[event]
@@ -59,15 +57,6 @@ pub struct HedgeOrderPlaced {
 pub struct DelegateRevoked {
     pub margin_account: Pubkey,
     pub trade_trader: Pubkey,
-}
-
-#[event]
-pub struct TradeDefunded {
-    pub margin_account: Pubkey,
-    /// Collateral removed from the Phoenix trading account, as requested.
-    pub requested: u64,
-    /// USDC that reached the pool. Lower than `requested` by Phoenix's withdrawal fee, if any.
-    pub usdc_received: u64,
 }
 
 // ---------------------------------------------------------------------------
@@ -258,4 +247,41 @@ pub struct LendingParamsSet {
     pub pool: Pubkey,
     pub old: crate::state::LendingParams,
     pub new: crate::state::LendingParams,
+}
+
+// ---------------------------------------------------------------------------
+// Borrowing (P08), 2026-12-02. USDC atoms.
+// ---------------------------------------------------------------------------
+
+#[event]
+pub struct Borrowed {
+    pub margin_account: Pubkey,
+    pub amount: u64,
+    /// The account's debt after the borrow, rounded up.
+    pub debt: u64,
+}
+
+#[event]
+pub struct Repaid {
+    pub margin_account: Pubkey,
+    /// From the trading account (else from the owner's wallet).
+    pub from_trade_account: bool,
+    /// The amount asked (capped at the debt before anything moved).
+    pub requested: u64,
+    /// USDC that reached the pool (less than the capped amount by Phoenix's
+    /// withdrawal fee, if any).
+    pub received: u64,
+    /// Debt removed: equal to `received`.
+    pub applied: u64,
+    /// The account's debt after the repayment, rounded up.
+    pub debt: u64,
+}
+
+#[event]
+pub struct WithdrawnFromTrade {
+    pub margin_account: Pubkey,
+    /// Collateral removed from the trading account, as asked.
+    pub requested: u64,
+    /// USDC that reached the owner's account.
+    pub received: u64,
 }

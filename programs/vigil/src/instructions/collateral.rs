@@ -21,10 +21,15 @@ use crate::constants::{
 };
 use crate::error::VigilError;
 use crate::events::{CollateralDeposited, CollateralWithdrawn};
+use crate::health::evaluate;
 use crate::instructions::asset_admin::TOKEN_2022_ID;
 use crate::instructions::pool_admin::require_allowlisted;
+// Glob: Anchor's derive for a struct that nests `PhoenixRead` and
+// `HealthAccounts` needs their generated client modules in scope.
+use crate::instructions::view_health::*;
 use crate::state::{Asset, CollateralPosition, MarginAccount, Pool};
 use crate::token_ext::{parse_mint, parse_token_account, ACCOUNT_STATE_FROZEN};
+use crate::valuation::assess_multiplier;
 
 const IX_TRANSFER_CHECKED: u8 = 12;
 const IX_INITIALIZE_ACCOUNT3: u8 = 18;
@@ -118,6 +123,12 @@ pub struct WithdrawCollateral<'info> {
     /// CHECK: must equal `asset.token_program`.
     #[account(address = asset.token_program @ VigilError::TokenProgramMismatch)]
     pub token_program: UncheckedAccount<'info>,
+
+    /// Read only while the account owes debt (health after the withdrawal).
+    pub phoenix: PhoenixRead<'info>,
+
+    /// Read only while the account owes debt.
+    pub health: HealthAccounts<'info>,
 }
 
 /// `TransferChecked` of either token program.
@@ -406,25 +417,43 @@ pub fn handle_deposit_collateral(ctx: Context<DepositCollateral>, amount: u64) -
     Ok(())
 }
 
-/// INTERIM SCAFFOLDING until the health engine (P07): a withdrawal is allowed
-/// only while every USDC advanced to the trading account has come back,
-/// `margin_account.usdc_defunded >= margin_account.usdc_funded`. The next
-/// slice replaces this condition by `C_init + E >= D` after the withdrawal.
-pub fn withdrawal_allowed_interim(margin: &MarginAccount) -> bool {
-    margin.usdc_defunded >= margin.usdc_funded
+/// True when a corporate-action window of the asset is open now: the admin's
+/// window, or the one detected from the mint's multiplier (the same rule as
+/// valuation, applied to the mint's bytes as they are now).
+fn corporate_action_open(asset: &Asset, mint: &AccountInfo, now: i64) -> Result<bool> {
+    if asset.corporate_action_active(now) {
+        return Ok(true);
+    }
+    let data = mint.try_borrow_data()?;
+    let parsed = parse_mint(&data, asset.token_program == TOKEN_2022_ID)
+        .map_err(|_| error!(VigilError::MintDataInvalid))?;
+    let assessed = assess_multiplier(
+        asset.multiplier_record(),
+        parsed.scaled_ui_amount.as_ref(),
+        now,
+        asset.corporate_action_threshold_bps,
+    )
+    .map_err(|code| error!(code))?;
+    Ok(assessed.active)
 }
 
-pub fn handle_withdraw_collateral(ctx: Context<WithdrawCollateral>, amount: u64) -> Result<()> {
+/// Collateral leaves the escrow under the initial check (spec 4.3, rules of
+/// 2 Dec): with debt owed, the asset must be outside any corporate-action
+/// window and `C_init + E ≥ D` must hold **after** the withdrawal. With no
+/// debt it always succeeds. Never paused; works after revocation and
+/// delisting. Remaining accounts (read only with debt): one `(asset, mint)`
+/// pair per non-empty position **after** the withdrawal, in slot order, then
+/// Phoenix's GTI list then ATB list.
+pub fn handle_withdraw_collateral<'info>(
+    ctx: Context<'info, WithdrawCollateral<'info>>,
+    amount: u64,
+) -> Result<()> {
     require!(amount > 0, VigilError::ZeroAmount);
     let accounts = &ctx.accounts;
     let margin = &accounts.margin_account;
     require!(
         margin.layout_version == MARGIN_LAYOUT_VERSION,
         VigilError::MarginLayoutOutdated
-    );
-    require!(
-        withdrawal_allowed_interim(margin),
-        VigilError::FundingOutstanding
     );
 
     let mint_key = accounts.asset.mint;
@@ -492,6 +521,30 @@ pub fn handle_withdraw_collateral(ctx: Context<WithdrawCollateral>, amount: u64)
             amount: remaining,
         }
     };
+
+    let accounts = &ctx.accounts;
+    let now = Clock::get()?.unix_timestamp;
+    let debt = accounts.pool.debt_of(&accounts.margin_account, now)?;
+    if debt > 0 {
+        require!(
+            !corporate_action_open(&accounts.asset, accounts.mint.as_ref(), now)?,
+            VigilError::CorporateActionWithdrawalBlocked
+        );
+        let debt = u64::try_from(debt).map_err(|_| error!(VigilError::MathOverflow))?;
+        let infos = accounts
+            .phoenix
+            .health_infos(&accounts.health, ctx.remaining_accounts);
+        let (health, _) = evaluate(
+            &accounts.pool,
+            &accounts.pool.key(),
+            &accounts.margin_account,
+            &infos,
+            debt,
+            None,
+            None,
+        )?;
+        require!(health.initial_ok(), VigilError::InitialHealthViolated);
+    }
     emit!(CollateralWithdrawn {
         margin_account: margin_key,
         mint: mint_key,

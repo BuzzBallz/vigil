@@ -151,12 +151,6 @@ fn committed_idl_matches_the_program() {
             0,
         ),
         (
-            "fund_trade",
-            vigil::instruction::FundTrade::DISCRIMINATOR,
-            client::fund_trade(&world, &admin, &user, 1),
-            2,
-        ),
-        (
             "move_to_hedge",
             vigil::instruction::MoveToHedge::DISCRIMINATOR,
             client::move_to_hedge(&world, &admin, &user, 1),
@@ -179,12 +173,6 @@ fn committed_idl_matches_the_program() {
             vigil::instruction::RevokeDelegate::DISCRIMINATOR,
             client::revoke_delegate(&world, &admin, &user),
             0,
-        ),
-        (
-            "defund",
-            vigil::instruction::Defund::DISCRIMINATOR,
-            client::defund(&world, &admin, &user, 1),
-            2,
         ),
         // Collateral side (2026-12-02).
         (
@@ -280,8 +268,8 @@ fn committed_idl_matches_the_program() {
         (
             "withdraw_collateral",
             vigil::instruction::WithdrawCollateral::DISCRIMINATOR,
-            client::withdraw_collateral(&world, &user, &mint, &mint, &mint, 1),
-            0,
+            client::withdraw_collateral_with_health(&world, &user, &mint, &mint, &mint, 1, &[mint]),
+            4,
         ),
         (
             "migrate_margin_account",
@@ -344,6 +332,32 @@ fn committed_idl_matches_the_program() {
             client::set_lending_params(&world, &admin, vigil::LendingParams::launch()),
             0,
         ),
+        // Health and borrowing (P07, P08). Remaining: one (asset, mint) pair
+        // per position, then the GTI and ATB lists.
+        (
+            "borrow",
+            vigil::instruction::Borrow::DISCRIMINATOR,
+            client::borrow(&world, &user, &[mint], 1),
+            4,
+        ),
+        (
+            "repay",
+            vigil::instruction::Repay::DISCRIMINATOR,
+            client::repay(&world, &user, &mint, 1, vigil::RepaySource::TradeAccount),
+            2,
+        ),
+        (
+            "withdraw_from_trade",
+            vigil::instruction::WithdrawFromTrade::DISCRIMINATOR,
+            client::withdraw_from_trade(&world, &user, &mint, &[mint], 1),
+            4,
+        ),
+        (
+            "view_health",
+            vigil::instruction::ViewHealth::DISCRIMINATOR,
+            client::view_health(&world, &user, &[mint], Some(3)),
+            4,
+        ),
     ];
     let mut idl_names: Vec<&str> = idl.instructions.iter().map(|ix| ix.name.as_str()).collect();
     let mut code_names: Vec<&str> = expected.iter().map(|(name, ..)| *name).collect();
@@ -402,7 +416,7 @@ fn committed_idl_matches_the_program() {
     );
     assert_eq!(
         (last.name.as_str(), last.code),
-        ("NotPendingAdmin", error_code(VigilError::NotPendingAdmin))
+        ("NoDebt", error_code(VigilError::NoDebt))
     );
     for (i, error) in idl.errors.iter().enumerate() {
         assert_eq!(error.code, 6000 + i as u32, "{}: code", error.name);
@@ -447,6 +461,19 @@ fn committed_idl_matches_the_program() {
             "InsufficientPoolCash",
             error_code(VigilError::InsufficientPoolCash),
         ),
+        ("NotPendingAdmin", error_code(VigilError::NotPendingAdmin)),
+        (
+            "UtilisationCeilingExceeded",
+            error_code(VigilError::UtilisationCeilingExceeded),
+        ),
+        (
+            "InitialHealthViolated",
+            error_code(VigilError::InitialHealthViolated),
+        ),
+        (
+            "HedgeEquityUnavailable",
+            error_code(VigilError::HedgeEquityUnavailable),
+        ),
     ] {
         let error = idl
             .errors
@@ -466,6 +493,7 @@ fn committed_idl_matches_the_program() {
             "AdminTransferred",
             "AssetConfigSet",
             "AssetListed",
+            "Borrowed",
             "CalendarUpdated",
             "CollateralDeposited",
             "CollateralWithdrawn",
@@ -488,11 +516,11 @@ fn committed_idl_matches_the_program() {
             "PoolInitialized",
             "PoolSwitchesSet",
             "Redeemed",
+            "Repaid",
             "RiskParamsUpdated",
-            "TradeDefunded",
-            "TradeFunded",
             "ValuationGuardsSet",
             "WeightTableSet",
+            "WithdrawnFromTrade",
         ]
     );
     let mut accounts: Vec<&str> = idl.accounts.iter().map(|a| a.name.as_str()).collect();

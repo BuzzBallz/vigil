@@ -750,8 +750,12 @@ fn lamports_sent_to_the_escrow_address_do_not_block_the_first_deposit() {
 // Withdrawal rules
 // ---------------------------------------------------------------------------
 
+/// The interim rule of the collateral slice (no USDC outstanding on Phoenix)
+/// is gone since the health slice: the funding counters no longer matter,
+/// and with debt owed the health accounts are read (the full rule, at the
+/// initial limit, is in `tests/health.rs`).
 #[test]
-fn withdrawal_requires_no_phoenix_funding_outstanding() {
+fn withdrawal_reads_health_only_while_debt_is_owed() {
     let mut d = Desk::new();
     let user = d.a.user;
     let jito = d.install("JitoSOL");
@@ -759,37 +763,40 @@ fn withdrawal_requires_no_phoenix_funding_outstanding() {
     let source = d.fund_user(&jito, 1_000);
     d.ok("deposit", d.deposit_ix(&user, &jito, &source, 500), USER);
     let margin = d.user_keys.margin_account;
+    let pool = d.pool.pool;
 
-    // USDC advanced and not returned (the counters `fund_trade` and `defund` keep).
+    // USDC advanced and not returned: the counters are informational now.
     d.rewrite::<MarginAccount>(&margin, |m| {
         m.usdc_funded = 1_000_000;
         m.usdc_defunded = 999_999;
     });
-    d.err(
-        "funding outstanding",
+    d.ok(
+        "counters say funding is outstanding, no debt",
         d.withdraw_ix(&user, &jito, &source, 1),
         USER,
-        VigilError::FundingOutstanding,
+    );
+    // Debt owed (forged: no borrowing on this desk, which has no calendar):
+    // health is evaluated, and this desk's calendar does not exist.
+    d.rewrite::<MarginAccount>(&margin, |m| m.debt_shares = 1_000_000_000_000_000_000);
+    d.rewrite::<Pool>(&pool, |p| {
+        p.ledger.total_debt_shares = 1_000_000_000_000_000_000
+    });
+    d.err(
+        "debt owed, no calendar",
+        d.withdraw_ix(&user, &jito, &source, 1),
+        USER,
+        VigilError::PoolAccountMismatch,
     );
     // Deposits stay open: more collateral never hurts.
     d.ok(
-        "deposit while funded",
+        "deposit while in debt",
         d.deposit_ix(&user, &jito, &source, 1),
         USER,
     );
-    d.rewrite::<MarginAccount>(&margin, |m| m.usdc_defunded = 1_000_000);
-    d.ok(
-        "everything returned",
-        d.withdraw_ix(&user, &jito, &source, 1),
-        USER,
-    );
-    // Profit taken out of Phoenix (more returned than advanced) also allows it.
-    d.rewrite::<MarginAccount>(&margin, |m| m.usdc_defunded = 1_200_000);
-    d.ok(
-        "more returned than advanced",
-        d.withdraw_ix(&user, &jito, &source, 1),
-        USER,
-    );
+    // Positive control: the debt gone, the same withdrawal passes.
+    d.rewrite::<MarginAccount>(&margin, |m| m.debt_shares = 0);
+    d.rewrite::<Pool>(&pool, |p| p.ledger.total_debt_shares = 0);
+    d.ok("no debt", d.withdraw_ix(&user, &jito, &source, 1), USER);
 }
 
 #[test]
@@ -1610,7 +1617,9 @@ fn account_sizes_are_the_ones_the_interface_documents() {
             // 322 and 510 before the lender pool (P01): `Pool` gained
             // `pending_admin`, `lending` and `ledger`; `MarginAccount` gained
             // `debt_shares` (layout version 3). tests/pool.rs pins the rest.
-            ("Pool", 468),
+            // 468 before the health slice: `LendingParams` gained
+            // `max_utilisation_bps` (u16), the borrowing ceiling.
+            ("Pool", 470),
             ("MarginAccount", 526),
             ("Asset", 508),
             ("Calendar", 311),

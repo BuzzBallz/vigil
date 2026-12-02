@@ -52,6 +52,7 @@ fn params(base: u16, below: u16, kink: u16, above: u16, reserve: u16) -> Lending
         max_total_lent: CAP_LIMIT,
         max_total_debt: CAP_LIMIT,
         max_debt_per_account: CAP_LIMIT,
+        max_utilisation_bps: 10_000,
     }
 }
 
@@ -398,6 +399,7 @@ fn ten_years_at_the_maximum_rate_and_the_caps_do_not_overflow() {
         max_total_lent: CAP_LIMIT,
         max_total_debt: CAP_LIMIT,
         max_debt_per_account: CAP_LIMIT,
+        max_utilisation_bps: 10_000,
     };
     assert_eq!(p.validate(), Ok(()));
     let (mut ledger, account) = pool_with_debt(&p, CAP_LIMIT, CAP_LIMIT);

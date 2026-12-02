@@ -140,12 +140,17 @@ pub struct TraderIndexAccounts<'a, 'info> {
 }
 
 impl<'a, 'info> TraderIndexAccounts<'a, 'info> {
-    /// Validate and split `remaining`; see [`locate_trader_index`].
-    pub fn from_remaining(remaining: &'a [AccountInfo<'info>]) -> Result<Self> {
+    /// Validate and split `remaining`; see [`locate_trader_index`]. With
+    /// `require_writable` false (Hawkeye's read-only views) a read-only
+    /// account passes the writability check.
+    pub fn from_remaining(
+        remaining: &'a [AccountInfo<'info>],
+        require_writable: bool,
+    ) -> Result<Self> {
         let atb_start = locate_trader_index(
             remaining
                 .iter()
-                .map(|info| (info.key, info.owner, info.is_writable)),
+                .map(|info| (info.key, info.owner, info.is_writable || !require_writable)),
         )
         .map_err(|code| error!(code))?;
         let (global_trader_index, active_trader_buffer) = remaining.split_at(atb_start);

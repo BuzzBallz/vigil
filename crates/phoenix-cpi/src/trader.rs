@@ -72,6 +72,59 @@ pub enum TraderHeaderError {
     TooShort,
     /// The first eight bytes are not the trader discriminant.
     WrongDiscriminant,
+    /// The position map's length exceeds its capacity, or its active
+    /// entries run past the end of the data.
+    PositionMapInvalid,
+}
+
+/// Position map after the header: `len` (u64) at 224, `capacity` (u64) at
+/// 232, then `capacity` entries of 40 bytes from 240, the first `len` active.
+///
+/// ```text
+/// entry  0..8   asset key   u64; low 32 bits = perp asset id when below 0xFF00_0000
+///                           (higher values: spot collateral, locked deposit)
+///        8..16  base lots   i64; negative = short
+///       16..40  virtual quote lots, funding snapshot, sequence, funding (not read)
+/// ```
+pub const TRADER_POSITION_MAP_OFFSET: usize = TRADER_HEADER_LEN;
+/// First position entry.
+pub const TRADER_POSITION_ENTRIES_START: usize = TRADER_HEADER_LEN + 16;
+/// Length of one position entry.
+pub const TRADER_POSITION_ENTRY_LEN: usize = 40;
+/// Asset keys at or above this are not perp positions.
+pub const TRADER_POSITION_ASSET_BOUND: u32 = 0xFF00_0000;
+
+/// Signed base lots of the trader's position on perp `asset_id`; 0 when it
+/// has none. Reads only the active entries (`len`); the header is checked
+/// as in [`decode_trader_header`]. The caller checks the owner.
+pub fn trader_base_lots(data: &[u8], asset_id: u32) -> Result<i64, TraderHeaderError> {
+    decode_trader_header(data)?;
+    let map = data
+        .get(TRADER_POSITION_MAP_OFFSET..TRADER_POSITION_ENTRIES_START)
+        .ok_or(TraderHeaderError::TooShort)?;
+    let len = u64::from_le_bytes(read_array(map, 0));
+    let capacity = u64::from_le_bytes(read_array(map, 8));
+    if len > capacity {
+        return Err(TraderHeaderError::PositionMapInvalid);
+    }
+    let end = usize::try_from(len)
+        .ok()
+        .and_then(|n| n.checked_mul(TRADER_POSITION_ENTRY_LEN))
+        .and_then(|n| n.checked_add(TRADER_POSITION_ENTRIES_START))
+        .ok_or(TraderHeaderError::PositionMapInvalid)?;
+    let entries = data
+        .get(TRADER_POSITION_ENTRIES_START..end)
+        .ok_or(TraderHeaderError::PositionMapInvalid)?;
+    // `as_chunks` would need a newer toolchain than the SBF one.
+    #[allow(clippy::chunks_exact_to_as_chunks)]
+    for entry in entries.chunks_exact(TRADER_POSITION_ENTRY_LEN) {
+        // Truncation to the low 32 bits is the SDK's own reading of the key.
+        let key = u64::from_le_bytes(read_array(entry, 0)) as u32;
+        if key < TRADER_POSITION_ASSET_BOUND && key == asset_id {
+            return Ok(i64::from_le_bytes(read_array(entry, 8)));
+        }
+    }
+    Ok(0)
 }
 
 /// The header fields Vigil reads.

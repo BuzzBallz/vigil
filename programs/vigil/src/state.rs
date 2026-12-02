@@ -9,12 +9,15 @@ use crate::constants::{
 /// The USDC lender pool and the Phoenix-side addresses it was bound to at creation.
 ///
 /// The lending maths (shares, borrow index, reserve, caps) is in `lending`
-/// and `ledger` at the end. `usdc_funded` / `usdc_defunded` only make the
-/// admin scaffolding's flows to Phoenix reconcilable; they are not debt.
+/// and `ledger` at the end. `usdc_funded` / `usdc_defunded` count USDC sent
+/// to and returned from the trading accounts, for reconciliation; they are
+/// not debt (the debt is `ledger` and `MarginAccount::debt_shares`).
 #[account]
 #[derive(InitSpace)]
 pub struct Pool {
-    /// May fund, defund, hedge and revoke until the health engine replaces it.
+    /// Parameters, switches, listings; and, until the de-risking slices,
+    /// the hedge scaffolding (`move_to_hedge`, `move_from_hedge`,
+    /// `hedge_order`, `revoke_delegate`).
     pub admin: Pubkey,
     pub usdc_mint: Pubkey,
     /// Phoenix's collateral mint (Ember's output mint).
@@ -29,9 +32,10 @@ pub struct Pool {
     pub perp_asset_map: Pubkey,
     /// Phoenix's withdraw queue (a keypair account, so it is recorded, not derived).
     pub withdraw_queue: Pubkey,
-    /// Cumulative USDC sent to Phoenix trading accounts.
+    /// Cumulative USDC sent to Phoenix (`borrow`, `move_to_hedge`).
     pub usdc_funded: u64,
-    /// Cumulative USDC returned from Phoenix trading accounts.
+    /// Cumulative USDC that came back from Phoenix into the pool (`repay`
+    /// from the trading account, `move_from_hedge`).
     pub usdc_defunded: u64,
     pub bump: u8,
     pub usdc_vault_bump: u8,
@@ -42,7 +46,8 @@ pub struct Pool {
     pub guarded: bool,
     /// No new collateral deposits. Withdrawals have no pause switch.
     pub deposits_paused: bool,
-    /// No new borrowing. Stored now; enforced by the borrowing slice (P08).
+    /// No new borrowing (`borrow` refused; every collateral counts as zero in
+    /// the initial check). Repayment is never paused.
     pub borrowing_paused: bool,
     /// Version of the published `risk-params.json` the weight tables come from (0 = none yet).
     pub risk_params_version: u32,
@@ -89,6 +94,10 @@ pub struct LendingParams {
     pub max_total_debt: u64,
     /// New debt is refused when the margin account's debt would exceed this.
     pub max_debt_per_account: u64,
+    /// `borrow` is refused when the pool's utilisation after it (rounded up)
+    /// would exceed this, bps (spec 4.7 borrowing ceiling). Appended with the
+    /// health slice, 2026-12-02 (nothing deployed held the old layout).
+    pub max_utilisation_bps: u16,
 }
 
 /// The pool's books (`crate::lending` holds the rules).
@@ -140,9 +149,9 @@ pub struct MarginAccount {
     pub trade_trader: Pubkey,
     /// Phoenix trader account of the hedge authority. Default until linked.
     pub hedge_trader: Pubkey,
-    /// Cumulative USDC advanced to the trading account.
+    /// Cumulative USDC advanced to this account's Phoenix accounts.
     pub usdc_funded: u64,
-    /// Cumulative USDC returned from the trading account.
+    /// Cumulative USDC that came back from them into the pool.
     pub usdc_defunded: u64,
     /// Set once by `link_phoenix`; never cleared, so a revoked delegate cannot re-link itself.
     pub linked: bool,
@@ -216,7 +225,8 @@ pub struct PerpLink {
 pub struct AssetStatus {
     /// No new deposits of this asset.
     pub deposits_paused: bool,
-    /// No new borrowing against this asset (enforced by the borrowing slice).
+    /// No new borrowing against this asset: it counts as zero in the
+    /// initial check, still counts for maintenance.
     pub borrowing_frozen: bool,
     /// Withdraw only: no deposit, no borrowing.
     pub delisted: bool,

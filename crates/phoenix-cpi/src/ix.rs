@@ -75,7 +75,18 @@ impl TraderIndex<'_> {
         }
     }
 
-    fn len(&self) -> usize {
+    /// The same lists read-only, for Hawkeye's views.
+    pub(crate) fn push_readonly(&self, metas: &mut Vec<AccountMeta>) {
+        for key in self
+            .global_trader_index
+            .iter()
+            .chain(self.active_trader_buffer)
+        {
+            metas.push(AccountMeta::new_readonly(*key, false));
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
         self.global_trader_index.len() + self.active_trader_buffer.len()
     }
 }

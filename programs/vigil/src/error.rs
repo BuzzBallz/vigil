@@ -183,6 +183,23 @@ pub enum VigilError {
     TotalDebtCapExceeded,
     #[msg("Signer is not the proposed pool admin")]
     NotPendingAdmin,
+    // Added with the health engine and borrowing (P07, P08), 2026-12-02. Append only.
+    #[msg("Borrowing ceiling is above 10,000 bps")]
+    UtilisationCeilingAboveOne,
+    #[msg("Borrowing would take the pool's utilisation above its ceiling")]
+    UtilisationCeilingExceeded,
+    #[msg("Initial health violated: C_init + E would be below D after this action")]
+    InitialHealthViolated,
+    #[msg("Hawkeye returned no usable margin view of the hedge account")]
+    HedgeEquityUnavailable,
+    #[msg(
+        "A corporate-action window blocks collateral withdrawal of this asset while debt is owed"
+    )]
+    CorporateActionWithdrawalBlocked,
+    #[msg("Session override must be 0 to 4 (OPEN, EXTENDED, NIGHT, WEEKEND, EVENT)")]
+    InvalidSessionOverride,
+    #[msg("The margin account owes nothing")]
+    NoDebt,
 }
 
 impl From<crate::sessions::SessionError> for VigilError {
