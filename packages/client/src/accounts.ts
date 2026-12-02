@@ -9,11 +9,12 @@ import { ACCOUNT_DISCRIMINATORS } from "./generated.ts";
 import { openAccount } from "./reader.ts";
 import type { Reader } from "./reader.ts";
 
-export const POOL_LEN = 468;
-export const MARGIN_ACCOUNT_LEN = 526;
-export const ASSET_LEN = 508;
+export const POOL_LEN = 472;
+export const MARGIN_ACCOUNT_LEN = 543;
+/** A new listing: an asset listed before the hedging slice (508 bytes) is not decoded. */
+export const ASSET_LEN = 534;
 export const LENDER_POSITION_LEN = 89;
-const MARGIN_ACCOUNT_LAYOUT_VERSION = 3;
+const MARGIN_ACCOUNT_LAYOUT_VERSION = 5;
 const COLLATERAL_SLOTS = 8;
 const EMPTY_MINT = "11111111111111111111111111111111";
 /** `sha256("account:LenderPosition")[..8]`: the IDL does not carry this account. */
@@ -50,6 +51,8 @@ export interface Pool {
     readonly maxTotalLent: bigint;
     readonly maxTotalDebt: bigint;
     readonly maxDebtPerAccount: bigint;
+    readonly maxUtilisationBps: number;
+    readonly sweepSlippageBps: number;
   };
   readonly ledger: {
     readonly cash: bigint;
@@ -96,6 +99,8 @@ export function decodePool(data: ReadonlyUint8Array): Pool {
       maxTotalLent: r.u64(),
       maxTotalDebt: r.u64(),
       maxDebtPerAccount: r.u64(),
+      maxUtilisationBps: r.u16(),
+      sweepSlippageBps: r.u16(),
     },
     ledger: {
       cash: r.u64(),
@@ -112,7 +117,12 @@ export interface CollateralPosition {
   readonly mint: Address;
   /** Raw token units. */
   readonly amount: bigint;
+  /** The carry floor of this slot, in basis points of the position (0: none). */
+  readonly hedgeFloorBps: number;
 }
+
+const RECOVERY_STATES = ["Active", "Sweeping", "Swept"] as const;
+export type RecoveryState = (typeof RECOVERY_STATES)[number];
 
 export interface MarginAccount {
   readonly pool: Address;
@@ -130,9 +140,10 @@ export interface MarginAccount {
   /** The occupied slots, in slot order (the order `view_collateral` expects its accounts in). */
   readonly positions: readonly CollateralPosition[];
   readonly debtShares: bigint;
+  readonly recovery: RecoveryState;
 }
 
-/** Version 3 only: an older account must go through `migrate_margin_account` first. */
+/** Version 5 only: an older account must go through `migrate_margin_account` first. */
 export function decodeMarginAccount(data: ReadonlyUint8Array): MarginAccount {
   const r = openAccount(
     data,
@@ -156,16 +167,23 @@ export function decodeMarginAccount(data: ReadonlyUint8Array): MarginAccount {
   };
   const version = r.u8();
   if (version !== MARGIN_ACCOUNT_LAYOUT_VERSION) {
-    throw new RangeError(`MarginAccount: layout version ${String(version)}, expected 3`);
+    throw new RangeError(`MarginAccount: layout version ${String(version)}, expected 5`);
   }
-  const positions: CollateralPosition[] = [];
-  for (let slot = 0; slot < COLLATERAL_SLOTS; slot++) {
-    const position = { mint: r.pubkey(), amount: r.u64() };
-    if (position.mint !== EMPTY_MINT) {
-      positions.push(position);
-    }
+  const slots = Array.from({ length: COLLATERAL_SLOTS }, () => ({
+    mint: r.pubkey(),
+    amount: r.u64(),
+  }));
+  const debtShares = r.u128();
+  const floors = Array.from({ length: COLLATERAL_SLOTS }, () => r.u16());
+  const recoveryIndex = r.u8();
+  const recovery = RECOVERY_STATES[recoveryIndex];
+  if (recovery === undefined) {
+    throw new RangeError(`MarginAccount: unknown recovery state ${String(recoveryIndex)}`);
   }
-  return { ...head, positions, debtShares: r.u128() };
+  const positions = slots.flatMap((slot, index) =>
+    slot.mint === EMPTY_MINT ? [] : [{ ...slot, hedgeFloorBps: floors[index] ?? 0 }],
+  );
+  return { ...head, positions, debtShares, recovery };
 }
 
 const ASSET_CLASSES = ["Stock", "Etf", "LeveragedEtf", "StakedSol", "Gold", "TBill"] as const;
@@ -193,6 +211,14 @@ export interface WeightRow {
 export interface TimeWindow {
   readonly start: bigint;
   readonly end: bigint;
+}
+
+export interface HedgeParams {
+  /** Hedge margin per row, in the order of the weight table's rows. */
+  readonly marginBps: readonly WeightPair[];
+  readonly maxSlippageBps: number;
+  readonly rebalanceFeeBps: number;
+  readonly liqBonusBps: number;
 }
 
 export interface Asset {
@@ -231,6 +257,7 @@ export interface Asset {
   readonly deviationLimitBps: number;
   readonly bandMarginBps: number;
   readonly corporateActionThresholdBps: number;
+  readonly hedge: HedgeParams;
 }
 
 const readPair = (r: Reader): WeightPair => ({ initial: r.u16(), maintenance: r.u16() });
@@ -304,6 +331,12 @@ export function decodeAsset(data: ReadonlyUint8Array): Asset {
     deviationLimitBps: r.u16(),
     bandMarginBps: r.u16(),
     corporateActionThresholdBps: r.u16(),
+    hedge: {
+      marginBps: Array.from({ length: 5 }, () => readPair(r)),
+      maxSlippageBps: r.u16(),
+      rebalanceFeeBps: r.u16(),
+      liqBonusBps: r.u16(),
+    },
   };
 }
 

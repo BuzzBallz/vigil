@@ -26,6 +26,7 @@ describe("Pool", () => {
   pool.pubkey(9); // pending_admin
   pool.uint(200, 2).uint(300, 2).uint(8000, 2).uint(4000, 2).uint(1000, 2); // curve, reserve factor
   pool.uint(11, 8).uint(12, 8).uint(13, 8); // max_total_lent, max_total_debt, max_debt_per_account
+  pool.uint(9000, 2).uint(150, 2); // max_utilisation_bps, sweep_slippage_bps
   pool.uint(500, 8); // cash
   pool
     .uint(2n ** 70n, 16)
@@ -55,6 +56,9 @@ describe("Pool", () => {
     expect(decoded.lending.curve.kinkUtilisationBps).toBe(8000);
     expect(decoded.lending.reserveFactorBps).toBe(1000);
     expect(decoded.lending.maxDebtPerAccount).toBe(13n);
+    expect([decoded.lending.maxUtilisationBps, decoded.lending.sweepSlippageBps]).toEqual([
+      9000, 150,
+    ]);
     expect(decoded.ledger).toEqual({
       cash: 500n,
       totalShares: 2n ** 70n,
@@ -66,7 +70,7 @@ describe("Pool", () => {
   });
 
   it("refuses a wrong size or a wrong discriminator", () => {
-    expect(() => decodePool(pool.padTo(0).subarray(0, POOL_LEN - 1))).toThrow(/468/);
+    expect(() => decodePool(pool.padTo(0).subarray(0, POOL_LEN - 1))).toThrow(/472/);
     const other = pool.padTo(0).slice();
     other.fill(0, 0, 1);
     expect(() => decodePool(other)).toThrow(/discriminator/);
@@ -74,7 +78,7 @@ describe("Pool", () => {
 });
 
 describe("MarginAccount", () => {
-  const build = (version: number): Uint8Array => {
+  const build = (version: number, recovery = 1): Uint8Array => {
     const w = new Writer().raw(ACCOUNT_DISCRIMINATORS.MarginAccount);
     for (let fill = 1; fill <= 5; fill++) {
       w.pubkey(fill);
@@ -83,14 +87,16 @@ describe("MarginAccount", () => {
     w.uint(version, 1);
     // slot 0 used, slot 1 empty, slot 2 used, the rest empty
     w.pubkey(0x11).uint(777, 8).pubkey(0).uint(0, 8).pubkey(0x22).uint(888, 8);
-    return new Writer()
-      .raw(w.padTo(MARGIN_ACCOUNT_LEN - 16))
-      .uint(2n ** 100n, 16)
-      .padTo(0);
+    const out = new Writer().raw(w.padTo(MARGIN_ACCOUNT_LEN - 33)).uint(2n ** 100n, 16);
+    // carry floors per slot: 500 bps on slot 0, 700 on slot 2
+    for (const floor of [500, 0, 700, 0, 0, 0, 0, 0]) {
+      out.uint(floor, 2);
+    }
+    return out.uint(recovery, 1).padTo(0);
   };
 
-  it("reads the occupied slots in order, and the debt", () => {
-    const data = build(3);
+  it("reads the occupied slots with their floors, the debt and the recovery state", () => {
+    const data = build(5);
     expect(data).toHaveLength(MARGIN_ACCOUNT_LEN);
     const decoded = decodeMarginAccount(data);
     expect(decoded.owner).toBe(key(2));
@@ -100,15 +106,17 @@ describe("MarginAccount", () => {
       255, 254, 253, 252,
     ]);
     expect(decoded.positions).toEqual([
-      { mint: key(0x11), amount: 777n },
-      { mint: key(0x22), amount: 888n },
+      { mint: key(0x11), amount: 777n, hedgeFloorBps: 500 },
+      { mint: key(0x22), amount: 888n, hedgeFloorBps: 700 },
     ]);
     expect(decoded.debtShares).toBe(2n ** 100n);
+    expect(decoded.recovery).toBe("Sweeping");
   });
 
   it("asks for a migration when the layout is older", () => {
-    expect(() => decodeMarginAccount(build(2))).toThrow(/version 2/);
-    expect(() => decodeMarginAccount(build(3).subarray(0, 510))).toThrow(/526/);
+    expect(() => decodeMarginAccount(build(4))).toThrow(/version 4/);
+    expect(() => decodeMarginAccount(build(5).subarray(0, 526))).toThrow(/543/);
+    expect(() => decodeMarginAccount(build(5, 3))).toThrow(/recovery state 3/);
   });
 });
 
