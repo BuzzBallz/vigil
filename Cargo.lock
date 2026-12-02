@@ -6647,6 +6647,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "vigil-measure"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "clap",
+ "phoenix-cpi",
+ "phoenix-rise-ix",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "solana-hash",
+ "solana-instruction",
+ "solana-message",
+ "solana-pubkey 3.0.0",
+ "solana-transaction",
+]
+
+[[package]]
 name = "vigil-tests"
 version = "0.1.0"
 dependencies = [

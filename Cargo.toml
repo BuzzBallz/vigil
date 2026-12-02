@@ -6,6 +6,7 @@ members = [
     "tests/cpi-forwarder",
     "tools/vigil-cli",
     "tools/vigil-ix",
+    "tools/vigil-measure",
 ]
 resolver = "2"
 
