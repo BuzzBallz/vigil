@@ -1,5 +1,5 @@
 import { address, createSolanaRpc, fetchEncodedAccount, fetchEncodedAccounts } from "@solana/kit";
-import type { Address } from "@solana/kit";
+import type { Address, MaybeEncodedAccount } from "@solana/kit";
 import {
   MAINNET_USDC_MINT,
   PROGRAM_ID,
@@ -21,6 +21,13 @@ function rpc(): ReturnType<typeof createSolanaRpc> {
 }
 const programId = PROGRAM_ID as Address;
 
+/** A PDA can also exist as a lamport-only system account: only the program's data is decoded. */
+function ownedByProgram(
+  account: MaybeEncodedAccount,
+): account is Extract<MaybeEncodedAccount, { exists: true }> {
+  return account.exists && account.programAddress === programId;
+}
+
 export interface Fetched<T> {
   readonly address: Address;
   readonly account: T | null;
@@ -31,7 +38,7 @@ async function fetchDecoded<T>(
   decode: (data: Uint8Array) => T,
 ): Promise<Fetched<T>> {
   const encoded = await fetchEncodedAccount(rpc(), address);
-  return { address, account: encoded.exists ? decode(encoded.data) : null };
+  return { address, account: ownedByProgram(encoded) ? decode(encoded.data) : null };
 }
 
 export async function fetchPool(): Promise<Fetched<Pool>> {
@@ -57,6 +64,6 @@ export async function fetchAssets(mints: readonly string[]): Promise<Fetched<Ass
   );
   return encoded.map((account) => ({
     address: account.address,
-    account: account.exists ? decodeAsset(account.data) : null,
+    account: ownedByProgram(account) ? decodeAsset(account.data) : null,
   }));
 }
