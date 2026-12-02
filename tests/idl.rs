@@ -289,6 +289,24 @@ fn committed_idl_matches_the_program() {
             client::migrate_margin_account(&world, &admin, &user),
             0,
         ),
+        (
+            "set_valuation_guards",
+            vigil::instruction::SetValuationGuards::DISCRIMINATOR,
+            client::set_valuation_guards(&world, &admin, &mint, 100, 50, 100),
+            0,
+        ),
+        (
+            "refresh_asset",
+            vigil::instruction::RefreshAsset::DISCRIMINATOR,
+            client::refresh_asset(&world, &mint),
+            0,
+        ),
+        (
+            "view_collateral",
+            vigil::instruction::ViewCollateral::DISCRIMINATOR,
+            client::view_collateral(&world, &user, &[mint]),
+            2,
+        ),
     ];
     let mut idl_names: Vec<&str> = idl.instructions.iter().map(|ix| ix.name.as_str()).collect();
     let mut code_names: Vec<&str> = expected.iter().map(|(name, ..)| *name).collect();
@@ -348,8 +366,8 @@ fn committed_idl_matches_the_program() {
     assert_eq!(
         (last.name.as_str(), last.code),
         (
-            "InvalidMultiplier",
-            error_code(VigilError::InvalidMultiplier)
+            "InvalidValuationGuard",
+            error_code(VigilError::InvalidValuationGuard)
         )
     );
     for (i, error) in idl.errors.iter().enumerate() {
@@ -377,6 +395,14 @@ fn committed_idl_matches_the_program() {
         (
             "CalendarNotCovered",
             error_code(VigilError::CalendarNotCovered),
+        ),
+        (
+            "InvalidMultiplier",
+            error_code(VigilError::InvalidMultiplier),
+        ),
+        (
+            "PerpAssetMapInvalid",
+            error_code(VigilError::PerpAssetMapInvalid),
         ),
     ] {
         let error = idl
@@ -407,6 +433,7 @@ fn committed_idl_matches_the_program() {
             "MarginAccountOpened",
             "MovedFromHedge",
             "MovedToHedge",
+            "MultiplierRefreshed",
             "OwnerAllowed",
             "OwnerRevoked",
             "PhoenixLinked",
@@ -415,6 +442,7 @@ fn committed_idl_matches_the_program() {
             "RiskParamsUpdated",
             "TradeDefunded",
             "TradeFunded",
+            "ValuationGuardsSet",
             "WeightTableSet",
         ]
     );

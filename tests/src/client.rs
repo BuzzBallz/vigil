@@ -652,3 +652,62 @@ pub fn migrate_margin_account(world: &World, payer: &Pubkey, owner: &Pubkey) -> 
         vigil::instruction::MigrateMarginAccount {},
     )
 }
+
+// ---------------------------------------------------------------------------
+// Valuation.
+// ---------------------------------------------------------------------------
+
+pub fn set_valuation_guards(
+    world: &World,
+    admin: &Pubkey,
+    mint: &Pubkey,
+    deviation_limit_bps: u16,
+    band_margin_bps: u16,
+    corporate_action_threshold_bps: u16,
+) -> Instruction {
+    instruction(
+        admin_asset(world, admin, mint),
+        vigil::instruction::SetValuationGuards {
+            deviation_limit_bps,
+            band_margin_bps,
+            corporate_action_threshold_bps,
+        },
+    )
+}
+
+/// `refresh_asset` for the asset of `mint` (the mint account is `mint` itself).
+pub fn refresh_asset(world: &World, mint: &Pubkey) -> Instruction {
+    instruction(
+        vigil::accounts::RefreshAsset {
+            asset: asset_address(&pool_of(world), mint),
+            mint: *mint,
+        },
+        vigil::instruction::RefreshAsset {},
+    )
+}
+
+/// `view_collateral` for `owner`'s margin account, with one `(asset, mint)`
+/// pair per mint in `mints` (the margin account's non-empty positions, in
+/// slot order) as remaining accounts, all read-only.
+pub fn view_collateral(world: &World, owner: &Pubkey, mints: &[Pubkey]) -> Instruction {
+    let pool = pool_of(world);
+    let mut ix = instruction(
+        vigil::accounts::ViewCollateral {
+            pool,
+            margin_account: MarginKeys::derive(&pool, owner).margin_account,
+            calendar: calendar_address(&pool),
+            perp_asset_map: world.perp_asset_map,
+        },
+        vigil::instruction::ViewCollateral {},
+    );
+    for mint in mints {
+        ix.accounts
+            .push(solana_instruction::AccountMeta::new_readonly(
+                asset_address(&pool, mint),
+                false,
+            ));
+        ix.accounts
+            .push(solana_instruction::AccountMeta::new_readonly(*mint, false));
+    }
+    ix
+}

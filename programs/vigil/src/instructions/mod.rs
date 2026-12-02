@@ -14,6 +14,7 @@ pub mod move_to_hedge;
 pub mod open_margin_account;
 pub mod pool_admin;
 pub mod revoke_delegate;
+pub mod valuation;
 
 pub use asset_admin::*;
 pub use calendar::*;
@@ -29,3 +30,4 @@ pub use move_to_hedge::*;
 pub use open_margin_account::*;
 pub use pool_admin::*;
 pub use revoke_delegate::*;
+pub use valuation::*;

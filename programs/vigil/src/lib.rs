@@ -22,6 +22,10 @@
 //! - escrow          `["escrow", margin_account, mint]`: token account whose
 //!   authority is the margin account PDA.
 //! - allowed         `["allowed", pool, owner]`
+//!
+//! Valuation (P05; P06 two clocks and `CORPORATE_ACTION`): Phoenix's own
+//! price read from its `PerpAssetMap`, the guards, the bracketed credit;
+//! `refresh_asset` and the read-only `view_collateral`. No new seed.
 
 use anchor_lang::prelude::*;
 
@@ -34,6 +38,7 @@ pub mod registry;
 pub mod sessions;
 pub mod state;
 pub mod token_ext;
+pub mod valuation;
 
 pub use instructions::*;
 pub use state::{AssetStatus, TimeWindow, WeightTable};
@@ -247,6 +252,37 @@ pub mod vigil {
     /// until the health engine: allowed only with no USDC outstanding on Phoenix.
     pub fn withdraw_collateral(ctx: Context<WithdrawCollateral>, amount: u64) -> Result<()> {
         instructions::collateral::handle_withdraw_collateral(ctx, amount)
+    }
+
+    // -- Valuation ----------------------------------------------------------
+
+    /// Admin: an asset's valuation guards (mark-to-index deviation limit, band
+    /// margin, corporate-action threshold), in bps.
+    pub fn set_valuation_guards(
+        ctx: Context<AdminAsset>,
+        deviation_limit_bps: u16,
+        band_margin_bps: u16,
+        corporate_action_threshold_bps: u16,
+    ) -> Result<()> {
+        instructions::asset_admin::handle_set_valuation_guards(
+            ctx,
+            deviation_limit_bps,
+            band_margin_bps,
+            corporate_action_threshold_bps,
+        )
+    }
+
+    /// Anyone: record the mint's effective multiplier and open the
+    /// `CORPORATE_ACTION` window on a change above the asset's threshold.
+    pub fn refresh_asset(ctx: Context<RefreshAsset>) -> Result<()> {
+        instructions::valuation::handle_refresh_asset(ctx)
+    }
+
+    /// Read-only: value every collateral position of a margin account and
+    /// return the result with `set_return_data`. Remaining accounts: one
+    /// `(asset, mint)` pair per non-empty position, in slot order.
+    pub fn view_collateral(ctx: Context<ViewCollateral>) -> Result<()> {
+        instructions::valuation::handle_view_collateral(ctx)
     }
 
     /// Anyone: reallocate a version 1 margin account to the current layout.

@@ -214,8 +214,30 @@ pub struct Asset {
     pub event_windows: [TimeWindow; MAX_EVENT_WINDOWS],
     pub event_window_count: u8,
     /// No new borrowing inside it (spec 4.5 `CORPORATE_ACTION`). `{0, 0}` = none.
+    /// Admin-set, for actions announced in advance; the detected window is below.
     pub corporate_action: TimeWindow,
     pub bump: u8,
+    // Valuation slice, appended 2026-12-02 (nothing deployed held the old layout).
+    /// Effective ScaledUiAmount multiplier the program last recorded,
+    /// `floor(m * 10^12)`; set at listing, updated by `refresh_asset`.
+    pub last_multiplier: u64,
+    /// End (unix seconds, exclusive) of the detected `CORPORATE_ACTION`
+    /// window: 24 hours after a multiplier change above
+    /// `corporate_action_threshold_bps` takes effect. 0 = none.
+    pub corporate_action_until: i64,
+    /// While `now < corporate_action_until`, positions are valued at the lower
+    /// of this and the effective multiplier (the lower of the two multipliers
+    /// around the change), `floor(m * 10^12)`.
+    pub corporate_action_multiplier: u64,
+    /// Mark-to-index deviation above which borrowing freezes, bps of the index (default 100).
+    pub deviation_limit_bps: u16,
+    /// Band saturated when the mark is within this many bps of the last
+    /// known index from either band edge (default 50).
+    pub band_margin_bps: u16,
+    /// A multiplier change strictly above this many bps of the previous value
+    /// is a corporate action (default 100 = 1%); smaller changes only update
+    /// `last_multiplier`.
+    pub corporate_action_threshold_bps: u16,
 }
 
 /// NYSE full closures and 13:00 early closes for one pool's exit clock.

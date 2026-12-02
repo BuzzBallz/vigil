@@ -6486,11 +6486,13 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-lang-idl",
+ "flate2",
  "litesvm",
  "phoenix-cpi",
  "phoenix-rise-accounts",
  "phoenix-rise-ix",
  "phoenix-rise-litesvm-test",
+ "phoenix-rise-math",
  "serde_json",
  "sha2 0.10.9",
  "solana-account 4.3.2",

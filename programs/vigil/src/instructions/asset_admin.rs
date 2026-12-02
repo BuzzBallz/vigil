@@ -4,11 +4,14 @@
 
 use anchor_lang::prelude::*;
 
-use crate::constants::{ASSET_SEED, MAX_EVENT_WINDOWS, POOL_SEED};
+use crate::constants::{
+    ASSET_SEED, BPS, DEFAULT_BAND_MARGIN_BPS, DEFAULT_CORPORATE_ACTION_THRESHOLD_BPS,
+    DEFAULT_DEVIATION_LIMIT_BPS, MAX_EVENT_WINDOWS, POOL_SEED,
+};
 use crate::error::VigilError;
 use crate::events::{
     AssetConfigSet, AssetListed, CorporateActionWindowSet, EventWindowsPruned, EventWindowsSet,
-    RiskParamsUpdated, WeightTableSet,
+    RiskParamsUpdated, ValuationGuardsSet, WeightTableSet,
 };
 use crate::registry::{
     prune_expired, validate_corporate_action, validate_event_windows, validate_weight_table,
@@ -16,7 +19,7 @@ use crate::registry::{
 use crate::state::{
     Asset, AssetClass, AssetStatus, PerpLink, Pool, TimeWindow, ValuationKind, WeightTable,
 };
-use crate::token_ext::parse_mint;
+use crate::token_ext::{effective_multiplier, parse_mint};
 
 /// Legacy SPL Token and Token-2022, the two programs an asset may use.
 pub const SPL_TOKEN_ID: Pubkey = anchor_spl::token::ID;
@@ -100,6 +103,15 @@ pub fn handle_list_asset(ctx: Context<ListAsset>, params: ListAssetParams) -> Re
     asset.event_window_count = 0;
     asset.corporate_action = TimeWindow::default();
     asset.bump = ctx.bumps.asset;
+    // Baseline of the corporate-action rule: the multiplier in force at listing.
+    let now = Clock::get()?.unix_timestamp;
+    asset.last_multiplier = effective_multiplier(info.scaled_ui_amount.as_ref(), now)
+        .ok_or(error!(VigilError::InvalidMultiplier))?;
+    asset.corporate_action_until = 0;
+    asset.corporate_action_multiplier = 0;
+    asset.deviation_limit_bps = DEFAULT_DEVIATION_LIMIT_BPS;
+    asset.band_margin_bps = DEFAULT_BAND_MARGIN_BPS;
+    asset.corporate_action_threshold_bps = DEFAULT_CORPORATE_ACTION_THRESHOLD_BPS;
 
     emit!(AssetListed {
         pool: pool_key,
@@ -223,6 +235,34 @@ pub fn handle_set_corporate_action_window(
         asset: asset_key,
         start: window.start,
         end: window.end,
+    });
+    Ok(())
+}
+
+/// Set the asset's valuation guards: mark-to-index deviation limit, band
+/// margin, corporate-action threshold, each in bps and at most 10,000.
+pub fn handle_set_valuation_guards(
+    ctx: Context<AdminAsset>,
+    deviation_limit_bps: u16,
+    band_margin_bps: u16,
+    corporate_action_threshold_bps: u16,
+) -> Result<()> {
+    require!(
+        deviation_limit_bps <= BPS
+            && band_margin_bps <= BPS
+            && corporate_action_threshold_bps <= BPS,
+        VigilError::InvalidValuationGuard
+    );
+    let asset_key = ctx.accounts.asset.key();
+    let asset = &mut ctx.accounts.asset;
+    asset.deviation_limit_bps = deviation_limit_bps;
+    asset.band_margin_bps = band_margin_bps;
+    asset.corporate_action_threshold_bps = corporate_action_threshold_bps;
+    emit!(ValuationGuardsSet {
+        asset: asset_key,
+        deviation_limit_bps,
+        band_margin_bps,
+        corporate_action_threshold_bps,
     });
     Ok(())
 }

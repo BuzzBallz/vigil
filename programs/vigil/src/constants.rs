@@ -85,3 +85,21 @@ pub const MULTIPLIER_SCALE: u64 = 1_000_000_000_000;
 /// The `PRE` overlay: this many seconds before a session boundary, the lower
 /// of the current and the next session's weights applies (spec 4.4, 4.5).
 pub const PRE_WINDOW_SECONDS: i64 = 15 * 60;
+
+// ---------------------------------------------------------------------------
+// Valuation (P05, P06 two clocks and CORPORATE_ACTION), added 2026-12-02.
+// ---------------------------------------------------------------------------
+
+/// An oracle spot write older than this many slots is not counted (Phoenix's
+/// own `stale_threshold` on every equity perp, research wave 2).
+pub const ORACLE_STALE_SLOTS: u64 = 50;
+/// Fresh oracle writes the index needs; fewer and the price is stale.
+pub const MIN_FRESH_ORACLES: usize = 3;
+/// Length of the detected `CORPORATE_ACTION` window after a change takes effect.
+pub const CORPORATE_ACTION_SECONDS: i64 = 24 * 60 * 60;
+/// Default `Asset::deviation_limit_bps`.
+pub const DEFAULT_DEVIATION_LIMIT_BPS: u16 = 100;
+/// Default `Asset::band_margin_bps`.
+pub const DEFAULT_BAND_MARGIN_BPS: u16 = 50;
+/// Default `Asset::corporate_action_threshold_bps` (1%: a split, not a dividend).
+pub const DEFAULT_CORPORATE_ACTION_THRESHOLD_BPS: u16 = 100;

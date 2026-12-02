@@ -1609,7 +1609,7 @@ fn account_sizes_are_the_ones_the_interface_documents() {
         [
             ("Pool", 322),
             ("MarginAccount", 510),
-            ("Asset", 478),
+            ("Asset", 508),
             ("Calendar", 311),
             ("Allowed", 73),
         ]

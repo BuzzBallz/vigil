@@ -12,10 +12,16 @@
 
 pub mod ids;
 pub mod ix;
+pub mod perp_asset_map;
 pub mod trader;
 
 pub use ids::*;
 pub use ix::{IocOrder, SelfTradeBehavior, Side, TraderIndex};
+pub use perp_asset_map::{
+    decode_perp_entry, perp_asset_map_slots_used, PerpAssetMapError, PerpPriceEntry, TicksAtSlot,
+    ASSET_FLAG_AFTER_HOURS, ASSET_FLAG_COMMODITY, ASSET_FLAG_REOPEN, PERP_ASSET_MAP_DISCRIMINANT,
+    PERP_ASSET_MAP_ENTRY_LEN, PERP_ASSET_MAP_HEADER_LEN, PERP_ASSET_MAP_LEN,
+};
 pub use trader::{
     decode_trader_header, find_trader_account, TraderHeader, TraderHeaderError,
     CAPABILITY_CAN_DEPOSIT, CAPABILITY_CAN_PLACE_LIMIT, CAPABILITY_CAN_PLACE_MARKET,

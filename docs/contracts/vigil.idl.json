@@ -1979,6 +1979,60 @@
       "args": []
     },
     {
+      "name": "refresh_asset",
+      "docs": [
+        "Anyone: record the mint's effective multiplier and open the",
+        "`CORPORATE_ACTION` window on a change above the asset's threshold."
+      ],
+      "discriminator": [
+        31,
+        207,
+        239,
+        157,
+        30,
+        209,
+        66,
+        55
+      ],
+      "accounts": [
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "asset.pool",
+                "account": "Asset"
+              },
+              {
+                "kind": "account",
+                "path": "asset.mint",
+                "account": "Asset"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "asset"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "replace_calendar",
       "docs": [
         "Admin: replace the calendar's coverage and dates."
@@ -2606,6 +2660,98 @@
       ]
     },
     {
+      "name": "set_valuation_guards",
+      "docs": [
+        "Admin: an asset's valuation guards (mark-to-index deviation limit, band",
+        "margin, corporate-action threshold), in bps."
+      ],
+      "discriminator": [
+        12,
+        231,
+        35,
+        155,
+        146,
+        28,
+        98,
+        192
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "asset.mint",
+                "account": "Asset"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "deviation_limit_bps",
+          "type": "u16"
+        },
+        {
+          "name": "band_margin_bps",
+          "type": "u16"
+        },
+        {
+          "name": "corporate_action_threshold_bps",
+          "type": "u16"
+        }
+      ]
+    },
+    {
       "name": "set_weight_table",
       "docs": [
         "Admin: an asset's weight table, under a published risk-parameters version and hash."
@@ -2704,6 +2850,109 @@
           }
         }
       ]
+    },
+    {
+      "name": "view_collateral",
+      "docs": [
+        "Read-only: value every collateral position of a margin account and",
+        "return the result with `set_return_data`. Remaining accounts: one",
+        "`(asset, mint)` pair per non-empty position, in slot order."
+      ],
+      "discriminator": [
+        124,
+        188,
+        148,
+        201,
+        44,
+        58,
+        178,
+        109
+      ],
+      "accounts": [
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account",
+            "calendar"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "calendar",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  108,
+                  101,
+                  110,
+                  100,
+                  97,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "perp_asset_map",
+          "docs": [
+            "handler checks the discriminant and decodes one entry per position."
+          ]
+        }
+      ],
+      "args": []
     },
     {
       "name": "withdraw_collateral",
@@ -3104,6 +3353,19 @@
       ]
     },
     {
+      "name": "MultiplierRefreshed",
+      "discriminator": [
+        82,
+        16,
+        1,
+        61,
+        121,
+        103,
+        109,
+        150
+      ]
+    },
+    {
       "name": "OwnerAllowed",
       "discriminator": [
         144,
@@ -3205,6 +3467,19 @@
         251,
         71,
         37
+      ]
+    },
+    {
+      "name": "ValuationGuardsSet",
+      "discriminator": [
+        242,
+        233,
+        133,
+        96,
+        53,
+        248,
+        210,
+        96
       ]
     },
     {
@@ -3566,6 +3841,31 @@
       "code": 6068,
       "name": "InvalidMultiplier",
       "msg": "The mint's ScaledUiAmount multiplier is not a positive finite number"
+    },
+    {
+      "code": 6069,
+      "name": "PerpAssetMapInvalid",
+      "msg": "Account is not Phoenix's perp asset map recorded in the pool"
+    },
+    {
+      "code": 6070,
+      "name": "PerpEntryInvalid",
+      "msg": "The asset's perp entry is out of range, tombstoned or not a perp"
+    },
+    {
+      "code": 6071,
+      "name": "PerpLinkMismatch",
+      "msg": "The perp entry's index or orderbook does not match the asset's perp link"
+    },
+    {
+      "code": 6072,
+      "name": "ValuationAccountsMismatch",
+      "msg": "Remaining accounts are not one (asset, mint) pair per collateral position, in order"
+    },
+    {
+      "code": 6073,
+      "name": "InvalidValuationGuard",
+      "msg": "A valuation guard is above 10,000 bps"
     }
   ],
   "types": [
@@ -3712,7 +4012,8 @@
           {
             "name": "corporate_action",
             "docs": [
-              "No new borrowing inside it (spec 4.5 `CORPORATE_ACTION`). `{0, 0}` = none."
+              "No new borrowing inside it (spec 4.5 `CORPORATE_ACTION`). `{0, 0}` = none.",
+              "Admin-set, for actions announced in advance; the detected window is below."
             ],
             "type": {
               "defined": {
@@ -3723,6 +4024,56 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "last_multiplier",
+            "docs": [
+              "Effective ScaledUiAmount multiplier the program last recorded,",
+              "`floor(m * 10^12)`; set at listing, updated by `refresh_asset`."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "corporate_action_until",
+            "docs": [
+              "End (unix seconds, exclusive) of the detected `CORPORATE_ACTION`",
+              "window: 24 hours after a multiplier change above",
+              "`corporate_action_threshold_bps` takes effect. 0 = none."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "corporate_action_multiplier",
+            "docs": [
+              "While `now < corporate_action_until`, positions are valued at the lower",
+              "of this and the effective multiplier (the lower of the two multipliers",
+              "around the change), `floor(m * 10^12)`."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "deviation_limit_bps",
+            "docs": [
+              "Mark-to-index deviation above which borrowing freezes, bps of the index (default 100)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "band_margin_bps",
+            "docs": [
+              "Band saturated when the mark is within this many bps of the last",
+              "known index from either band edge (default 50)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "corporate_action_threshold_bps",
+            "docs": [
+              "A multiplier change strictly above this many bps of the previous value",
+              "is a corporate action (default 100 = 1%); smaller changes only update",
+              "`last_multiplier`."
+            ],
+            "type": "u16"
           }
         ]
       }
@@ -4351,6 +4702,39 @@
       }
     },
     {
+      "name": "MultiplierRefreshed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "multiplier",
+            "docs": [
+              "Effective multiplier now, `floor(m * 10^12)` (the new `last_multiplier`)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "corporate_action_until",
+            "docs": [
+              "`corporate_action_until` after the refresh (0 = none)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "corporate_action_multiplier",
+            "docs": [
+              "`corporate_action_multiplier` after the refresh."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "OrderSide",
       "docs": [
         "Order side, as an instruction argument."
@@ -4717,6 +5101,30 @@
           {
             "name": "usdc_amount",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ValuationGuardsSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "deviation_limit_bps",
+            "type": "u16"
+          },
+          {
+            "name": "band_margin_bps",
+            "type": "u16"
+          },
+          {
+            "name": "corporate_action_threshold_bps",
+            "type": "u16"
           }
         ]
       }

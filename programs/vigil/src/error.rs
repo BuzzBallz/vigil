@@ -145,6 +145,17 @@ pub enum VigilError {
     CalendarNotCovered,
     #[msg("The mint's ScaledUiAmount multiplier is not a positive finite number")]
     InvalidMultiplier,
+    // Added with valuation (PerpAssetMap read, guards, view), 2026-12-02. Append only.
+    #[msg("Account is not Phoenix's perp asset map recorded in the pool")]
+    PerpAssetMapInvalid,
+    #[msg("The asset's perp entry is out of range, tombstoned or not a perp")]
+    PerpEntryInvalid,
+    #[msg("The perp entry's index or orderbook does not match the asset's perp link")]
+    PerpLinkMismatch,
+    #[msg("Remaining accounts are not one (asset, mint) pair per collateral position, in order")]
+    ValuationAccountsMismatch,
+    #[msg("A valuation guard is above 10,000 bps")]
+    InvalidValuationGuard,
 }
 
 impl From<crate::sessions::SessionError> for VigilError {

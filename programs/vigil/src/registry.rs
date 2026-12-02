@@ -1,26 +1,32 @@
-//! Pure rules of the registry: weight-table invariants, the weight lookup the
-//! health engine calls, event windows, calendar validation.
+//! Pure rules of the registry: weight-table invariants, the bracketed credit
+//! function the health engine calls, event windows, calendar validation.
 //!
 //! Nothing here touches an account; the instructions call these functions
-//! on the data they are about to write, and the health engine (P07) will call
-//! [`Asset::weight_bps`] / [`weight_for_rows`] on data it has read.
+//! on the data they are about to write, and valuation (`crate::valuation`)
+//! calls [`credit_for_rows`] / [`hedged_weight_for_rows`] on data it has read.
+//!
+//! ## Bracketed size tiers (spec 4.4, decision of 2 Dec)
+//!
+//! Each slice of a position's unhedged value takes the weight of its own
+//! tier, as in a tax schedule: `[0, t0)` at tier 0, `[t0, t1)` at tier 1,
+//! the rest at tier 2. The credit of a row is
+//! `floor((w0 * s0 + w1 * s1 + w2 * s2) / 10_000)` in micro-USD, one floor
+//! for the whole sum, so a rounding never raises it; it is non-decreasing in
+//! the value, never above it, and one more micro-USD of value adds at most
+//! one micro-USD of credit. Across a [`RowSet`] the credit is the minimum
+//! over the rows, which keeps all three properties.
 //!
 //! ## The two-clock seam
 //!
-//! The applicable weight is the **lowest** over a set of rows ([`RowSet`]).
-//! [`exit_clock_rows`] fills that set from the exit clock alone: the current
-//! session's row, the next session's row inside the `PRE` window, and `EVENT`
-//! while an event window is open. The valuation slice (P05) reads Phoenix's
-//! price regime and adds rows to the same set (spec 4.5: when the two clocks
-//! disagree the most conservative row applies, e.g. `Row::Weekend` while
-//! Phoenix prices internally), then calls [`weight_for_rows`]. Borrow freezes
-//! (two-clock disagreement, `CORPORATE_ACTION`, pause switches) are decisions
-//! of the borrowing slice and are not weights.
+//! The applicable rows form a [`RowSet`]. [`exit_clock_rows`] fills it from
+//! the exit clock alone: the current session's row, the next session's row
+//! inside the `PRE` window, and `EVENT` while an event window is open.
+//! `valuation::combine_clocks` adds Phoenix's price regime (spec 4.5).
 
 use crate::constants::{BPS, MAX_CALENDAR_CLOSURES, MAX_CALENDAR_EARLY_CLOSES, MAX_EVENT_WINDOWS};
 use crate::error::VigilError;
 use crate::sessions::{is_weekend, CalendarView, Session, SessionState};
-use crate::state::{Asset, Calendar, TimeWindow, WeightPair, WeightTable};
+use crate::state::{Asset, Calendar, TimeWindow, WeightPair, WeightRow, WeightTable};
 
 /// Row of the weight table, in storage order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,6 +87,11 @@ impl RowSet {
         Self(self.0 | 1 << row as u8)
     }
 
+    #[must_use]
+    pub fn union(self, other: RowSet) -> Self {
+        Self(self.0 | other.0)
+    }
+
     pub fn contains(&self, row: Row) -> bool {
         self.0 & (1 << row as u8) != 0
     }
@@ -102,22 +113,39 @@ pub fn exit_clock_rows(state: &SessionState, event_active: bool) -> RowSet {
     rows
 }
 
-/// Size tier of a value: 0 below the first threshold, 1 below the second, else 2.
-pub fn size_tier(table: &WeightTable, value_usd: u64) -> usize {
-    if value_usd < table.size_thresholds_usd[0] {
-        0
-    } else if value_usd < table.size_thresholds_usd[1] {
-        1
-    } else {
-        2
+/// Credit in micro-USD of `value_usd` (micro-USD) under one row, bracketed
+/// by size tier (see the module doc). A weight above 10,000 bps is read as
+/// 10,000 and a second threshold below the first as equal to it, so even a
+/// table that skipped validation never yields credit above the value.
+pub fn bracket_credit(table: &WeightTable, row: &WeightRow, value_usd: u64, level: Level) -> u64 {
+    let t0 = table.size_thresholds_usd[0];
+    let t1 = table.size_thresholds_usd[1].max(t0);
+    let slices = [
+        value_usd.min(t0),
+        value_usd.min(t1).saturating_sub(t0),
+        value_usd.saturating_sub(t1),
+    ];
+    let mut weighted: u128 = 0;
+    for (slice, pair) in slices.iter().zip(row.tiers.iter()) {
+        let w = u128::from(pair.get(level).min(BPS));
+        // slice < 2^64, w <= 10^4 < 2^14: each product < 2^78, the sum of three < 2^80.
+        weighted += u128::from(*slice) * w;
     }
+    // weighted <= value * 10_000, so the quotient fits in a u64.
+    u64::try_from(weighted / u128::from(BPS)).unwrap_or(value_usd)
 }
 
-/// Unhedged weight in bps: the size tier of `value_usd` (micro-USD), the
-/// lowest weight over `rows`. An empty set gives 0 (no credit).
-pub fn weight_for_rows(table: &WeightTable, rows: RowSet, value_usd: u64, level: Level) -> u16 {
-    let tier = size_tier(table, value_usd);
-    lowest(table, rows, |row| row.tiers[tier].get(level))
+/// Bracketed credit in micro-USD: the minimum of [`bracket_credit`] over
+/// `rows`. An empty set gives 0 (no credit).
+pub fn credit_for_rows(table: &WeightTable, rows: RowSet, value_usd: u64, level: Level) -> u64 {
+    let mut out: Option<u64> = None;
+    for row in Row::ALL {
+        if rows.contains(row) {
+            let c = bracket_credit(table, &table.rows[row as usize], value_usd, level);
+            out = Some(out.map_or(c, |current| current.min(c)));
+        }
+    }
+    out.unwrap_or(0)
 }
 
 /// `w_hedged` in bps: the lowest over `rows`. An empty set gives 0.
@@ -149,20 +177,22 @@ impl Asset {
             .any(|window| window.contains(ts))
     }
 
-    /// True while the admin-set corporate-action window contains `ts`.
+    /// True while the admin-set corporate-action window contains `ts`
+    /// (announced actions; the detected window is `corporate_action_until`).
     pub fn corporate_action_active(&self, ts: i64) -> bool {
         self.corporate_action.contains(ts)
     }
 
-    /// The weight the health engine applies to this asset's unhedged value:
-    /// `(asset, session state, value in USD, level) -> bps`, with the size
-    /// tier, `EVENT` and `PRE` applied (exit clock only; see the module doc).
-    pub fn weight_bps(&self, state: &SessionState, value_usd: u64, level: Level) -> u16 {
+    /// Bracketed credit of this asset's unhedged value under the exit clock
+    /// alone: `(asset, session state, value in micro-USD, level) -> micro-USD`,
+    /// with `EVENT` and `PRE` applied. Valuation adds Phoenix's clock
+    /// (`valuation::value_position`).
+    pub fn credit(&self, state: &SessionState, value_usd: u64, level: Level) -> u64 {
         let rows = exit_clock_rows(state, self.event_active(state.ts));
-        weight_for_rows(&self.weights, rows, value_usd, level)
+        credit_for_rows(&self.weights, rows, value_usd, level)
     }
 
-    /// `w_hedged` under the same rows as [`Asset::weight_bps`].
+    /// `w_hedged` under the same rows as [`Asset::credit`].
     pub fn hedged_weight_bps(&self, state: &SessionState, level: Level) -> u16 {
         let rows = exit_clock_rows(state, self.event_active(state.ts));
         hedged_weight_for_rows(&self.weights, rows, level)
@@ -380,7 +410,6 @@ impl Calendar {
 mod tests {
     use super::*;
     use crate::sessions::days_from_civil;
-    use crate::state::WeightRow;
 
     fn pair(initial: u16, maintenance: u16) -> WeightPair {
         WeightPair {
@@ -474,38 +503,152 @@ mod tests {
         }
     }
 
+    /// Credit of 10,000 micro-USD, inside tier 0 of `table()`: numerically
+    /// the tier-0 weight in bps. The single-weight lookup these tests were
+    /// written against was replaced by the bracketed credit (2 Dec); the
+    /// expected numbers are unchanged.
+    const UNIT: u64 = 10_000;
+
     #[test]
-    fn the_size_tier_follows_the_thresholds() {
+    fn brackets_apply_each_tier_to_its_own_slice() {
         let t = table();
         let rows = RowSet::single(Row::Open);
-        assert_eq!(weight_for_rows(&t, rows, 0, Level::Initial), 8000);
+        let c = |v: u64, level| credit_for_rows(&t, rows, v, level);
+        // Tier 0 only: 80%.
+        assert_eq!(c(0, Level::Initial), 0);
+        assert_eq!(c(UNIT, Level::Initial), 8000);
+        assert_eq!(c(99_999_999_999, Level::Initial), 79_999_999_999);
+        // $100,000 exactly: all of it in tier 0 (the old lookup gave 75% here).
+        assert_eq!(c(100_000_000_000, Level::Initial), 80_000_000_000);
+        // $100,000 + 1: the extra micro-USD at 75% rounds the sum down.
+        assert_eq!(c(100_000_000_001, Level::Initial), 80_000_000_000);
+        // $1M: 80% of the first $100k + 75% of the next $900k.
         assert_eq!(
-            weight_for_rows(&t, rows, 99_999_999_999, Level::Initial),
-            8000
+            c(1_000_000_000_000, Level::Initial),
+            80_000_000_000 + 675_000_000_000
+        );
+        // $2M: + 70% of the last $1M; maintenance is 500 bps higher per tier.
+        assert_eq!(
+            c(2_000_000_000_000, Level::Initial),
+            80_000_000_000 + 675_000_000_000 + 700_000_000_000
         );
         assert_eq!(
-            weight_for_rows(&t, rows, 100_000_000_000, Level::Initial),
-            7500
+            c(2_000_000_000_000, Level::Maintenance),
+            85_000_000_000 + 720_000_000_000 + 750_000_000_000
         );
+        // No overflow at the top of the range, and never above the value.
+        assert!(c(u64::MAX, Level::Maintenance) < u64::MAX / 10_000 * 8_500 + 1);
         assert_eq!(
-            weight_for_rows(&t, rows, 999_999_999_999, Level::Maintenance),
-            8000
+            credit_for_rows(&t, RowSet::default(), UNIT, Level::Initial),
+            0
         );
-        assert_eq!(
-            weight_for_rows(&t, rows, 1_000_000_000_000, Level::Initial),
-            7000
-        );
-        assert_eq!(
-            weight_for_rows(&t, rows, u64::MAX, Level::Maintenance),
-            7500
-        );
+    }
+
+    /// Deterministic xorshift for the property tests.
+    fn rng(state: &mut u64) -> u64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *state
+    }
+
+    /// A random table that passes `validate_weight_table`.
+    fn random_table(state: &mut u64) -> WeightTable {
+        let mut t = WeightTable {
+            size_thresholds_usd: [0, 0],
+            ..Default::default()
+        };
+        let t0 = 1 + rng(state) % 1_000_000_000_000;
+        t.size_thresholds_usd = [t0, t0 + 1 + rng(state) % 10_000_000_000_000];
+        for row in t.rows.iter_mut() {
+            let mut prev_i = (rng(state) % 10_001) as u16;
+            let mut prev_m = prev_i + (rng(state) % u64::from(BPS - prev_i + 1)) as u16;
+            for cell in row.tiers.iter_mut() {
+                *cell = pair(prev_i, prev_m);
+                let i = (rng(state) % (u64::from(prev_i) + 1)) as u16;
+                let m = i.max((rng(state) % (u64::from(prev_m) + 1)) as u16);
+                prev_i = i;
+                prev_m = m.max(i);
+            }
+            row.hedged = pair(BPS, BPS);
+        }
+        assert_eq!(validate_weight_table(&t), Ok(()));
+        t
+    }
+
+    fn random_rows(state: &mut u64) -> RowSet {
+        let mut rows = RowSet::default();
+        for row in Row::ALL {
+            if rng(state).is_multiple_of(2) {
+                rows = rows.with(row);
+            }
+        }
+        if rows.is_empty() {
+            rows = RowSet::single(Row::Weekend);
+        }
+        rows
+    }
+
+    #[test]
+    fn credit_properties_hold_on_random_tables() {
+        let mut state = 0x2545_F491_4F6C_DD1Du64;
+        for _ in 0..3_000 {
+            let t = random_table(&mut state);
+            let rows = random_rows(&mut state);
+            let level = if rng(&mut state).is_multiple_of(2) {
+                Level::Initial
+            } else {
+                Level::Maintenance
+            };
+            // Values around the thresholds and at random.
+            let [t0, t1] = t.size_thresholds_usd;
+            let mut values = vec![0, 1, t0 - 1, t0, t0 + 1, t1 - 1, t1, t1 + 1, u64::MAX - 1];
+            for _ in 0..8 {
+                values.push(rng(&mut state) % (t1 * 3));
+            }
+            for v in values {
+                let c = credit_for_rows(&t, rows, v, level);
+                let next = credit_for_rows(&t, rows, v + 1, level);
+                assert!(c <= v, "credit above value");
+                assert!(next >= c, "credit fell when value rose");
+                assert!(next - c <= 1, "marginal credit above one");
+                // A larger step is monotone too.
+                let far = v.saturating_add(rng(&mut state) % t1);
+                assert!(credit_for_rows(&t, rows, far, level) >= c);
+            }
+        }
+    }
+
+    #[test]
+    fn equal_tier_weights_give_the_old_single_weight_result() {
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        for _ in 0..5_000 {
+            let mut t = random_table(&mut state);
+            for row in t.rows.iter_mut() {
+                let w = row.tiers[0];
+                row.tiers = [w; 3];
+            }
+            let rows = random_rows(&mut state);
+            let v = rng(&mut state) >> (rng(&mut state) % 64);
+            for level in [Level::Initial, Level::Maintenance] {
+                // The old lookup: one weight w for the whole value, floor(v * w / 10^4).
+                let w = Row::ALL
+                    .iter()
+                    .filter(|r| rows.contains(**r))
+                    .map(|r| t.rows[*r as usize].tiers[0].get(level))
+                    .min()
+                    .unwrap();
+                let old = (u128::from(v) * u128::from(w) / u128::from(BPS)) as u64;
+                assert_eq!(credit_for_rows(&t, rows, v, level), old);
+            }
+        }
     }
 
     #[test]
     fn pre_takes_the_lower_of_the_two_sessions() {
         let t = table();
         let w =
-            |s: SessionState| weight_for_rows(&t, exit_clock_rows(&s, false), 0, Level::Initial);
+            |s: SessionState| credit_for_rows(&t, exit_clock_rows(&s, false), UNIT, Level::Initial);
         // Falling: OPEN (8000) before WEEKEND (5000).
         assert_eq!(w(state(Session::Open, Session::Weekend, false)), 8000);
         assert_eq!(w(state(Session::Open, Session::Weekend, true)), 5000);
@@ -518,12 +661,12 @@ mod tests {
     fn event_takes_the_lower_of_the_event_and_session_rows() {
         let t = table();
         let rows = exit_clock_rows(&state(Session::Open, Session::Extended, false), true);
-        assert_eq!(weight_for_rows(&t, rows, 0, Level::Initial), 4000);
+        assert_eq!(credit_for_rows(&t, rows, UNIT, Level::Initial), 4000);
         // An event row above the session row does not raise the weight.
         let mut t2 = t;
         t2.rows[Row::Event as usize] = t2.rows[Row::Open as usize];
         let rows = exit_clock_rows(&state(Session::Weekend, Session::Night, false), true);
-        assert_eq!(weight_for_rows(&t2, rows, 0, Level::Initial), 5000);
+        assert_eq!(credit_for_rows(&t2, rows, UNIT, Level::Initial), 5000);
         // Hedged weights follow the same rows.
         let mut t3 = t;
         t3.rows[Row::Event as usize].hedged = pair(9000, 9100);
@@ -561,18 +704,24 @@ mod tests {
             event_window_count: 1,
             corporate_action: TimeWindow::default(),
             bump: 0,
+            last_multiplier: crate::constants::MULTIPLIER_SCALE,
+            corporate_action_until: 0,
+            corporate_action_multiplier: 0,
+            deviation_limit_bps: 100,
+            band_margin_bps: 50,
+            corporate_action_threshold_bps: 100,
         };
         asset.event_windows[0] = TimeWindow {
             start: 1_000,
             end: 1_500,
         };
         let s = state(Session::Open, Session::Extended, false);
-        assert_eq!(asset.weight_bps(&s, 0, Level::Initial), 4000);
+        assert_eq!(asset.credit(&s, UNIT, Level::Initial), 4000);
         let later = SessionState { ts: 1_500, ..s };
-        assert_eq!(asset.weight_bps(&later, 0, Level::Initial), 8000);
+        assert_eq!(asset.credit(&later, UNIT, Level::Initial), 8000);
         // A window beyond the count is ignored.
         asset.event_window_count = 0;
-        assert_eq!(asset.weight_bps(&s, 0, Level::Initial), 8000);
+        assert_eq!(asset.credit(&s, UNIT, Level::Initial), 8000);
         assert_eq!(asset.hedged_weight_bps(&s, Level::Initial), 9500);
     }
 

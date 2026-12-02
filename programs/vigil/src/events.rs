@@ -183,3 +183,22 @@ pub struct CollateralWithdrawn {
     /// The position after the withdrawal.
     pub position: u64,
 }
+
+#[event]
+pub struct ValuationGuardsSet {
+    pub asset: Pubkey,
+    pub deviation_limit_bps: u16,
+    pub band_margin_bps: u16,
+    pub corporate_action_threshold_bps: u16,
+}
+
+#[event]
+pub struct MultiplierRefreshed {
+    pub asset: Pubkey,
+    /// Effective multiplier now, `floor(m * 10^12)` (the new `last_multiplier`).
+    pub multiplier: u64,
+    /// `corporate_action_until` after the refresh (0 = none).
+    pub corporate_action_until: i64,
+    /// `corporate_action_multiplier` after the refresh.
+    pub corporate_action_multiplier: u64,
+}

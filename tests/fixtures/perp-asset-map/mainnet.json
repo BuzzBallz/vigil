@@ -1,0 +1,350 @@
+{
+ "address": "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+ "api": "https://perp-api.phoenix.trade",
+ "api_mark_price": {
+  "AAPL": {
+   "markPrice": {
+    "price": 352.81,
+    "slot": 476510956
+   },
+   "slot": 476510957,
+   "slotIndex": 250,
+   "symbol": "AAPL"
+  },
+  "CRCL": {
+   "markPrice": {
+    "price": 48.837,
+    "slot": 476510968
+   },
+   "slot": 476510968,
+   "slotIndex": 167,
+   "symbol": "CRCL"
+  },
+  "GOOGL": {
+   "markPrice": {
+    "price": 296.07,
+    "slot": 476510960
+   },
+   "slot": 476510960,
+   "slotIndex": 472,
+   "symbol": "GOOGL"
+  },
+  "META": {
+   "markPrice": {
+    "price": 644.22,
+    "slot": 476510960
+   },
+   "slot": 476510963,
+   "slotIndex": 188,
+   "symbol": "META"
+  },
+  "MU": {
+   "markPrice": {
+    "price": 712.0,
+    "slot": 476510966
+   },
+   "slot": 476510966,
+   "slotIndex": 265,
+   "symbol": "MU"
+  },
+  "NVDA": {
+   "markPrice": {
+    "price": 152.92,
+    "slot": 476510946
+   },
+   "slot": 476510947,
+   "slotIndex": 252,
+   "symbol": "NVDA"
+  },
+  "QQQ": {
+   "markPrice": {
+    "price": 663.73,
+    "slot": 476510952
+   },
+   "slot": 476510955,
+   "slotIndex": 409,
+   "symbol": "QQQ"
+  },
+  "SPY": {
+   "markPrice": {
+    "price": 737.02,
+    "slot": 476510952
+   },
+   "slot": 476510953,
+   "slotIndex": 283,
+   "symbol": "SPY"
+  },
+  "TSLA": {
+   "markPrice": {
+    "price": 418.76,
+    "slot": 476510949
+   },
+   "slot": 476510950,
+   "slotIndex": 320,
+   "symbol": "TSLA"
+  }
+ },
+ "api_market": {
+  "AAPL": {
+   "assetId": 40,
+   "baseLotsDecimals": 3,
+   "commodityMetadata": {
+    "afterHoursRadius": {
+     "decimals": 3,
+     "ui": "0.000",
+     "value": 0
+    },
+    "isAfterHours": false,
+    "isCommodity": true,
+    "isReopen": false,
+    "status": "active"
+   },
+   "marketPubkey": "5pheia5Tou27SJnJjQdrRUMpbWmXF5jU7cXMLBt8upzz",
+   "marketStatus": "active",
+   "openInterestCapBaseLots": "10320000",
+   "splinePubkey": "DAc9d2y8M2Bc2KuN2VRUWdBWN8idBfJF9Z9gS57eVASq",
+   "statsSnapshot": {
+    "cumulativeFundingRate": "10731",
+    "fundingStartIntervalTimestamp": "1796202000",
+    "openInterestBaseLots": "207806",
+    "slot": 476510982,
+    "slotIndex": 11
+   },
+   "symbol": "AAPL",
+   "tickSize": 10
+  },
+  "CRCL": {
+   "assetId": 52,
+   "baseLotsDecimals": 2,
+   "commodityMetadata": {
+    "afterHoursRadius": {
+     "decimals": 4,
+     "ui": "0.0000",
+     "value": 0
+    },
+    "isAfterHours": false,
+    "isCommodity": true,
+    "isReopen": false,
+    "status": "active"
+   },
+   "marketPubkey": "8qaFds6uMGjCDwWRZE5qD1JzCEzBdR2RSd1tiB8HHTyX",
+   "marketStatus": "active",
+   "openInterestCapBaseLots": "4547000",
+   "splinePubkey": "8JpiZDSBJwoHh1HAr8AggDmrFT6vzwrvyi1wM8evcr4U",
+   "statsSnapshot": {
+    "cumulativeFundingRate": "59596",
+    "fundingStartIntervalTimestamp": "1796202000",
+    "openInterestBaseLots": "86990",
+    "slot": 476510994,
+    "slotIndex": 246
+   },
+   "symbol": "CRCL",
+   "tickSize": 10
+  },
+  "GOOGL": {
+   "assetId": 43,
+   "baseLotsDecimals": 3,
+   "commodityMetadata": {
+    "afterHoursRadius": {
+     "decimals": 3,
+     "ui": "0.000",
+     "value": 0
+    },
+    "isAfterHours": false,
+    "isCommodity": true,
+    "isReopen": false,
+    "status": "active"
+   },
+   "marketPubkey": "BssatSRXDNf5J7465caVwLj9tj3tUnCWuBKMUbY2xsxC",
+   "marketStatus": "active",
+   "openInterestCapBaseLots": "8210000",
+   "splinePubkey": "8w2WHmvxfDwxWjSratnUW2b6Du97GRjajp8iamMDwxKY",
+   "statsSnapshot": {
+    "cumulativeFundingRate": "25743",
+    "fundingStartIntervalTimestamp": "1796202000",
+    "openInterestBaseLots": "1159045",
+    "slot": 476510983,
+    "slotIndex": 224
+   },
+   "symbol": "GOOGL",
+   "tickSize": 10
+  },
+  "META": {
+   "assetId": 49,
+   "baseLotsDecimals": 3,
+   "commodityMetadata": {
+    "afterHoursRadius": {
+     "decimals": 3,
+     "ui": "0.000",
+     "value": 0
+    },
+    "isAfterHours": false,
+    "isCommodity": true,
+    "isReopen": false,
+    "status": "active"
+   },
+   "marketPubkey": "8pnw1s5jjAyUsJ99hxvHRhb8djoE42ftJ2H1dwAYwRfA",
+   "marketStatus": "active",
+   "openInterestCapBaseLots": "5260000",
+   "splinePubkey": "ALidPijar7gzh6NeMPN3i2htCDtwnqCXVTMYG8hrrBmC",
+   "statsSnapshot": {
+    "cumulativeFundingRate": "46202",
+    "fundingStartIntervalTimestamp": "1796202000",
+    "openInterestBaseLots": "456916",
+    "slot": 476510988,
+    "slotIndex": 298
+   },
+   "symbol": "META",
+   "tickSize": 10
+  },
+  "MU": {
+   "assetId": 44,
+   "baseLotsDecimals": 4,
+   "commodityMetadata": {
+    "afterHoursRadius": {
+     "decimals": 2,
+     "ui": "0.00",
+     "value": 0
+    },
+    "isAfterHours": false,
+    "isCommodity": true,
+    "isReopen": false,
+    "status": "active"
+   },
+   "marketPubkey": "7STbLCQCPifN3RWFpcaufrTdiTV8s2NY3LiGkqBF9Pdg",
+   "marketStatus": "active",
+   "openInterestCapBaseLots": "55629729",
+   "splinePubkey": "8rfvF8ikBBT3pgCHa1WTeybsGwMC5xhs23SAu11BtAmV",
+   "statsSnapshot": {
+    "cumulativeFundingRate": "7582",
+    "fundingStartIntervalTimestamp": "1796202000",
+    "openInterestBaseLots": "1781629",
+    "slot": 476510990,
+    "slotIndex": 300
+   },
+   "symbol": "MU",
+   "tickSize": 10
+  },
+  "NVDA": {
+   "assetId": 39,
+   "baseLotsDecimals": 3,
+   "commodityMetadata": {
+    "afterHoursRadius": {
+     "decimals": 3,
+     "ui": "0.000",
+     "value": 0
+    },
+    "isAfterHours": false,
+    "isCommodity": true,
+    "isReopen": false,
+    "status": "active"
+   },
+   "marketPubkey": "AzySnZQCNjkQMtm5ZDd2FjKYTjBoNb5Bv5Dsm3WyRkbj",
+   "marketStatus": "active",
+   "openInterestCapBaseLots": "31975443",
+   "splinePubkey": "2t9xoesj3HtbmfyTKgsh6F5SBUZgZKGDtL3QwmMaw7xv",
+   "statsSnapshot": {
+    "cumulativeFundingRate": "15504",
+    "fundingStartIntervalTimestamp": "1796202000",
+    "openInterestBaseLots": "8441002",
+    "slot": 476510969,
+    "slotIndex": 221
+   },
+   "symbol": "NVDA",
+   "tickSize": 10
+  },
+  "QQQ": {
+   "assetId": 79,
+   "baseLotsDecimals": 3,
+   "commodityMetadata": {
+    "afterHoursRadius": {
+     "decimals": 3,
+     "ui": "0.000",
+     "value": 0
+    },
+    "isAfterHours": false,
+    "isCommodity": true,
+    "isReopen": false,
+    "status": "active"
+   },
+   "marketPubkey": "95i7EhCz9oW816FkDYjqoFwE1zbZqXuXPqzfWAESAzSm",
+   "marketStatus": "active",
+   "openInterestCapBaseLots": "4180000",
+   "splinePubkey": "AXmyQtcmdBD2ENPt7ZTNX28tDuDRtxXfZscbjytPfETc",
+   "statsSnapshot": {
+    "cumulativeFundingRate": "28602",
+    "fundingStartIntervalTimestamp": "1796202000",
+    "openInterestBaseLots": "277069",
+    "slot": 476510980,
+    "slotIndex": 127
+   },
+   "symbol": "QQQ",
+   "tickSize": 10
+  },
+  "SPY": {
+   "assetId": 78,
+   "baseLotsDecimals": 3,
+   "commodityMetadata": {
+    "afterHoursRadius": {
+     "decimals": 3,
+     "ui": "0.000",
+     "value": 0
+    },
+    "isAfterHours": false,
+    "isCommodity": true,
+    "isReopen": false,
+    "status": "active"
+   },
+   "marketPubkey": "FbkK74mnwf51gyccTJxDLWQNw9yN3Ff8jsUXUCEw4LPZ",
+   "marketStatus": "active",
+   "openInterestCapBaseLots": "3920000",
+   "splinePubkey": "57RbXMGfTw9cLu4rYLbiGzymPee2G1s46cEwG9Grw7Fk",
+   "statsSnapshot": {
+    "cumulativeFundingRate": "18676",
+    "fundingStartIntervalTimestamp": "1796202000",
+    "openInterestBaseLots": "131176",
+    "slot": 476510977,
+    "slotIndex": 232
+   },
+   "symbol": "SPY",
+   "tickSize": 10
+  },
+  "TSLA": {
+   "assetId": 42,
+   "baseLotsDecimals": 3,
+   "commodityMetadata": {
+    "afterHoursRadius": {
+     "decimals": 3,
+     "ui": "0.000",
+     "value": 0
+    },
+    "isAfterHours": false,
+    "isCommodity": true,
+    "isReopen": false,
+    "status": "active"
+   },
+   "marketPubkey": "9ZKCwuQDRYkxoMhwk8aiKfYmUYfymdtnYhprf995JmD2",
+   "marketStatus": "active",
+   "openInterestCapBaseLots": "13602112",
+   "splinePubkey": "2QmJ5bTxadZm9o9vGt5PTU6ho9u3yz5d5xCM5VsSuQeH",
+   "statsSnapshot": {
+    "cumulativeFundingRate": "27107",
+    "fundingStartIntervalTimestamp": "1796202000",
+    "openInterestBaseLots": "524906",
+    "slot": 476510974,
+    "slotIndex": 36
+   },
+   "symbol": "TSLA",
+   "tickSize": 10
+  }
+ },
+ "executable": false,
+ "fetched_at_unix": 1796202153.3,
+ "fetched_at_utc": "2026-12-02T09:02:33Z",
+ "lamports": 11290456351,
+ "length": 1622064,
+ "owner": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+ "rpc": "https://api.mainnet-beta.solana.com",
+ "sha256": "5ddbaddc28a22bc039dc3e855ffa9db23a32a76e2a225929aedd728cf8471eea",
+ "slot": 476510927
+}

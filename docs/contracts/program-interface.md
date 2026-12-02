@@ -1,7 +1,8 @@
 # Vigil program interface
 
 State of the program on 2026-12-02 (G0 instructions, then the collateral side: registry, calendar,
-escrow, allowlist), for whoever writes the TypeScript client. Generated from
+escrow, allowlist; then valuation: Phoenix's price read on chain, guards, two clocks, corporate
+actions, bracketed credit, `view_collateral`), for whoever writes the TypeScript client. Generated from
 `docs/contracts/vigil.idl.json` (account order, flags, PDA seeds, arguments, errors, events,
 discriminators), then completed by hand where the IDL is silent: who may call, remaining accounts,
 the derivations Anchor cannot express, compute units. `tests/idl.rs` rebuilds the IDL from the code
@@ -357,7 +358,8 @@ read and no health is computed here; the seams for the next slice are listed at 
 | USD values and size thresholds | micro-USD (`u64`, 1 = 10^-6 USD, the unit of a USDC atom) |
 | Dates of the calendar | day numbers, `u32`: days since 1970-01-01 of the **ET calendar day** (`Math.floor(Date.UTC(y, m - 1, d) / 86_400_000)`) |
 | Time windows | `TimeWindow { start: i64, end: i64 }`, unix seconds, `[start, end)` |
-| Effective multiplier (read side, not stored) | `floor(m * 10^12)` as `u64` (rounded toward zero: never overvalues) |
+| Effective multiplier | `floor(m * 10^12)` as `u64` (rounded toward zero: never overvalues); stored in `Asset.last_multiplier` and `corporate_action_multiplier` since the valuation slice |
+| Prices (valuation) | micro-USD per share (`u64`), from Phoenix ticks: `ticks * tick_size * 10^base_lot_decimals`, floored when the decimals are negative |
 
 ### Pool fields added
 
@@ -371,7 +373,7 @@ and enforced by the borrowing slice. There is no switch that pauses withdrawals.
 |---|---|---|---|
 | `Pool` | `f19a6d0411b16dbc` | 322 | as above |
 | `MarginAccount` | `85dcadd5b3d32bee` | 510 (version 2); 189 (version 1) | G0 fields, then `layout_version: u8` (2), `positions: [CollateralPosition { mint, amount }; 8]` (empty slot: default mint, 0) |
-| `Asset` | `eab4f1fc8be0a008` | 478 | `pool, mint, token_program, decimals, class, issuer_id: u16, valuation, perp, status, cap_raw, total_escrowed_raw, params_version: u32, weights, event_windows: [TimeWindow; 8], event_window_count: u8, corporate_action: TimeWindow, bump` |
+| `Asset` | `eab4f1fc8be0a008` | 508 (478 before the valuation slice) | `pool, mint, token_program, decimals, class, issuer_id: u16, valuation, perp, status, cap_raw, total_escrowed_raw, params_version: u32, weights, event_windows: [TimeWindow; 8], event_window_count: u8, corporate_action: TimeWindow, bump`, then (valuation, appended) `last_multiplier: u64, corporate_action_until: i64, corporate_action_multiplier: u64, deviation_limit_bps: u16, band_margin_bps: u16, corporate_action_threshold_bps: u16` |
 | `Calendar` | `9df0ba39d593972e` | 311 | `pool, first_day, last_day, closure_count, early_close_count, closures: [u32; 48], early_closes: [u32; 16], revision: u32, bump` |
 | `Allowed` | `de9ed0cca806d147` | 73 | `pool, owner, bump` |
 
@@ -383,9 +385,11 @@ orderbook, spline_collection }`: recorded, not verified against Phoenix yet. `As
 deposits_paused, borrowing_frozen, delisted }` (delisted = withdraw only). `WeightTable {
 size_thresholds_usd: [u64; 2], rows: [WeightRow; 5] }`, rows in the order `OPEN`, `EXTENDED`,
 `NIGHT`, `WEEKEND`, `EVENT`; `WeightRow { tiers: [WeightPair; 3], hedged: WeightPair }`;
-`WeightPair { initial: u16, maintenance: u16 }`. Tier 0 is a value below `size_thresholds_usd[0]`,
-tier 1 below `size_thresholds_usd[1]`, tier 2 the rest; the tier applies to the whole value of the
-position.
+`WeightPair { initial: u16, maintenance: u16 }`. **Size tiers are brackets** (valuation slice, spec
+4.4 decision of 2 Dec): the slice of a position's unhedged value below `size_thresholds_usd[0]` takes
+tier 0's weight, the slice between the thresholds tier 1's, the rest tier 2's; credit =
+`floor((w0·s0 + w1·s1 + w2·s2) / 10_000)` micro-USD. (Until the valuation slice the tier of the whole
+value applied to the whole value.)
 
 ### `set_pool_switches(guarded: bool, deposits_paused: bool, borrowing_paused: bool)` — pool admin
 
@@ -414,7 +418,11 @@ must be SPL Token or Token-2022 (6035); the mint must parse (initialized; exactl
 Token; 82 bytes or account type 1 with TLV extensions for Token-2022) (6037); a set transfer-hook
 program is refused (6038); `RateTimesIndex` is refused (6066). Decimals are read from the mint.
 Status starts all false, weights all zero with `params_version = 0` (weight 0: no credit until a
-table is written), no windows. Discriminator `0b19fecd3dfc170f`.
+table is written), no windows. Since the valuation slice it also records `last_multiplier` = the
+mint's effective multiplier at the Clock's `unix_timestamp` (6068 if it is not a positive finite
+number) and the default guards: `deviation_limit_bps = 100`, `band_margin_bps = 50`,
+`corporate_action_threshold_bps = 100`; `corporate_action_until = corporate_action_multiplier = 0`.
+Discriminator `0b19fecd3dfc170f`.
 
 | # | Account | w | s | Derivation / rule |
 |---|---|---|---|---|
@@ -424,11 +432,11 @@ table is written), no windows. Discriminator `0b19fecd3dfc170f`.
 | 3 | `asset` | w | | PDA `["asset", pool, mint]`, created |
 | 4 | `system_program` | | | System |
 
-Errors: 6002, 6035, 6037, 6038, 6066. Event: `AssetListed`.
+Errors: 6002, 6035, 6037, 6038, 6066, 6068. Event: `AssetListed`.
 
 ### Admin writes to an asset — pool admin
 
-Four instructions share one account list: 0 `admin` (s, must equal `pool.admin`), 1 `pool` (w, PDA
+Five instructions share one account list (`set_valuation_guards`, below in "Valuation", is the fifth): 0 `admin` (s, must equal `pool.admin`), 1 `pool` (w, PDA
 `["pool", usdc_mint]`), 2 `asset` (w, PDA `["asset", pool, asset.mint]`, `asset.pool` = pool).
 
 | Instruction | Discriminator | Arguments | Rule | Errors | Event |
@@ -538,11 +546,11 @@ empty. Discriminator `707996058631057d`.
 
 Errors: 6048 (already version 2), 6049 (anything else). Event: `MarginAccountMigrated`.
 
-### The exit clock and the weight lookup (pure functions, no instruction yet)
+### The exit clock and the credit function (pure functions)
 
 `sessions::session_state(&calendar.view(), unix_ts)` → `{ session, next_boundary, next_session,
-pre }` or `CalendarNotCovered` (6067). Sessions (ET; US daylight-saving rule computed on chain:
-second Sunday of March 07:00 UTC to first Sunday of November 06:00 UTC):
+pre }` or `CalendarNotCovered`. Sessions (ET; US daylight-saving rule computed on chain: second
+Sunday of March 07:00 UTC to first Sunday of November 06:00 UTC):
 
 | Session | When |
 |---|---|
@@ -551,21 +559,137 @@ second Sunday of March 07:00 UTC to first Sunday of November 06:00 UTC):
 | `NIGHT` | 20:00 to 04:00 when the next calendar day is a trading day |
 | `WEEKEND` | from 20:00 (13:00 after an early close) on the last trading day before one or more closed days to 20:00 on the eve of the next trading day: Friday 20:00 to Sunday 20:00, a holiday from 20:00 the evening before to 20:00 on the holiday |
 
-`pre` is `next_boundary - ts <= 900`. A weekday outside `[first_day, last_day]` is never guessed:
-the clock returns an error, and the caller must freeze borrowing.
+`pre` is `next_boundary - ts <= 900`. A weekday outside `[first_day, last_day]` is never guessed.
 
-`Asset::weight_bps(&state, value_usd, level)` → bps: the size tier of `value_usd`, then the lowest
-weight over the rows that apply: the current session's row, the next session's row while `pre`,
-and `EVENT` while an event window contains `state.ts`. `Asset::hedged_weight_bps(&state, level)`
-gives `w_hedged` over the same rows.
+`registry::credit_for_rows(table, rows, value_usd, level)` → micro-USD: the bracketed credit (above)
+of each row in `rows`, minimum over the rows. `Asset::credit(&state, value_usd, level)` applies it
+with the exit clock's rows (current session, next session while `pre`, `EVENT` while an event window
+contains `state.ts`); `valuation::value_position` adds Phoenix's clock (below).
+`registry::hedged_weight_for_rows` / `Asset::hedged_weight_bps` give `w_hedged` (one weight, no
+tiers) over the same rows. The single-weight lookup `Asset::weight_bps` / `weight_for_rows` /
+`size_tier` was removed in the valuation slice.
 
-**Seams for the next slice.** (1) The second clock: `registry::exit_clock_rows` returns a `RowSet`;
-the valuation slice adds rows to it from Phoenix's price regime (spec 4.5: on disagreement the most
-conservative row) and calls `registry::weight_for_rows`; borrow freezes are its decision.
-(2) `token_ext::parse_mint` + `token_ext::effective_multiplier(scaled, now)` give the effective
-multiplier for `V = (q / 10^d) · m · P` (6068 when it is not a positive finite number).
-(3) `Asset::corporate_action_active(ts)` (admin window) for the `CORPORATE_ACTION` borrow freeze.
-(4) The withdrawal condition above.
+## Valuation (2026-12-02): Phoenix's price on chain, guards, two clocks, `view_collateral`
+
+Plan items P05 (gate G2) and the two clocks and `CORPORATE_ACTION` of P06. Rules in
+`programs/vigil/src/valuation.rs`, decoder in `crates/phoenix-cpi/src/perp_asset_map.rs`; receipt
+`docs/valuation.md`. No new PDA, no new seed.
+
+### Price source
+
+Phoenix's `PerpAssetMap` (mainnet `2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC`), the address
+`init_pool` recorded in `pool.perp_asset_map`; it must be owned by Phoenix (6069 otherwise) and carry
+the discriminant `8e3673df7cef6c26` (6069). The asset's entry is `perp.perp_asset_index` (entry at
+byte `48 + 1584·i`, `i < slots_used`, a perp, not tombstoned: 6070 otherwise). **Identity**: the
+entry's market account (byte +920, the perp's orderbook) must equal `asset.perp.orderbook`, the
+index must equal the `PhoenixIndex` valuation's index (6071 otherwise). Phoenix's `asset_id` is not
+used: it carries high bits on ten mainnet entries (GOLD `0x1_0014`, SNDK `0x2_0017`, …), though it
+equals the index on every equity perp. List an asset with the orderbook of its perp
+(`marketPubkey` of Phoenix's API, or the entry's bytes +920..+952).
+
+### Rules (per position; all integer, every rounding down)
+
+| Quantity | Rule |
+|---|---|
+| Fresh oracle write | spot price at entry +48+16·k (k < 5): non-zero, written at a slot ≤ now and at most 50 slots ago |
+| Index | median of the fresh writes, lower middle for an even count; needs ≥ 3 fresh writes |
+| External regime (`asset_flags` bit 2 clear) | `P_init = min(mark, index)`, `P_maint = index`; stale when < 3 fresh writes or mark 0 |
+| Internal regime (bit 2 set) | `P_init = P_maint = min(mark, last_known_index)`; stale when `last_known_index = 0` or `now ≥ last_index_expiry` |
+| Stale value | `P_init = P_maint =` the lowest non-zero of: mark, the five spot writes (any age), last known index; 0 if none |
+| Deviation | `|mark − index|·10_000 > deviation_limit_bps · index`, with the fresh index, in either regime |
+| Band saturated | internal and (`lki = 0` or mark 0 or `|mark − lki| + ceil(lki·band_margin_bps/10_000) ≥ radius`), `radius` = the smaller non-zero of the stored radius in ticks (+1480) and `floor(lki·band_bps/10_000)` (+1504) |
+| Two clocks | agree when `internal == (session == WEEKEND)` and not (internal and the lki expired): the exit clock's rows; otherwise every session row (`OPEN`, `EXTENDED`, `NIGHT`, `WEEKEND`) joins the set, so the lowest applies; calendar not covering now: the same set (+ `EVENT` if active) |
+| Multiplier | `valuation::assess_multiplier`: a change of the effective multiplier from `last_multiplier` strictly above `corporate_action_threshold_bps` (observed), or a `new_multiplier` with a future effective time that far from the one in force (pending), opens the window until 24 h after the change takes effect (the mint's timestamp when it is non-zero, past, within 24 h and the new multiplier is in force; else the instant the change is first seen); while `now < corporate_action_until` the value uses `min(effective, corporate_action_multiplier)`; a smaller change only updates `last_multiplier`. Every valuation applies it in memory to the stored fields; `refresh_asset` stores the result |
+| Value | `floor(q · m · P / (10^12 · 10^d))` micro-USD (exact in u128; for a product above 2^128, m first, then P, both floored) at `P_init` (`value_init`) and `P_maint` (`value`) |
+| Credit | `C = floor(min(V, H) · w_hedged / 10_000) + brackets(V − min(V, H))`, initial weights on `value_init`, maintenance weights on `value`; `H` = hedged notional, **0 in this slice** |
+
+### Flags (u16, per position; the header ORs them)
+
+| Bit | Name | Freezes borrowing | Meaning |
+|---|---|---|---|
+| 0 | `STALE` | yes | stale price (above); valued at the stale value |
+| 1 | `DEVIATION` | yes | mark-to-index deviation above the asset's limit |
+| 2 | `TWO_CLOCK_DISAGREEMENT` | yes | calendar and Phoenix's regime disagree, or the last known index expired while internal |
+| 3 | `BAND_SATURATED` | no | internal and the mark at (or within the margin of) a band edge; the next slice withholds hedge relief on it |
+| 4 | `EVENT_ACTIVE` | no | an event window contains now (`EVENT` row in the set) |
+| 5 | `CORPORATE_ACTION` | yes | detected window active, or the admin `corporate_action` window contains now |
+| 6 | `INTERNAL_REGIME` | no | `asset_flags` bit 2 |
+| 7 | `REOPEN` | yes | `asset_flags` bit 1 (seconds after an internal period) |
+| 8 | `CLOCK_UNAVAILABLE` | yes | the calendar does not cover now |
+| 9 | `PRE` | no | within 15 minutes of a session boundary |
+| 10 | `ASSET_FROZEN` | yes | `status.borrowing_frozen` or `status.delisted` |
+| 11 | `POOL_PAUSED` | yes | header only: `pool.borrowing_paused` |
+| 15 | `BORROWING_FROZEN` | — | set when any freezing bit is set |
+
+### `set_valuation_guards(deviation_limit_bps: u16, band_margin_bps: u16, corporate_action_threshold_bps: u16)` — pool admin
+
+Accounts as the other admin writes to an asset: 0 `admin` (s), 1 `pool` (w), 2 `asset` (w). Each
+value at most 10,000 (6073). Discriminator `0ce7239b921c62c0`. Errors: 6002, 6003, 6073. Event:
+`ValuationGuardsSet`.
+
+### `refresh_asset()` — anyone
+
+Applies the multiplier rule to the mint's current bytes and stores `last_multiplier`,
+`corporate_action_until`, `corporate_action_multiplier` (a keeper runs it; valuation does not need
+it to have run). Discriminator `1fcfef9d1ed14237`.
+
+| # | Account | w | s | Derivation / rule |
+|---|---|---|---|---|
+| 0 | `asset` | w | | PDA `["asset", asset.pool, asset.mint]`; `asset.mint` = `mint` (6030) |
+| 1 | `mint` | | | owned by `asset.token_program` (6035) |
+
+Errors: 6030, 6035, 6037, 6068. Event: `MultiplierRefreshed`.
+
+### `view_collateral()` — anyone; read-only (no signer, no writable account; emits nothing)
+
+Values every collateral position of a margin account and returns the result with
+`set_return_data` (program id = Vigil). Meant to be simulated (front end, keeper). Discriminator
+`7cbc94c92c3ab26d`.
+
+| # | Account | w | s | Derivation / rule |
+|---|---|---|---|---|
+| 0 | `pool` | | | PDA `["pool", usdc_mint]` |
+| 1 | `margin_account` | | | PDA `["margin", pool, margin_account.owner]`, `margin_account.pool` = pool, layout version 2 (6047) |
+| 2 | `calendar` | | | PDA `["calendar", pool]` |
+| 3 | `perp_asset_map` | | | `pool.perp_asset_map`, owned by Phoenix (6069) |
+| 4.. | `asset_k`, `mint_k` | | | remaining accounts: one pair per position whose mint is not the default key, in slot order (k = 0, 1, …); `asset_k` owned by Vigil with `pool` = pool and `mint` = the position's mint (6030); `mint_k` = `asset_k.mint` (6072), owned by its token program (6035). Exactly one pair per position (6072) |
+
+Errors: 6030, 6035, 6037, 6047, 6068, 6069, 6070, 6071, 6072, 6001 (overflow), Anchor 2006 on a
+wrong PDA.
+
+**Return data**, little-endian, length `56 + 104 · count`:
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | layout version = 1 |
+| 1 | 1 | `count`: positions that follow |
+| 2 | 2 | flags: OR of the positions' flags, plus `POOL_PAUSED` and `BORROWING_FROZEN` when `pool.borrowing_paused` |
+| 4 | 1 | session now: 0 `OPEN`, 1 `EXTENDED`, 2 `NIGHT`, 3 `WEEKEND`, 255 none (calendar not covering now) |
+| 5 | 1 | next session (same codes) |
+| 6 | 2 | reserved, 0 |
+| 8 | 8 | Clock `unix_timestamp` (i64) |
+| 16 | 8 | Clock `slot` |
+| 24 | 8 | Σ `value` (micro-USD) |
+| 32 | 8 | Σ `value_init` |
+| 40 | 8 | Σ `credit_init` |
+| 48 | 8 | Σ `credit_maint` |
+| 56 + 104·k | 32 | position k: mint |
+| +32 | 8 | raw amount escrowed |
+| +40 | 8 | multiplier used, `floor(m · 10^12)` |
+| +48 | 8 | `P_init`, micro-USD per share |
+| +56 | 8 | `P_maint`, micro-USD per share |
+| +64 | 8 | `value_init` (at `P_init`), micro-USD |
+| +72 | 8 | `value` (at `P_maint`), micro-USD |
+| +80 | 8 | `credit_init` |
+| +88 | 8 | `credit_maint` |
+| +96 | 2 | flags (table above) |
+| +98 | 6 | reserved, 0 |
+
+**Seams for the next slice.** `valuation::value_position(asset, mint_bytes, token_2022, entry,
+clock, amount, hedged_usd)` is the pure function the health engine calls (hedged notional from the
+hedge account); `BAND_SATURATED` withholds hedge relief; `BORROWING_FROZEN` and its reasons gate
+borrowing and (for `CORPORATE_ACTION`) collateral withdrawal; the interim withdrawal rule of
+"Scaffolding status" is still in force.
 
 ## Errors
 
@@ -642,9 +766,15 @@ Anchor custom errors, `6000 + index`, appended only (never reordered).
 | 6066 | `ValuationNotSupported` | Valuation kind not supported yet |
 | 6067 | `CalendarNotCovered` | The calendar does not cover this time: no session, borrowing frozen |
 | 6068 | `InvalidMultiplier` | The mint's ScaledUiAmount multiplier is not a positive finite number |
+| 6069 | `PerpAssetMapInvalid` | Account is not Phoenix's perp asset map recorded in the pool |
+| 6070 | `PerpEntryInvalid` | The asset's perp entry is out of range, tombstoned or not a perp |
+| 6071 | `PerpLinkMismatch` | The perp entry's index or orderbook does not match the asset's perp link |
+| 6072 | `ValuationAccountsMismatch` | Remaining accounts are not one (asset, mint) pair per collateral position, in order |
+| 6073 | `InvalidValuationGuard` | A valuation guard is above 10,000 bps |
 
-6067 and 6068 are not raised by an instruction yet: they are what the pure functions of the exit
-clock and of the multiplier map to (`impl From<SessionError> for VigilError`), for the next slice.
+6067 is not raised by an instruction: `view_collateral` reports an uncovered instant as the
+`CLOCK_UNAVAILABLE` flag (session byte 255) instead of failing. 6068 is raised by `list_asset`,
+`refresh_asset` and `view_collateral`.
 
 A failure inside Phoenix or Ember surfaces as that program's error on Vigil's instruction index
 (e.g. Phoenix 20484 `MarginInsufficientCollateral`, 37123 `WithdrawDepositCooldownActive`,
@@ -679,6 +809,8 @@ Emitted with Anchor's `emit!` (program log, base64, 8-byte discriminator then Bo
 | `MarginAccountMigrated` | `f41d3d5e810f8ca1` | margin_account (pubkey), layout_version (u8) |
 | `CollateralDeposited` | `f43e4d0b87703d60` | margin_account, mint (pubkey), amount, received, position (u64) |
 | `CollateralWithdrawn` | `33e0856a4aad4852` | margin_account, mint (pubkey), amount, position (u64) |
+| `ValuationGuardsSet` | `f2e9856035f8d260` | asset (pubkey), deviation_limit_bps, band_margin_bps, corporate_action_threshold_bps (u16) |
+| `MultiplierRefreshed` | `5210013d79676d96` | asset (pubkey), multiplier (u64), corporate_action_until (i64), corporate_action_multiplier (u64) |
 
 Accounts: `Pool` (discriminator `f19a6d0411b16dbc`), `MarginAccount` (`85dcadd5b3d32bee`), `Asset`
 (`eab4f1fc8be0a008`), `Calendar` (`9df0ba39d593972e`), `Allowed` (`de9ed0cca806d147`); fields in
@@ -725,7 +857,7 @@ Collateral side, measured the same way (`tests/collateral.rs`, binary of 485,960
 | `set_pool_switches` | 8,253 to 8,261 | 20,000 |
 | `allow_owner` | 15,205 | 30,000 |
 | `revoke_owner` | 9,916 | 20,000 |
-| `list_asset` | 27,587 to 29,087 | 50,000 |
+| `list_asset` (before the valuation slice; see below) | 27,587 to 29,087 | 50,000 |
 | `set_asset_config` | 22,764 to 22,770 | 40,000 |
 | `set_weight_table` | 27,073 to 27,775 | 50,000 |
 | `set_event_windows` | 23,439 (4 windows) | 40,000 |
@@ -738,3 +870,17 @@ Collateral side, measured the same way (`tests/collateral.rs`, binary of 485,960
 | `deposit_collateral`, escrow exists | 41,234 to 43,247 | 80,000 |
 | `withdraw_collateral` | 38,616 to 41,796 | 80,000 |
 | `migrate_margin_account` | 12,083 | 30,000 |
+
+Valuation, measured the same way (`tests/valuation.rs`, binary of 537,808 B at opt-level "z", the
+real mainnet `PerpAssetMap` (1.62 MB) and real mints). `view_collateral` is a read: simulate it with
+a compute-unit limit; eight positions stay under the default 200,000.
+
+| Instruction | CU measured (z) | Recommended limit |
+|---|---|---|
+| `view_collateral`, 1 position | 43,512 to 55,984 (by session: the clock's boundary search; 47,368 at the fetch instant) | 80,000 |
+| `view_collateral`, 4 positions | 100,331 | 150,000 |
+| `view_collateral`, 8 positions | 170,533 | 250,000 |
+| `refresh_asset` | 18,906 to 19,142 | 40,000 |
+| `set_valuation_guards` | 23,775 | 40,000 |
+| `list_asset` (now reads the Clock and the multiplier) | 29,341 to 35,343 | 60,000 |
+

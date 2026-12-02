@@ -5,6 +5,7 @@
 //! - [`client`]: host-side builders for Vigil instructions and PDAs.
 //! - [`calendar_data`]: the NYSE calendar loaded into the `Calendar` account.
 //! - [`mints`]: real mainnet mint accounts and token accounts forged around them.
+//! - [`pam`]: Phoenix's mainnet `PerpAssetMap`, fetched once, and the API values of the same moment.
 //!
 //! The scenarios live next to this crate's manifest: `g0_local.rs` (gate G0,
 //! local half), `probes.rs` (facts about Phoenix and Ember the design relies
@@ -15,3 +16,4 @@ pub mod client;
 pub mod fixtures;
 pub mod harness;
 pub mod mints;
+pub mod pam;
