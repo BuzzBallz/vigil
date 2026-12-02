@@ -21,6 +21,7 @@ _SPACING_S: dict[str, float] = {
     "data.sec.gov": 0.25,
     "efts.sec.gov": 0.25,
     "api.nasdaq.com": 1.0,
+    "perp-api.phoenix.trade": 0.25,
 }
 _last_call: dict[str, float] = {}
 

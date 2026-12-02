@@ -1,0 +1,15 @@
+token,issuer,mint,decimals,token_program,underlying,perp,multiplier_effective,escrow_simulated
+AAPLx,xStocks (Backed),XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp,8,T22,AAPL,AAPL,1.0038023030588032,true
+ANT-BP,Backpack Securities,ANTBTZQ1EUuTxUs3tfeampxdqTWPHmwyJmcWj4xoAyNe,6,T22,ANT,ANT,1,true
+CRCLx,xStocks (Backed),XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1,8,T22,CRCL,CRCL,1,true
+GOOGLx,xStocks (Backed),XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN,8,T22,GOOGL,GOOGL,1.0023772500603487,true
+METAx,xStocks (Backed),Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu,8,T22,META,META,1.0028515433272898,true
+MU-BP,Backpack Securities,MUxEsUKSMACyw5fZf68wxf5FLnZVhtU9CwH8uNNGay1,6,T22,MU,MU,1.0001831490121458,true
+NVDA-BP,Backpack Securities,NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv,6,T22,NVDA,NVDA,1,true
+NVDAon,Ondo Global Markets,gEGtLTPNQ7jcg25zTetkbmF7teoDLcrfTnQfmn2ondo,9,T22,NVDA,NVDA,1.0017152487959897,true
+NVDAx,xStocks (Backed),Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh,8,T22,NVDA,NVDA,1.001701196801074,true
+QQQx,xStocks (Backed),Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ,8,T22,QQQ,QQQ,1.0034560758968376,true
+SPCX-BP,Backpack Securities,SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb,6,T22,SPCX,SPCX,1,true
+SPYx,xStocks (Backed),XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W,8,T22,SPY,SPY,1.007474126658766,true
+TSLA-BP,Backpack Securities,TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S,6,T22,TSLA,TSLA,1,true
+TSLAx,xStocks (Backed),XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB,8,T22,TSLA,TSLA,1,true
