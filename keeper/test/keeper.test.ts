@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { accrueDue } from "../src/accrue.ts";
 import type { Chain } from "../src/chain.ts";
 import { readConfig } from "../src/config.ts";
-import { describeError, secretsOf } from "../src/errors.ts";
+import { describeError } from "../src/errors.ts";
 import { readState, writeState } from "../src/state.ts";
 import { tick } from "../src/tick.ts";
 
@@ -84,32 +84,13 @@ describe("tick", () => {
 });
 
 describe("describeError", () => {
-  it("keeps the name and message and masks the RPC URL", () => {
-    const url = "https://rpc.example/?api-key=SECRET";
-    const error = new TypeError(`fetch failed for ${url}`);
-    expect(describeError(error, [url])).toEqual({
-      name: "TypeError",
-      message: "fetch failed for [redacted]",
-    });
-    expect(describeError("plain", [url])).toEqual({ name: "NonError", message: "plain" });
-  });
-});
-
-describe("secretsOf", () => {
-  it("masks the normalised URL, the query values, the path keys and the credentials", () => {
-    const url = "https://user:pw-secret@rpc.example/v2/PATHKEY123?api-key=QUERYKEY%2B1&x=ab";
-    const secrets = secretsOf(url);
-    const leaked = [
-      "fetch failed: https://rpc.example/v2/PATHKEY123",
-      "bad key QUERYKEY+1",
-      "auth pw-secret",
-      "segment PATHKEY123",
-    ];
-    for (const text of leaked) {
-      const { message } = describeError(new Error(text), secrets);
-      expect(message, text).not.toMatch(/PATHKEY123|QUERYKEY|pw-secret/);
-    }
-    expect(secrets).not.toContain("v2");
-    expect(secrets).not.toContain("ab");
+  it("keeps the name and a code, and never the message", () => {
+    const url = "https://rpc.example/v2/PATHKEY123?api-key=QUERYKEY%2B1&BAREKEY";
+    const error = Object.assign(new TypeError(`fetch failed for ${url}`), { code: "ECONNRESET" });
+    const described = describeError(error);
+    expect(described).toEqual({ name: "TypeError", code: "ECONNRESET" });
+    expect(JSON.stringify(described)).not.toMatch(/PATHKEY123|QUERYKEY|BAREKEY|rpc\.example/);
+    expect(describeError(new Error("x"))).toEqual({ name: "Error" });
+    expect(describeError("plain")).toEqual({ name: "NonError" });
   });
 });
