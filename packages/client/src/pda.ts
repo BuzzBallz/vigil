@@ -27,6 +27,7 @@ export const CALENDAR_SEED = "calendar";
 export const ESCROW_SEED = "escrow";
 export const ALLOWED_SEED = "allowed";
 export const LENDER_SEED = "lender";
+export const TRADE_PHUSD_SEED = "trade_phusd";
 
 const textEncoder = new TextEncoder();
 const addressEncoder = getAddressEncoder();
@@ -79,13 +80,19 @@ export const deriveMarginAccount = (
   owner: Address,
 ): Promise<Pda> => derive(programId, MARGIN_SEED, [pool, owner]);
 
-/** The associated SPL Token account of `owner` for `mint` (legacy Token program: USDC). */
-export async function deriveAssociatedTokenAccount(owner: Address, mint: Address): Promise<Pda> {
+/** The associated token account of `owner` for `mint` under `tokenProgram` (default: SPL Token, as USDC). */
+export async function deriveAssociatedTokenAccount(
+  owner: Address,
+  mint: Address,
+  tokenProgram: Address = SPL_TOKEN_PROGRAM_ID,
+): Promise<Pda> {
   const [address, bump] = await getProgramDerivedAddress({
     programAddress: ASSOCIATED_TOKEN_PROGRAM_ID,
-    seeds: [owner, SPL_TOKEN_PROGRAM_ID, mint].map((key) =>
-      Uint8Array.from(addressEncoder.encode(key)),
-    ),
+    seeds: [owner, tokenProgram, mint].map((key) => Uint8Array.from(addressEncoder.encode(key))),
   });
   return { address, bump };
 }
+
+/** `["trade_phusd", margin_account]`: the trade authority's PhUSD account. */
+export const deriveTradePhusd = (programId: Address, marginAccount: Address): Promise<Pda> =>
+  derive(programId, TRADE_PHUSD_SEED, [marginAccount]);
