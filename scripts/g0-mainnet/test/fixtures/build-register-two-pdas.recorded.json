@@ -1,0 +1,198 @@
+{
+ "auth0": {
+  "code": 200,
+  "traderPda": "2j6JMaeCAcBvSe32pCe6jUZ3PbJS95xCTiNrAQ3fc4s9",
+  "onboarder": "EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z",
+  "maxPositions": 128,
+  "includeRegisterTrader": true,
+  "ixs": [
+   {
+    "program": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+    "disc": "4bf3e0a701053320",
+    "data": "4bf3e0a70105332080000000000000000000",
+    "keys": [
+     [
+      "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+      false,
+      false
+     ],
+     [
+      "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+      false,
+      false
+     ],
+     [
+      "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+      false,
+      false
+     ],
+     [
+      "PAYER",
+      true,
+      true
+     ],
+     [
+      "AUTH",
+      false,
+      false
+     ],
+     [
+      "2j6JMaeCAcBvSe32pCe6jUZ3PbJS95xCTiNrAQ3fc4s9",
+      false,
+      true
+     ],
+     [
+      "11111111111111111111111111111111",
+      false,
+      false
+     ]
+    ]
+   },
+   {
+    "program": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+    "disc": "cfaa111535235897",
+    "data": "cfaa11153523589706000000000101010301020104010501",
+    "keys": [
+     [
+      "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+      false,
+      false
+     ],
+     [
+      "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+      false,
+      false
+     ],
+     [
+      "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+      false,
+      false
+     ],
+     [
+      "EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z",
+      true,
+      false
+     ],
+     [
+      "6UCimUpRW2CGh3ESJm3S59c4WcCaVLYcpPPbbrfX2nzr",
+      false,
+      true
+     ],
+     [
+      "2j6JMaeCAcBvSe32pCe6jUZ3PbJS95xCTiNrAQ3fc4s9",
+      false,
+      true
+     ],
+     [
+      "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK",
+      false,
+      true
+     ],
+     [
+      "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok",
+      false,
+      true
+     ]
+    ]
+   }
+  ]
+ },
+ "auth1": {
+  "code": 200,
+  "traderPda": "4WP3Tk4AVXCXndnZz2HywSWbT8iEgkEXbqNny1gxHvgu",
+  "onboarder": "EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z",
+  "maxPositions": 128,
+  "includeRegisterTrader": true,
+  "ixs": [
+   {
+    "program": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+    "disc": "4bf3e0a701053320",
+    "data": "4bf3e0a70105332080000000000000000000",
+    "keys": [
+     [
+      "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+      false,
+      false
+     ],
+     [
+      "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+      false,
+      false
+     ],
+     [
+      "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+      false,
+      false
+     ],
+     [
+      "PAYER",
+      true,
+      true
+     ],
+     [
+      "AUTH",
+      false,
+      false
+     ],
+     [
+      "4WP3Tk4AVXCXndnZz2HywSWbT8iEgkEXbqNny1gxHvgu",
+      false,
+      true
+     ],
+     [
+      "11111111111111111111111111111111",
+      false,
+      false
+     ]
+    ]
+   },
+   {
+    "program": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+    "disc": "cfaa111535235897",
+    "data": "cfaa11153523589706000000000101010301020104010501",
+    "keys": [
+     [
+      "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+      false,
+      false
+     ],
+     [
+      "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+      false,
+      false
+     ],
+     [
+      "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+      false,
+      false
+     ],
+     [
+      "EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z",
+      true,
+      false
+     ],
+     [
+      "6UCimUpRW2CGh3ESJm3S59c4WcCaVLYcpPPbbrfX2nzr",
+      false,
+      true
+     ],
+     [
+      "4WP3Tk4AVXCXndnZz2HywSWbT8iEgkEXbqNny1gxHvgu",
+      false,
+      true
+     ],
+     [
+      "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK",
+      false,
+      true
+     ],
+     [
+      "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok",
+      false,
+      true
+     ]
+    ]
+   }
+  ]
+ }
+}

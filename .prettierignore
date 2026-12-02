@@ -1,0 +1,25 @@
+# Prettier formats the TypeScript packages and the shared tooling files only.
+# Everything below has its own formatter or is generated.
+
+# Rust workspace (rustfmt)
+/Cargo.lock
+/Cargo.toml
+/crates/
+/programs/
+/tests/
+/target/
+
+# Python package (ruff)
+/risk/
+
+# Documents and shell scripts written outside the TypeScript lane
+/docs/
+/scripts/*.sh
+
+# Generated or recorded files
+pnpm-lock.yaml
+**/node_modules/
+**/dist/
+**/coverage/
+/scripts/g0-mainnet/pda-vectors.json
+/scripts/g0-mainnet/test/fixtures/
