@@ -19,6 +19,7 @@ import { PROGRAM_ID } from "../src/generated.ts";
 import { deriveHedgePhusd } from "../src/pda.ts";
 import {
   borrowInstruction,
+  liquidateInstruction,
   rebalanceHedgeInstruction,
   repayInstruction,
   setComputeUnitLimit,
@@ -294,6 +295,43 @@ describe("LiteSVM fixtures: borrower calls", () => {
           calendar: at(27),
           hawkeyeProgram: at(28),
         },
+        borrow.positions,
+        borrow.lists,
+      ),
+      call,
+    );
+  });
+
+  it("builds liquidate", () => {
+    const call = instructionOf("liquidate");
+    const k = pubkeys(call);
+    const at = (index: number): Address => {
+      const found = k[index];
+      if (!found) throw new Error(`fixture lacks account ${String(index)}`);
+      return found;
+    };
+    const borrow = split(instructionOf("borrow"));
+    expectSameCall(
+      liquidateInstruction(
+        {
+          liquidator: at(0),
+          pool: at(1),
+          marginAccount: at(2),
+          asset: at(3),
+          mint: at(4),
+          escrow: at(5),
+          collateralTokenProgram: at(6),
+          liquidatorCollateral: at(7),
+          liquidatorUsdc: at(8),
+          usdcMint: at(9),
+          usdcVault: at(10),
+          perpAssetMap: at(12),
+          phoenixGlobalConfig: at(13),
+          calendar: at(15),
+          hedgeTrader: at(16),
+          hawkeyeProgram: at(17),
+        },
+        1_000_000_000n,
         borrow.positions,
         borrow.lists,
       ),

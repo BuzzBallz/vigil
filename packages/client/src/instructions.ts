@@ -428,3 +428,66 @@ export function rebalanceHedgeInstruction(
     data: INSTRUCTION_DISCRIMINATORS.rebalance_hedge,
   };
 }
+
+export interface LiquidateAccounts {
+  readonly liquidator: Address;
+  readonly pool: Address;
+  readonly marginAccount: Address;
+  /** The collateral asset the liquidator takes (its exit). */
+  readonly asset: Address;
+  readonly mint: Address;
+  readonly escrow: Address;
+  readonly collateralTokenProgram: Address;
+  readonly liquidatorCollateral: Address;
+  readonly liquidatorUsdc: Address;
+  readonly usdcMint: Address;
+  readonly usdcVault: Address;
+  readonly perpAssetMap: Address;
+  readonly phoenixGlobalConfig: Address;
+  readonly calendar: Address;
+  readonly hedgeTrader: Address;
+  readonly hawkeyeProgram: Address;
+}
+
+/** Anyone: repay `repayAmount` USDC atoms of an unhealthy account's debt, take `asset` collateral with the bonus. */
+export function liquidateInstruction(
+  accounts: LiquidateAccounts,
+  repayAmount: bigint,
+  positions: ViewCollateralAccounts["positions"],
+  lists: TraderLists,
+): Instruction {
+  const data = new Uint8Array(16);
+  data.set(INSTRUCTION_DISCRIMINATORS.liquidate);
+  new DataView(data.buffer).setBigUint64(8, repayAmount, true);
+  return {
+    programAddress: address(PROGRAM_ID),
+    accounts: [
+      meta(accounts.liquidator, AccountRole.READONLY_SIGNER),
+      meta(accounts.pool, AccountRole.WRITABLE),
+      meta(accounts.marginAccount, AccountRole.WRITABLE),
+      meta(accounts.asset, AccountRole.WRITABLE),
+      meta(accounts.mint, AccountRole.READONLY),
+      meta(accounts.escrow, AccountRole.WRITABLE),
+      meta(accounts.collateralTokenProgram, AccountRole.READONLY),
+      meta(accounts.liquidatorCollateral, AccountRole.WRITABLE),
+      meta(accounts.liquidatorUsdc, AccountRole.WRITABLE),
+      meta(accounts.usdcMint, AccountRole.READONLY),
+      meta(accounts.usdcVault, AccountRole.WRITABLE),
+      meta(SPL_TOKEN_PROGRAM_ID, AccountRole.READONLY),
+      meta(accounts.perpAssetMap, AccountRole.READONLY),
+      meta(accounts.phoenixGlobalConfig, AccountRole.READONLY),
+      meta(PHOENIX_PROGRAM_ID, AccountRole.READONLY),
+      meta(accounts.calendar, AccountRole.READONLY),
+      meta(accounts.hedgeTrader, AccountRole.READONLY),
+      meta(accounts.hawkeyeProgram, AccountRole.READONLY),
+      ...positions.flatMap((position) => [
+        meta(position.asset, AccountRole.READONLY),
+        meta(position.mint, AccountRole.READONLY),
+      ]),
+      ...[...lists.globalTraderIndex, ...lists.activeTraderBuffer].map((key) =>
+        meta(key, AccountRole.READONLY),
+      ),
+    ],
+    data,
+  };
+}
