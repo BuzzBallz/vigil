@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
-import { address, getBase64Encoder } from "@solana/kit";
-import type { ReadonlyUint8Array } from "@solana/kit";
+import { AccountRole, address, getBase64Encoder } from "@solana/kit";
+import type { Address, Instruction, ReadonlyUint8Array } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -15,11 +15,19 @@ import {
   decodePool,
 } from "../src/accounts.ts";
 import { PROGRAM_ID } from "../src/generated.ts";
-import { setComputeUnitLimit, viewCollateralInstruction } from "../src/instructions.ts";
+import {
+  borrowInstruction,
+  repayInstruction,
+  setComputeUnitLimit,
+  viewCollateralInstruction,
+  withdrawFromTradeInstruction,
+} from "../src/instructions.ts";
+import type { CashAccounts, TraderLists } from "../src/instructions.ts";
 import { decodeViewCollateral } from "../src/view-collateral.ts";
 
 interface FixtureAccount {
   readonly index: number;
+  readonly name: string;
   readonly pubkey: string;
   readonly signer: boolean;
   readonly writable: boolean;
@@ -51,7 +59,8 @@ const fixture = JSON.parse(
 ) as Fixture;
 
 const bytes = (base64: string): ReadonlyUint8Array => getBase64Encoder().encode(base64);
-const hex = (data: ReadonlyUint8Array): string => Buffer.from(data).toString("hex");
+const hex = (data: ReadonlyUint8Array | undefined): string =>
+  Buffer.from(data ?? []).toString("hex");
 
 const snapshotAccount = (step: string, name: string): ReadonlyUint8Array => {
   const found = fixture.snapshots
@@ -120,5 +129,113 @@ describe("LiteSVM fixtures: view_collateral", () => {
     expect(view.positions[0]?.mint).toBe("XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB");
     expect(view.value).toBeGreaterThan(0n);
     expect(view.creditInit).toBeLessThanOrEqual(view.value);
+  });
+});
+
+describe("LiteSVM fixtures: borrower calls", () => {
+  const instructionOf = (step: string): FixtureInstruction => {
+    const found = fixture.calls
+      .find((call) => call.step.startsWith(step))
+      ?.instructions.find((candidate) => candidate.program_id === PROGRAM_ID);
+    if (!found) throw new Error(`no ${step} in the fixture`);
+    return found;
+  };
+  const pubkeys = (instruction: FixtureInstruction): Address[] =>
+    instruction.accounts.map((account) => address(account.pubkey));
+
+  const split = (
+    instruction: FixtureInstruction,
+  ): {
+    accounts: CashAccounts;
+    positions: { asset: Address; mint: Address }[];
+    lists: TraderLists;
+  } => {
+    const k = pubkeys(instruction);
+    const at = (index: number): Address => {
+      const found = k[index];
+      if (!found) throw new Error(`fixture lacks account ${String(index)}`);
+      return found;
+    };
+    const rest = instruction.accounts.slice(25);
+    const named = (prefix: string): Address[] =>
+      rest.filter((a) => a.name.startsWith(prefix)).map((a) => address(a.pubkey));
+    const pairs = rest.filter((a) => a.name.startsWith("position["));
+    const positions = [];
+    for (let i = 0; i < pairs.length; i += 2) {
+      positions.push({
+        asset: address(pairs[i]?.pubkey ?? ""),
+        mint: address(pairs[i + 1]?.pubkey ?? ""),
+      });
+    }
+    return {
+      accounts: {
+        owner: at(0),
+        pool: at(1),
+        marginAccount: at(2),
+        allowed: at(3),
+        tradeAuthority: at(4),
+        ownerUsdc: at(5),
+        cash: {
+          usdcMint: at(6),
+          phusdMint: at(7),
+          usdcVault: at(8),
+          phusdTransit: at(9),
+          tradePhusd: at(10),
+          tradeTrader: at(11),
+          emberProgram: at(12),
+          emberState: at(13),
+          emberVault: at(14),
+          phoenixProgram: at(15),
+          phoenixLogAuthority: at(16),
+          phoenixGlobalConfig: at(17),
+          phoenixGlobalVault: at(18),
+          perpAssetMap: at(19),
+          withdrawQueue: at(20),
+          tokenProgram: at(21),
+        },
+        calendar: at(22),
+        hedgeTrader: at(23),
+        hawkeyeProgram: at(24),
+      },
+      positions,
+      lists: {
+        globalTraderIndex: named("global_trader_index"),
+        activeTraderBuffer: named("active_trader_buffer"),
+      },
+    };
+  };
+
+  const expectSameCall = (built: Instruction, expected: FixtureInstruction): void => {
+    expect(hex(built.data)).toBe(expected.data_hex);
+    expect(
+      (built.accounts ?? []).map((account) => [
+        account.address,
+        account.role === AccountRole.WRITABLE || account.role === AccountRole.WRITABLE_SIGNER,
+        account.role === AccountRole.READONLY_SIGNER ||
+          account.role === AccountRole.WRITABLE_SIGNER,
+      ]),
+    ).toEqual(
+      expected.accounts.map((account) => [account.pubkey, account.writable, account.signer]),
+    );
+  };
+
+  it("builds borrow", () => {
+    const call = instructionOf("borrow");
+    const { accounts, positions, lists } = split(call);
+    expectSameCall(borrowInstruction(accounts, 11_500_000_000n, positions, lists), call);
+  });
+
+  it("builds withdraw_from_trade", () => {
+    const call = instructionOf("withdraw_from_trade");
+    const { accounts, positions, lists } = split(call);
+    expectSameCall(withdrawFromTradeInstruction(accounts, 100_000_000n, positions, lists), call);
+  });
+
+  it("builds repay from the wallet and from the trading account", () => {
+    const wallet = instructionOf("repay from the wallet");
+    expectSameCall(repayInstruction(split(wallet).accounts, 100_000_000n, null), wallet);
+    const trade = instructionOf("repay from the trading account");
+    const { accounts, lists } = split(trade);
+    expectSameCall(repayInstruction(accounts, 50_000_000n, lists), trade);
   });
 });

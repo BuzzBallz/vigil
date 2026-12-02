@@ -219,3 +219,141 @@ export function accrueInstruction(caller: Address, pool: Address): Instruction {
     data: INSTRUCTION_DISCRIMINATORS.accrue,
   };
 }
+
+/** Accounts 6 to 21 of the cash path, in the program's order. */
+export interface CashPathAccounts {
+  readonly usdcMint: Address;
+  readonly phusdMint: Address;
+  readonly usdcVault: Address;
+  readonly phusdTransit: Address;
+  readonly tradePhusd: Address;
+  readonly tradeTrader: Address;
+  readonly emberProgram: Address;
+  readonly emberState: Address;
+  readonly emberVault: Address;
+  readonly phoenixProgram: Address;
+  readonly phoenixLogAuthority: Address;
+  readonly phoenixGlobalConfig: Address;
+  readonly phoenixGlobalVault: Address;
+  readonly perpAssetMap: Address;
+  readonly withdrawQueue: Address;
+  readonly tokenProgram: Address;
+}
+
+export interface CashAccounts {
+  readonly owner: Address;
+  readonly pool: Address;
+  readonly marginAccount: Address;
+  readonly allowed: Address;
+  readonly tradeAuthority: Address;
+  /** Read by `repay` from the wallet only; `borrow` takes any account (the owner's). */
+  readonly ownerUsdc: Address;
+  readonly cash: CashPathAccounts;
+  readonly calendar: Address;
+  readonly hedgeTrader: Address;
+  readonly hawkeyeProgram: Address;
+}
+
+/** Phoenix's trader lists: each header first, then the arenas its header counts. */
+export interface TraderLists {
+  readonly globalTraderIndex: readonly Address[];
+  readonly activeTraderBuffer: readonly Address[];
+}
+
+function cashInstruction(
+  accounts: CashAccounts,
+  discriminator: Uint8Array,
+  args: Uint8Array,
+  positions: ViewCollateralAccounts["positions"],
+  lists: TraderLists | null,
+): Instruction {
+  const { cash } = accounts;
+  const data = new Uint8Array(8 + args.length);
+  data.set(discriminator);
+  data.set(args, 8);
+  return {
+    programAddress: address(PROGRAM_ID),
+    accounts: [
+      meta(accounts.owner, AccountRole.READONLY_SIGNER),
+      meta(accounts.pool, AccountRole.WRITABLE),
+      meta(accounts.marginAccount, AccountRole.WRITABLE),
+      meta(accounts.allowed, AccountRole.READONLY),
+      meta(accounts.tradeAuthority, AccountRole.READONLY),
+      meta(accounts.ownerUsdc, AccountRole.WRITABLE),
+      meta(cash.usdcMint, AccountRole.READONLY),
+      meta(cash.phusdMint, AccountRole.WRITABLE),
+      meta(cash.usdcVault, AccountRole.WRITABLE),
+      meta(cash.phusdTransit, AccountRole.WRITABLE),
+      meta(cash.tradePhusd, AccountRole.WRITABLE),
+      meta(cash.tradeTrader, AccountRole.WRITABLE),
+      meta(cash.emberProgram, AccountRole.READONLY),
+      meta(cash.emberState, AccountRole.READONLY),
+      meta(cash.emberVault, AccountRole.WRITABLE),
+      meta(cash.phoenixProgram, AccountRole.READONLY),
+      meta(cash.phoenixLogAuthority, AccountRole.READONLY),
+      meta(cash.phoenixGlobalConfig, AccountRole.WRITABLE),
+      meta(cash.phoenixGlobalVault, AccountRole.WRITABLE),
+      meta(cash.perpAssetMap, AccountRole.WRITABLE),
+      meta(cash.withdrawQueue, AccountRole.WRITABLE),
+      meta(cash.tokenProgram, AccountRole.READONLY),
+      meta(accounts.calendar, AccountRole.READONLY),
+      meta(accounts.hedgeTrader, AccountRole.READONLY),
+      meta(accounts.hawkeyeProgram, AccountRole.READONLY),
+      ...positions.flatMap((position) => [
+        meta(position.asset, AccountRole.READONLY),
+        meta(position.mint, AccountRole.READONLY),
+      ]),
+      ...(lists
+        ? [...lists.globalTraderIndex, ...lists.activeTraderBuffer].map((key) =>
+            meta(key, AccountRole.WRITABLE),
+          )
+        : []),
+    ],
+    data,
+  };
+}
+
+function u64(amount: bigint, extra: readonly number[] = []): Uint8Array {
+  const args = new Uint8Array(8 + extra.length);
+  new DataView(args.buffer).setBigUint64(0, amount, true);
+  args.set(extra, 8);
+  return args;
+}
+
+/** Borrow `amount` USDC atoms into the trading account: one (asset, mint) pair per occupied slot. */
+export const borrowInstruction = (
+  accounts: CashAccounts,
+  amount: bigint,
+  positions: ViewCollateralAccounts["positions"],
+  lists: TraderLists,
+): Instruction =>
+  cashInstruction(accounts, INSTRUCTION_DISCRIMINATORS.borrow, u64(amount), positions, lists);
+
+/** Withdraw `amount` USDC atoms from the trading account to the owner. */
+export const withdrawFromTradeInstruction = (
+  accounts: CashAccounts,
+  amount: bigint,
+  positions: ViewCollateralAccounts["positions"],
+  lists: TraderLists,
+): Instruction =>
+  cashInstruction(
+    accounts,
+    INSTRUCTION_DISCRIMINATORS.withdraw_from_trade,
+    u64(amount),
+    positions,
+    lists,
+  );
+
+/** Repay from the wallet (no remaining account) or, with `lists`, from the trading account. */
+export const repayInstruction = (
+  accounts: CashAccounts,
+  amount: bigint,
+  lists: TraderLists | null,
+): Instruction =>
+  cashInstruction(
+    accounts,
+    INSTRUCTION_DISCRIMINATORS.repay,
+    u64(amount, [lists ? 1 : 0]),
+    [],
+    lists,
+  );
