@@ -624,7 +624,10 @@ pub struct Liquidate<'info> {
 /// receives collateral of `asset` worth `repay · (1 + liq_bonus_bps)` at the
 /// maintenance valuation price and the effective multiplier, rounded down.
 ///
-/// Allowed when: the trading account is swept or was never linked; the
+/// Allowed in any recovery state, linked or not (decision of 2 Dec: an
+/// account a full hedge would cure on paper but whose hedge Phoenix refuses
+/// can be neither swept nor hedged; in `OPEN` liquidation is available at
+/// once, and hedging first is the keeper's policy), when: the
 /// exit clock says `OPEN` (its last 15 minutes included: the clock's `PRE`
 /// overlay only lowers the weights) and Phoenix prices the perp externally,
 /// the two clocks agreeing; the asset's price is fresh and within the
@@ -641,10 +644,6 @@ pub fn handle_liquidate<'info>(
     let remaining = ctx.remaining_accounts;
     let accounts = &mut *ctx.accounts;
     let margin_account = &accounts.margin_account;
-    require!(
-        margin_account.recovery == RecoveryState::Swept || !margin_account.linked,
-        VigilError::LiquidationNotSwept
-    );
     let now = Clock::get()?.unix_timestamp;
     accounts.pool.accrue(now)?;
     let mint = accounts.asset.mint;

@@ -1,5 +1,48 @@
 # Recovery: `sweep`, `restore_delegate`, `liquidate` (P09, P11)
 
+## Addendum, 2026-12-02 about 15:40 Paris: `liquidate` no longer needs a sweep
+
+- **Defect.** As first built, `liquidate` required a swept or never-linked account, and `sweep`
+  opens only when a full hedge would not restore maintenance. So an account that a full hedge would
+  cure on paper, but whose hedge cannot be placed, could be neither swept nor liquidated while the
+  price kept falling. The hedge fails when Phoenix refuses the order (open-interest cap, no depth
+  inside the slippage cap) or when the pool cannot fund the margin.
+- **Decision [D, 2 Dec].** In `OPEN`, `liquidate` is available on any account unhealthy at
+  maintenance, in any recovery state, linked or not. The precondition and its error path are
+  removed; 6116 `LiquidationNotSwept` is no longer raised and its code stays reserved.
+  - Everything else in `liquidate` is unchanged.
+  - `sweep` keeps its strict condition, and the write-off still requires a swept account.
+  - Hedging first inside `OPEN` is now keeper policy, not an on-chain guarantee.
+- **Binary**: 695,416 B (−272 B).
+- **Tests added**, both in `tests/recovery.rs`:
+  - `an_unswept_delegated_account_is_liquidated_its_hedge_trimmed_its_owner_and_cash_untouched`. A
+    full hedge would suffice on paper (margin +18.19 USDC) and `sweep` is refused. The cap is
+    8,108.181513 USDC, matching the written-out computation, and cap + 1 is refused. 82.29804235
+    TSLAx are seized, and a `rebalance_hedge` in the same transaction trims the short from 2,500 to
+    1,770 lots and returns 1,092.98 USDC of margin. The owner keeps the delegation, and the trading
+    account's 2,000 USDC is untouched.
+  - `the_deadlock_a_hedge_that_cannot_be_funded_is_resolved_by_liquidation_in_open`. The account's
+    debt cap is reached, so `rebalance_hedge` is refused (6081) and `sweep` is refused (6103).
+    `liquidate` is accepted up to the cap (cap + 1 refused), and the delegation and trading cash are
+    untouched.
+- **Tests changed**:
+  - The scenario's refusal "liquidate while sweeping" (6116) is removed.
+  - `liquidation_needs_open_a_fresh_price_no_corporate_action_and_a_swept_account` is renamed
+    `liquidation_needs_open_a_fresh_price_and_no_corporate_action` and loses its unswept refusal.
+    Every other refusal is kept.
+- **Mutation checks**: 3 run, 3 caught.
+  - N1, `liquidate` accepting a healthy account: caught by the scenario.
+  - N2 and N3, the swept-or-unlinked precondition put back: caught by each new test.
+- **Full check, re-run after this change** [E], all exit 0:
+  - `cargo fmt --all -- --check`;
+  - `cargo build-sbf`;
+  - `cargo test --workspace`: 248 passed, 0 failed (`tests/recovery.rs`: 13);
+  - `cargo clippy --workspace --all-targets`: 0 warnings;
+  - `pnpm run test`: 14 files, 457 tests passed.
+
+The body below is the receipt of the slice as first built. Where it says `liquidate` needs a swept
+account, the addendum supersedes it.
+
 Receipt of 2026-12-02, about 15:30 Paris. Everything here ran on the host, on LiteSVM 0.16 against
 the mainnet Phoenix binaries and the SDK's fixture exchange. Nothing was deployed, signed or sent to
 a cluster. Labels: [E] executed here, [D] decision, [I] inferred.
@@ -222,8 +265,8 @@ Pinned layouts updated:
    liquidity. `Desk::move_price` therefore moves Phoenix's oracle through the fixture oracle,
    forges the five writes and re-places the maker levels. Without it, no hedge could be opened or
    trimmed near a forged price (Phoenix's margin check fails).
-8. **Other docs still mention `revoke_delegate`.** `docs/hedge.md`, `docs/g0-local.md` and
-   `docs/g0-predeploy.md` are outside this slice's files and were not edited.
+8. `docs/hedge.md`, `docs/g0-local.md` and `docs/g0-predeploy.md` are dated receipts that still
+   name the removed `revoke_delegate`.
 
 ## Not proven
 

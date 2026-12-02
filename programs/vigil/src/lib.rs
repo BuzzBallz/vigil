@@ -368,8 +368,8 @@ pub mod vigil {
         instructions::recovery::handle_restore_delegate(ctx)
     }
 
-    /// Anyone, in `OPEN` on a swept (or never linked) unhealthy account:
-    /// repay up to the cap and receive collateral of `asset` with the bonus.
+    /// Anyone, in `OPEN` on any account unhealthy at maintenance (swept or
+    /// not): repay up to the cap and receive collateral of `asset` with the bonus.
     /// Remaining accounts: `(asset, mint)` pairs, then GTI list then ATB list.
     pub fn liquidate<'info>(
         ctx: Context<'info, Liquidate<'info>>,

@@ -246,6 +246,8 @@ pub enum VigilError {
     LiquidationCorporateAction,
     #[msg("Liquidation refused: account healthy")]
     LiquidationAccountHealthy,
+    /// No longer raised (decision of 2 Dec: `liquidate` needs no sweep);
+    /// the code stays reserved.
     #[msg("Liquidation refused: not swept")]
     LiquidationNotSwept,
     #[msg("Repay above the liquidation cap (in the logs)")]

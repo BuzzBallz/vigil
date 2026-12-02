@@ -1110,22 +1110,29 @@ Spec 4.4 ("How the three defences are built", points 6 and 7) and 8.6 ("For the 
 pure rules are `programs/vigil/src/recovery.rs`; the instructions
 `programs/vigil/src/instructions/recovery.rs`. Receipt: `docs/recovery.md`.
 
-### The order of the three defences, as a keeper runs them
+### The order of the defences, as a keeper runs them
 
-1. **`rebalance_hedge`** first, whenever an account is unhealthy at maintenance (or in the `PRE`
-   window, see "Hedging"). If a full hedge restores maintenance, the sweep is refused (6103).
-2. **`sweep`** second, when the account would be unhealthy at maintenance **even if every position
-   were fully hedged**: `Σ floor(V_maint · w_hedged(maintenance, applicable rows)) + E < D`. Call it
-   with no market (step A), then once per market the trading account holds a position or an order
-   on (step B; a market can need more than one call when a fill is partial), then with no market
-   until it answers step C. The trading account's markets are read from Phoenix: perp entries of its
-   position map (an entry at zero base lots means resting orders) and the HOT capability bit (set
-   while any order rests).
-3. **`liquidate`** last, in `OPEN` only, on a swept account (or one never linked), with a
-   `rebalance_hedge` in the same transaction when the account is hedged: the liquidation does not
-   trade, the rebalance trims the short to the collateral left and returns the margin it frees.
-4. **Write-off**: `sweep` with no market on a swept account with no collateral left, no position
-   and less than 1 USDC withdrawable in the hedge account, and debt owed.
+Decision of 2 Dec (follow-up): `liquidate` needs no sweep. An account that a full hedge would cure
+on paper, but whose hedge Phoenix refuses (open-interest cap, no depth inside the slippage cap) or
+the pool cannot fund, could otherwise be neither swept nor liquidated while the price falls; nothing
+on chain can see why Phoenix refused, so the rule is the simple one.
+
+1. **`rebalance_hedge`** whenever an account is unhealthy at maintenance (or in the `PRE` window,
+   see "Hedging"). Outside `OPEN`, where liquidation does not exist, the hedge is the only tool.
+2. **In `OPEN`, `liquidate` is available at once** on any account unhealthy at maintenance,
+   whatever its recovery state and whether or not it is linked; hedging first is keeper policy, not
+   an on-chain guarantee. When the account is hedged, put a `rebalance_hedge` in the same
+   transaction: the liquidation does not trade, the rebalance trims the short to the collateral left
+   and returns the margin it frees. The owner keeps the delegation and the trading account's cash.
+3. **`sweep`** only when the account would be unhealthy at maintenance **even if every position
+   were fully hedged**: `Σ floor(V_maint · w_hedged(maintenance, applicable rows)) + E < D` (else
+   6103). Call it with no market (step A), then once per market the trading account holds a
+   position or an order on (step B; a market can need more than one call when a fill is partial),
+   then with no market until it answers step C. The trading account's markets are read from
+   Phoenix: perp entries of its position map (an entry at zero base lots means resting orders) and
+   the HOT capability bit (set while any order rests).
+4. **Write-off** last: `sweep` with no market on a **swept** account with no collateral left, no
+   position and less than 1 USDC withdrawable in the hedge account, and debt owed.
 
 ### State machine (`MarginAccount.recovery`)
 
@@ -1138,8 +1145,8 @@ pure rules are `programs/vigil/src/recovery.rs`; the instructions
 ```
 
 While `Sweeping` or `Swept`: `borrow`, `withdraw_from_trade` and `withdraw_collateral` with debt are
-refused (6104); `repay`, `deposit_collateral`, `rebalance_hedge`, `set_hedge_floor` and (once
-`Swept`) `liquidate` work.
+refused (6104); `repay`, `deposit_collateral`, `rebalance_hedge`, `set_hedge_floor` and
+`liquidate` work. `liquidate` does not depend on the state at all.
 
 ### `sweep(market: Option<u32>)` — anyone
 
@@ -1203,7 +1210,8 @@ Discriminator `dfb3e27d302e274a`.
 | 15..17 | `health.*` | | | as `withdraw_collateral` |
 | 18.. | remaining accounts | | | pairs, GTI list, ATB list (read-only accepted) |
 
-Checks, in order: swept, or never linked (6116); the health accounts; a position of the asset
+Checks, in order (any recovery state, linked or not; 6116 is no longer raised): the health
+accounts; a position of the asset
 (6044); exit clock `OPEN` (its last 15 minutes included: the `PRE` overlay only lowers weights),
 Phoenix pricing the perp externally and the two clocks agreeing (6112); the price fresh and within
 the deviation limit (6113); no corporate-action window, admin or detected (6114); unhealthy at
@@ -1378,7 +1386,7 @@ Anchor custom errors, `6000 + index`, appended only (never reordered).
 | 6113 | `LiquidationPriceUnreliable` | Liquidation refused: stale or deviating price |
 | 6114 | `LiquidationCorporateAction` | Liquidation refused: corporate action |
 | 6115 | `LiquidationAccountHealthy` | Liquidation refused: account healthy |
-| 6116 | `LiquidationNotSwept` | Liquidation refused: not swept |
+| 6116 | `LiquidationNotSwept` | Liquidation refused: not swept (no longer raised since the decision of 2 Dec; code reserved) |
 | 6117 | `LiquidationAboveCap` | Repay above the liquidation cap (in the logs) |
 | 6118 | `LiquidationLowersHealth` | Liquidation would lower health |
 

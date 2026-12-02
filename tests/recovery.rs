@@ -273,7 +273,7 @@ fn scenario_sweep_then_liquidate_and_trim_then_restore_reconcile_to_the_atom() {
         SEEDS.user,
     );
     assert_instruction_error("owner", &failed, 0, InstructionError::IncorrectAuthority);
-    // Not flat yet; nothing handed back while sweeping; no liquidation yet.
+    // Not flat yet; nothing handed back while sweeping.
     d.refuse(
         "step C too early",
         d.sweep_ix(None),
@@ -291,13 +291,6 @@ fn scenario_sweep_then_liquidate_and_trim_then_restore_reconcile_to_the_atom() {
         d.withdraw_from_trade_ix(USDC),
         SEEDS.user,
         VigilError::AccountInRecovery,
-    );
-    let ix = d.liquidate_ix(&tsla, USDC);
-    d.refuse(
-        "liquidate while sweeping",
-        ix,
-        SEEDS.keeper,
-        VigilError::LiquidationNotSwept,
     );
     d.refuse(
         "restore below the initial level",
@@ -747,22 +740,7 @@ fn a_swept_account_refuses_cash_and_control_while_repay_deposits_and_the_hedge_w
 }
 
 #[test]
-fn liquidation_needs_open_a_fresh_price_no_corporate_action_and_a_swept_account() {
-    // An unhealthy account that was never swept: refused.
-    let mut a = Desk::new(100_000 * USDC);
-    let tsla_a = a.list_tslax();
-    a.deposit(&tsla_a, 100 * TSLA);
-    a.ok("borrow", a.borrow_ix(11_500 * USDC), SEEDS.user);
-    a.set_price("SOL", Some(100_000));
-    assert!(!a.health().healthy);
-    let ix = a.liquidate_ix(&tsla_a, USDC);
-    a.refuse(
-        "not swept",
-        ix,
-        SEEDS.keeper,
-        VigilError::LiquidationNotSwept,
-    );
-
+fn liquidation_needs_open_a_fresh_price_and_no_corporate_action() {
     let (mut d, tsla) = swept_account(9_500 * USDC);
     d.world.mint_usdc(d.keeper_usdc, 10_000 * USDC);
     let t0 = d.now();
@@ -1216,4 +1194,196 @@ fn step_c_takes_only_the_debt_and_the_excess_stays_for_the_owner() {
         SEEDS.user,
     );
     assert_eq!(d.world.token_amount(&d.user_usdc), wallet + cash - debt);
+}
+
+// ---------------------------------------------------------------------------
+// Liquidation without a sweep (decision of 2 Dec)
+// ---------------------------------------------------------------------------
+
+/// The written-out cap of [`Written`]: the binary search's answer and the
+/// largest repayment (the debt or the whole position at $100).
+fn written_cap(w: &Written, debt: u64) -> u64 {
+    let max_pos = (u128::from(w.amount) * 10_000).div_ceil(10_150) as u64;
+    let hi = debt.min(max_pos);
+    assert!(w.excess(0) < 0 && w.excess(hi) >= 0, "restorable");
+    let (mut lo, mut up) = (0u64, hi);
+    while up - lo > 1 {
+        let mid = lo + (up - lo) / 2;
+        if w.excess(mid) >= 0 {
+            up = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    assert!(w.excess(up) >= 0 && w.excess(up - 1) < 0);
+    up
+}
+
+#[test]
+fn an_unswept_delegated_account_is_liquidated_its_hedge_trimmed_its_owner_and_cash_untouched() {
+    // 100 TSLAx, 11,018 borrowed and 9,018 sent to the wallet (2,000 left in
+    // the trading account), a 25% floor hedged at $150; the stock gaps to
+    // $100. A full hedge would restore maintenance on paper, so `sweep` is
+    // refused; in OPEN, `liquidate` is not.
+    let mut d = Desk::new(100_000 * USDC);
+    d.set_deposit_cooldown(0);
+    let tsla = d.list_tslax();
+    d.deposit(&tsla, 100 * TSLA);
+    d.ok("borrow", d.borrow_ix(11_018 * USDC), SEEDS.user);
+    d.ok(
+        "withdraw_from_trade",
+        d.withdraw_from_trade_ix(9_018 * USDC),
+        SEEDS.user,
+    );
+    d.ok("floor", d.floor_ix(&tsla.address, FLOOR_BPS), SEEDS.user);
+    let ix = d.rebalance_ix(&tsla.address);
+    d.world.send_ok("rebalance (floor)", vec![ix], SEEDS.keeper);
+    let sol = d.entry_index("SOL");
+    assert_eq!(d.short_lots(sol), 2_500);
+    d.move_price("SOL", 100_000);
+    let v = d.health();
+    assert!(!v.healthy && v.session == 0);
+    let fully_hedged = 9_800 * USDC as i128 + i128::from(v.equity) - i128::from(v.debt);
+    assert!(
+        fully_hedged >= 0,
+        "a full hedge would suffice: {fully_hedged}"
+    );
+    d.refuse(
+        "sweep",
+        d.sweep_ix(None),
+        SEEDS.keeper,
+        VigilError::SweepNotAllowed,
+    );
+    assert_eq!(margin(&d).recovery, RecoveryState::Active);
+    let trade_cash = d.collateral(&d.keys.trade_trader);
+    assert_eq!(trade_cash, 2_000 * USDC as i64);
+
+    let m = margin(&d);
+    let w = Written {
+        amount: 100 * TSLA,
+        short_lots: 2_500,
+        equity: i128::from(v.equity),
+        shares: m.debt_shares,
+        index: d.pool_state().ledger.borrow_index,
+    };
+    let cap = written_cap(&w, v.debt);
+    let left = 100 * TSLA - w.seized(cap);
+    assert!(
+        left / LOT_AT_100 < 2_500,
+        "the short outgrows the position left"
+    );
+    d.world.mint_usdc(d.keeper_usdc, 20_000 * USDC);
+    let ix = d.liquidate_ix(&tsla, cap + 1);
+    d.refuse(
+        "one atom above the cap",
+        ix,
+        SEEDS.keeper,
+        VigilError::LiquidationAboveCap,
+    );
+    let liquidate = d.liquidate_ix(&tsla, cap);
+    let rebalance = d.rebalance_ix(&tsla.address);
+    let meta = d.world.send_ok(
+        "liquidate + rebalance_hedge",
+        vec![liquidate, rebalance],
+        SEEDS.keeper,
+    );
+    d.freshen_oracles();
+    let l: Liquidated = one(&meta);
+    let r: HedgeRebalanced = one(&meta);
+    assert_eq!((l.repay, l.cap, l.seized), (cap, cap, w.seized(cap)));
+    assert!(l.restores_initial);
+    assert_eq!(i128::from(l.initial_excess_after), w.excess(cap));
+    assert!(l.maint_margin_after >= l.maint_margin_before);
+    assert!(
+        r.lots_after <= left / LOT_AT_100 && r.margin_returned > 0,
+        "trimmed"
+    );
+    // The owner keeps the delegation and the trading account's cash.
+    assert_eq!(
+        d.world.trader(&d.keys.trade_trader).position_authority,
+        d.user
+    );
+    assert_eq!(d.collateral(&d.keys.trade_trader), trade_cash);
+    assert_eq!(margin(&d).recovery, RecoveryState::Active);
+    let v = d.health();
+    assert!(v.initial_ok && v.healthy, "{v:?}");
+    println!(
+        "UNSWEPT | full-hedge margin {fully_hedged} | cap {cap} | seized {} | short 2500 -> {} | margin back {}",
+        l.seized, r.lots_after, r.margin_returned
+    );
+}
+
+#[test]
+fn the_deadlock_a_hedge_that_cannot_be_funded_is_resolved_by_liquidation_in_open() {
+    // A full hedge would cure the account on paper, but its margin cannot be
+    // funded (the account's debt cap is reached): `rebalance_hedge` and
+    // `sweep` are both refused, and the price keeps falling. In OPEN,
+    // `liquidate` is accepted.
+    let mut d = Desk::new(100_000 * USDC);
+    d.set_deposit_cooldown(0);
+    let tsla = d.list_tslax();
+    d.deposit(&tsla, 100 * TSLA);
+    d.ok("borrow", d.borrow_ix(9_000 * USDC), SEEDS.user);
+    d.ok(
+        "withdraw_from_trade",
+        d.withdraw_from_trade_ix(7_000 * USDC),
+        SEEDS.user,
+    );
+    let params = vigil::LendingParams {
+        max_debt_per_account: 9_000 * USDC,
+        ..d.pool_state().lending
+    };
+    let admin = d.admin;
+    d.ok(
+        "account debt cap reached",
+        client::set_lending_params(&d.world, &admin, params),
+        SEEDS.admin,
+    );
+    d.move_price("SOL", 100_000);
+    let v = d.health();
+    assert!(!v.healthy);
+    assert!(
+        9_800 * USDC + v.equity as u64 >= v.debt,
+        "a full hedge would suffice"
+    );
+    d.refuse(
+        "the hedge cannot be funded",
+        d.rebalance_ix(&tsla.address),
+        SEEDS.keeper,
+        VigilError::InsufficientPoolCash,
+    );
+    d.refuse(
+        "sweep",
+        d.sweep_ix(None),
+        SEEDS.keeper,
+        VigilError::SweepNotAllowed,
+    );
+    let m = margin(&d);
+    let w = Written {
+        amount: 100 * TSLA,
+        short_lots: 0,
+        equity: i128::from(v.equity),
+        shares: m.debt_shares,
+        index: d.pool_state().ledger.borrow_index,
+    };
+    let cap = written_cap(&w, v.debt);
+    d.world.mint_usdc(d.keeper_usdc, 20_000 * USDC);
+    let ix = d.liquidate_ix(&tsla, cap + 1);
+    d.refuse(
+        "one atom above the cap",
+        ix,
+        SEEDS.keeper,
+        VigilError::LiquidationAboveCap,
+    );
+    let ix = d.liquidate_ix(&tsla, cap);
+    let meta = d.world.send_ok("liquidate", vec![ix], SEEDS.keeper);
+    let l: Liquidated = one(&meta);
+    assert_eq!((l.cap, l.seized), (cap, w.seized(cap)));
+    assert!(l.restores_initial);
+    assert!(d.health().initial_ok);
+    assert_eq!(
+        d.world.trader(&d.keys.trade_trader).position_authority,
+        d.user
+    );
+    assert_eq!(d.collateral(&d.keys.trade_trader), 2_000 * USDC as i64);
 }
