@@ -1,0 +1,41 @@
+[package]
+description = "Host-run LiteSVM tests of Vigil against the mainnet Phoenix binaries"
+edition.workspace = true
+license.workspace = true
+name = "vigil-tests"
+publish.workspace = true
+version.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[test]]
+name = "fixture_guard"
+path = "fixture_guard.rs"
+
+[[test]]
+name = "probes"
+path = "probes.rs"
+
+[[test]]
+name = "g0_local"
+path = "g0_local.rs"
+
+[[test]]
+name = "pda_vectors"
+path = "pda_vectors.rs"
+
+[dependencies]
+anchor-lang = { workspace = true }
+litesvm = "=0.16.0"
+phoenix-cpi = { workspace = true }
+phoenix-rise-accounts = { workspace = true }
+phoenix-rise-ix = { workspace = true, features = ["solana"] }
+phoenix-rise-litesvm-test = { workspace = true }
+sha2 = "0.10"
+solana-account = "4.3"
+solana-clock = "3.1"
+solana-instruction = { workspace = true }
+solana-pubkey = { workspace = true }
+solana-transaction-error = "3.3"
+vigil = { path = "../programs/vigil", features = ["no-entrypoint"] }

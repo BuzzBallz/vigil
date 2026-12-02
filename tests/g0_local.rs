@@ -1,0 +1,1206 @@
+//! Gate G0, local half: the Vigil program, compiled to SBF, owns two Phoenix
+//! trader accounts through PDAs and operates them by CPI, on LiteSVM against
+//! the mainnet Phoenix binaries.
+//!
+//! `g0_scenario` walks steps a to g of the gate in order and asserts each one.
+//! The other tests isolate the negative cases of `link_phoenix` and the admin
+//! restriction, each next to a positive control.
+//!
+//! Two things are produced with `set_account` because no instruction can
+//! produce them here: a trader account whose swap-protection bit is cleared
+//! (only the authority can clear it, and Vigil never does), and a trader
+//! account Phoenix has not activated (the fixture exchange is not gated).
+
+use phoenix_cpi::ix::{IocOrder, Side, TraderIndex};
+use phoenix_cpi::{
+    PHOENIX_PROGRAM_ID, PREFERENCE_DISABLE_POSITION_AUTHORITY_SWAP, SPL_TOKEN_PROGRAM_ID,
+};
+use phoenix_rise_ix::prelude as px;
+use solana_account::Account;
+use solana_instruction::error::InstructionError;
+use solana_instruction::Instruction;
+use solana_pubkey::Pubkey;
+use vigil::error::VigilError;
+use vigil::state::{MarginAccount, Pool};
+use vigil::OrderSide;
+use vigil_tests::client::{self, error_code, HedgeOrderArgs, MarginKeys, PoolKeys};
+use vigil_tests::harness::{
+    assert_custom_error, assert_instruction_error, associated_token_address, create_ata_idempotent,
+    program_compute_units, World,
+};
+
+const ADMIN: &str = "vigil-admin";
+const USER: &str = "vigil-user";
+const REGISTRAR: &str = "vigil-registrar";
+const OUTSIDER: &str = "vigil-outsider";
+
+const USDC: u64 = 1_000_000;
+const POOL_DEPOSIT: u64 = 10_000 * USDC;
+const FUND_AMOUNT: u64 = 5_000 * USDC;
+const HEDGE_AMOUNT: u64 = 1_000 * USDC;
+/// 0.01 BTC on the fixture's BTC market (4 base-lot decimals).
+const USER_LOTS: u64 = 100;
+/// 0.005 BTC.
+const HEDGE_LOTS: u64 = 50;
+/// The fixture exchange's deposit cooldown, in slots (0 on mainnet).
+const FIXTURE_DEPOSIT_COOLDOWN_SLOTS: u64 = 150;
+/// Phoenix `WithdrawDepositCooldownActive`.
+const PHOENIX_DEPOSIT_COOLDOWN_ACTIVE: u32 = 37_123;
+
+// Offsets inside a trader account, used only to forge the negative cases.
+const OFFSET_KEY: usize = 24;
+const OFFSET_AUTHORITY: usize = 56;
+const OFFSET_FLAGS: usize = 96;
+const OFFSET_MAX_POSITIONS: usize = 112;
+const OFFSET_PREFERENCE_BITS: usize = 116;
+const OFFSET_POSITION_AUTHORITY: usize = 120;
+const OFFSET_SUBACCOUNT_INDEX: usize = 155;
+/// Phoenix `MarginInsufficientCollateral`.
+const PHOENIX_INSUFFICIENT_COLLATERAL: u32 = 20_484;
+/// Anchor `ConstraintTokenMint`.
+const ANCHOR_CONSTRAINT_TOKEN_MINT: u32 = 2014;
+/// Anchor `ConstraintSeeds`.
+const ANCHOR_CONSTRAINT_SEEDS: u32 = 2006;
+
+struct Actors {
+    admin: Pubkey,
+    user: Pubkey,
+    registrar: Pubkey,
+    outsider: Pubkey,
+}
+
+struct Setup {
+    world: World,
+    actors: Actors,
+    pool: PoolKeys,
+    keys: MarginKeys,
+    cu: Vec<(String, u64)>,
+}
+
+impl Setup {
+    /// World, pool funded with USDC, margin account opened. Nothing registered on Phoenix yet.
+    fn new() -> Self {
+        let mut world = World::with_vigil();
+        let actors = Actors {
+            admin: world.add_signer(ADMIN, 10_000_000_000),
+            user: world.add_signer(USER, 10_000_000_000),
+            registrar: world.add_signer(REGISTRAR, 10_000_000_000),
+            outsider: world.add_signer(OUTSIDER, 10_000_000_000),
+        };
+        let pool = PoolKeys::derive(&world.usdc_mint);
+        let keys = MarginKeys::derive(&pool.pool, &actors.user);
+        let mut setup = Self {
+            world,
+            actors,
+            pool,
+            keys,
+            cu: Vec::new(),
+        };
+
+        let init = client::init_pool(&setup.world, &setup.actors.admin);
+        setup.vigil_ok("init_pool", init, ADMIN);
+        setup.world.mint_usdc(setup.pool.usdc_vault, POOL_DEPOSIT);
+
+        let open = client::open_margin_account(&setup.world, &setup.actors.user);
+        setup.vigil_ok("open_margin_account", open, USER);
+        setup
+    }
+
+    /// Send one Vigil instruction alone, require success, record its compute units.
+    fn vigil_ok(&mut self, label: &str, instruction: Instruction, signer: &str) -> u64 {
+        let meta = self.world.send_ok(label, vec![instruction], signer);
+        let cu = program_compute_units(&meta.logs, &vigil::ID);
+        self.cu.push((label.to_string(), cu));
+        cu
+    }
+
+    /// Step a: both trader accounts registered by a payer that is neither authority.
+    fn register_both(&mut self) -> (u64, u64) {
+        let registrar = self.actors.registrar;
+        let mut units = [0u64; 2];
+        for (i, (authority, trader)) in [
+            (self.keys.trade_authority, self.keys.trade_trader),
+            (self.keys.hedge_authority, self.keys.hedge_trader),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let register =
+                phoenix_cpi::ix::register_trader(&registrar, &authority, &trader, 128, 0, 0, 0);
+            // The authority is a PDA: it holds no key and signs nothing here.
+            assert!(!register.accounts[4].is_signer);
+            let meta = self
+                .world
+                .send_ok("RegisterTrader", vec![register], REGISTRAR);
+            units[i] = program_compute_units(&meta.logs, &PHOENIX_PROGRAM_ID);
+        }
+        (units[0], units[1])
+    }
+
+    fn link(&mut self) -> u64 {
+        let link = client::link_phoenix(&self.world, &self.actors.user);
+        self.vigil_ok("link_phoenix", link, USER)
+    }
+
+    fn pool_state(&self) -> Pool {
+        client::read_account(&self.world, &self.pool.pool)
+    }
+
+    fn margin_state(&self) -> MarginAccount {
+        client::read_account(&self.world, &self.keys.margin_account)
+    }
+
+    fn collateral(&self, trader: &Pubkey) -> i64 {
+        self.world.trader(trader).quote_lot_collateral
+    }
+
+    fn btc_order(&self, side: Side, lots: u64, limit_usd: f64, reduce_only: bool) -> IocOrder {
+        IocOrder {
+            reduce_only,
+            min_base_lots_to_fill: lots,
+            ..IocOrder::market(side, lots, Some(self.world.price_ticks("BTC", limit_usd)))
+        }
+    }
+
+    fn hedge_args(
+        &self,
+        side: OrderSide,
+        lots: u64,
+        limit_usd: f64,
+        reduce_only: bool,
+    ) -> HedgeOrderArgs {
+        HedgeOrderArgs {
+            side,
+            base_lots: lots,
+            limit_price_ticks: self.world.price_ticks("BTC", limit_usd),
+            min_base_lots_to_fill: lots,
+            reduce_only,
+        }
+    }
+
+    /// Run `body` with one trader account's bytes altered, then restore them.
+    fn with_forged_trader<R>(
+        &mut self,
+        trader: Pubkey,
+        forge: impl FnOnce(&mut Account),
+        body: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let original = self
+            .world
+            .account(&trader)
+            .expect("the trader account to forge should exist");
+        let mut forged = original.clone();
+        forge(&mut forged);
+        self.world.set_account(trader, forged);
+        let out = body(self);
+        self.world.set_account(trader, original);
+        out
+    }
+
+    fn expect_link_error(&mut self, label: &str, trade: Pubkey, hedge: Pubkey, error: VigilError) {
+        let link = client::link_phoenix_with(&self.world, &self.actors.user, &trade, &hedge);
+        let failed = self.world.send_err(label, vec![link], USER);
+        assert_custom_error(label, &failed, 0, error_code(error));
+        assert!(
+            !self.margin_state().linked,
+            "{label}: a rejected link must not link"
+        );
+    }
+}
+
+fn put_u32(account: &mut Account, offset: usize, value: u32) {
+    account.data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn get_u32(account: &Account, offset: usize) -> u32 {
+    u32::from_le_bytes(
+        account.data[offset..offset + 4]
+            .try_into()
+            .expect("4 bytes"),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// The gate scenario
+// ---------------------------------------------------------------------------
+
+#[test]
+fn g0_scenario() {
+    let mut s = Setup::new();
+    let (admin, user, outsider) = (s.actors.admin, s.actors.user, s.actors.outsider);
+    let keys = s.keys;
+    let pool_keys = s.pool;
+    let btc = s.world.market("BTC");
+
+    // -- setup facts -------------------------------------------------------
+    let pool = s.pool_state();
+    assert_eq!(pool.admin, admin);
+    assert_eq!(pool.usdc_mint, s.world.usdc_mint);
+    assert_eq!(pool.phusd_mint, s.world.phusd_mint);
+    assert_eq!(pool.phoenix_global_vault, s.world.phusd_global_vault);
+    assert_eq!(pool.perp_asset_map, s.world.perp_asset_map);
+    assert_eq!(pool.withdraw_queue, s.world.withdraw_queue);
+    assert_eq!(s.world.token_owner(&pool_keys.usdc_vault), pool_keys.pool);
+    assert_eq!(
+        s.world.token_owner(&pool_keys.phusd_transit),
+        pool_keys.pool
+    );
+    assert_eq!(s.world.token_owner(&keys.trade_phusd), keys.trade_authority);
+    assert_eq!(s.world.token_amount(&pool_keys.usdc_vault), POOL_DEPOSIT);
+    let margin = s.margin_state();
+    assert_eq!((margin.pool, margin.owner), (pool_keys.pool, user));
+    assert!(!margin.linked);
+    // The two authorities are PDAs: no account, no key.
+    assert!(s.world.account(&keys.trade_authority).is_none());
+    assert!(s.world.account(&keys.hedge_authority).is_none());
+    assert!(!keys.trade_authority.is_on_curve() && !keys.hedge_authority.is_on_curve());
+
+    // -- a. register both trader accounts, payer != authority --------------
+    assert!(s.world.account(&keys.trade_trader).is_none());
+    assert!(s.world.account(&keys.hedge_trader).is_none());
+    let (cu_register_trade, cu_register_hedge) = s.register_both();
+    for (trader, authority) in [
+        (keys.trade_trader, keys.trade_authority),
+        (keys.hedge_trader, keys.hedge_authority),
+    ] {
+        let header = s.world.trader(&trader);
+        assert_eq!(header.authority, authority);
+        assert_eq!(header.key, trader);
+        assert_eq!(
+            header.position_authority, authority,
+            "no delegate after registration"
+        );
+        assert_eq!((header.pda_index, header.subaccount_index), (0, 0));
+        assert_eq!(header.max_positions, 128);
+        // We passed preference bits 0; Phoenix set DisablePositionAuthoritySwap itself.
+        assert_eq!(
+            header.preference_bits,
+            PREFERENCE_DISABLE_POSITION_AUTHORITY_SWAP
+        );
+        // The fixture exchange is not gated: a fresh account is already active.
+        assert_eq!(header.capability_flags, 0x3e);
+        assert_eq!(header.quote_lot_collateral, 0);
+    }
+    assert_ne!(s.actors.registrar, keys.trade_authority);
+    assert_ne!(s.actors.registrar, keys.hedge_authority);
+
+    // -- b. link_phoenix: three rejections, then the link ------------------
+    let stranger_trader = s.world.ctx.actor_trader("taker0");
+    s.expect_link_error(
+        "b: wrong account in the trade slot",
+        stranger_trader,
+        keys.hedge_trader,
+        VigilError::TraderAddressMismatch,
+    );
+    s.with_forged_trader(
+        keys.trade_trader,
+        |account| {
+            account.data[OFFSET_AUTHORITY..OFFSET_AUTHORITY + 32]
+                .copy_from_slice(Pubkey::new_from_array([0x5a; 32]).as_ref())
+        },
+        |s| {
+            s.expect_link_error(
+                "b: wrong authority in the trade account",
+                keys.trade_trader,
+                keys.hedge_trader,
+                VigilError::TraderAuthorityMismatch,
+            )
+        },
+    );
+    s.with_forged_trader(
+        keys.trade_trader,
+        |account| {
+            let bits = get_u32(account, OFFSET_PREFERENCE_BITS);
+            put_u32(
+                account,
+                OFFSET_PREFERENCE_BITS,
+                bits & !PREFERENCE_DISABLE_POSITION_AUTHORITY_SWAP,
+            );
+        },
+        |s| {
+            assert!(!s
+                .world
+                .trader(&keys.trade_trader)
+                .position_authority_swap_disabled());
+            s.expect_link_error(
+                "b: swap-protection bit cleared on the trade account",
+                keys.trade_trader,
+                keys.hedge_trader,
+                VigilError::PositionAuthoritySwapEnabled,
+            )
+        },
+    );
+    // The forged bytes were restored: the very same accounts now link.
+    let cu_link = s.link();
+    let trade = s.world.trader(&keys.trade_trader);
+    let hedge = s.world.trader(&keys.hedge_trader);
+    assert_eq!(
+        trade.position_authority, user,
+        "the wallet is the delegate of the trade account"
+    );
+    assert_eq!(
+        trade.authority, keys.trade_authority,
+        "the PDA stays the authority"
+    );
+    assert_eq!(
+        hedge.position_authority, keys.hedge_authority,
+        "the hedge account has no delegate"
+    );
+    assert!(trade.position_authority_swap_disabled() && hedge.position_authority_swap_disabled());
+    let margin = s.margin_state();
+    assert!(margin.linked);
+    assert_eq!(margin.trade_trader, keys.trade_trader);
+    assert_eq!(margin.hedge_trader, keys.hedge_trader);
+
+    // -- c. fund_trade, then the wallet trades directly on Phoenix ---------
+    let ember_vault_start = s.world.token_amount(&phoenix_cpi::EMBER_VAULT);
+    let fund = client::fund_trade(&s.world, &admin, &user, FUND_AMOUNT);
+    let cu_fund = s.vigil_ok("fund_trade", fund, ADMIN);
+    let fund_slot = s.world.slot();
+    assert_eq!(
+        s.world.token_amount(&pool_keys.usdc_vault),
+        POOL_DEPOSIT - FUND_AMOUNT
+    );
+    assert_eq!(s.collateral(&keys.trade_trader), FUND_AMOUNT as i64);
+    assert_eq!(s.collateral(&keys.hedge_trader), 0);
+    assert_eq!(s.world.token_amount(&pool_keys.phusd_transit), 0);
+    assert_eq!(s.world.token_amount(&keys.trade_phusd), 0);
+    assert_eq!(
+        s.world.token_amount(&phoenix_cpi::EMBER_VAULT),
+        ember_vault_start + FUND_AMOUNT
+    );
+    assert_eq!(
+        s.world.trader(&keys.trade_trader).last_deposit_slot,
+        fund_slot
+    );
+    assert_eq!(s.pool_state().usdc_funded, FUND_AMOUNT);
+    assert_eq!(s.margin_state().usdc_funded, FUND_AMOUNT);
+
+    assert!(s.world.open_positions(&keys.trade_trader).is_empty());
+    let buy = s.btc_order(Side::Bid, USER_LOTS, 101_000.0, false);
+    let direct_buy = s
+        .world
+        .direct_market_order(&user, &keys.trade_trader, "BTC", &buy);
+    assert_eq!(
+        direct_buy.program_id, PHOENIX_PROGRAM_ID,
+        "top-level Phoenix instruction, no Vigil"
+    );
+    let meta = s
+        .world
+        .send_ok("c: delegate market order", vec![direct_buy], USER);
+    let cu_delegate_order = program_compute_units(&meta.logs, &PHOENIX_PROGRAM_ID);
+    let positions = s.world.open_positions(&keys.trade_trader);
+    assert_eq!(positions.len(), 1, "one open position after the fill");
+    assert_eq!(
+        positions[0].1,
+        i128::from(USER_LOTS),
+        "long 100 lots: the order filled in full"
+    );
+    let trade_collateral_after_buy = s.collateral(&keys.trade_trader);
+    assert!(
+        trade_collateral_after_buy < FUND_AMOUNT as i64,
+        "the taker fee was charged"
+    );
+
+    // On the fixture a deposit starts a 150-slot cooldown that also blocks a
+    // transfer to another authority. Mainnet's cooldown is 0 slots.
+    let early_move = client::move_to_hedge(&s.world, &admin, &user, HEDGE_AMOUNT);
+    let failed = s.world.send_err(
+        "c: move_to_hedge inside the cooldown",
+        vec![early_move],
+        ADMIN,
+    );
+    assert_custom_error("cooldown", &failed, 0, PHOENIX_DEPOSIT_COOLDOWN_ACTIVE);
+    s.world.warp_by(FIXTURE_DEPOSIT_COOLDOWN_SLOTS + 1);
+
+    // -- d. the delegate cannot withdraw, transfer out, or re-delegate -----
+    let user_phusd = associated_token_address(&user, &s.world.phusd_mint);
+    let create_ata = create_ata_idempotent(&user, &user, &s.world.phusd_mint);
+    s.world
+        .send_ok("d: user PhUSD account", vec![create_ata], USER);
+    let user_trader = phoenix_cpi::find_trader_account(&user, 0, 0).0;
+    let register_user =
+        phoenix_cpi::ix::register_trader(&s.actors.registrar, &user, &user_trader, 128, 0, 0, 0);
+    s.world.send_ok(
+        "d: user's own trader account",
+        vec![register_user],
+        REGISTRAR,
+    );
+
+    let collateral_before_attacks = s.collateral(&keys.trade_trader);
+    let index = TraderIndex::HEADERS_ONLY;
+    let withdraw_to = |destination: &Pubkey| {
+        phoenix_cpi::ix::withdraw_funds(
+            &user,
+            &keys.trade_trader,
+            &s.world.perp_asset_map,
+            &s.world.phusd_global_vault,
+            destination,
+            index,
+            &s.world.withdraw_queue,
+            USDC,
+        )
+    };
+    let transfer_to = |destination: &Pubkey| {
+        phoenix_cpi::ix::transfer_collateral(
+            &user,
+            &keys.trade_trader,
+            destination,
+            &s.world.perp_asset_map,
+            index,
+            None,
+            USDC,
+        )
+    };
+    let enable_swaps: Instruction = px::create_update_trader_preference_bits_ix(
+        px::UpdateTraderPreferenceBitsParams::builder()
+            .trader_wallet(user)
+            .trader_account(keys.trade_trader)
+            .toggle(
+                px::TraderPreferenceToggleTarget::PositionAuthoritySwap,
+                true,
+            )
+            .build()
+            .expect("preference params"),
+    )
+    .expect("preference instruction")
+    .into();
+    let attacks: Vec<(&str, Instruction)> = vec![
+        (
+            "d: delegate withdraws to its own PhUSD account",
+            withdraw_to(&user_phusd),
+        ),
+        (
+            "d: delegate withdraws to the authority's PhUSD account",
+            withdraw_to(&keys.trade_phusd),
+        ),
+        (
+            "d: delegate transfers collateral to its own trader account",
+            transfer_to(&user_trader),
+        ),
+        (
+            "d: delegate transfers collateral to a third party",
+            transfer_to(&stranger_trader),
+        ),
+        (
+            "d: delegate transfers collateral to the hedge account",
+            transfer_to(&keys.hedge_trader),
+        ),
+        (
+            "d: delegate re-delegates to an outsider",
+            phoenix_cpi::ix::delegate_trader(&user, &keys.trade_trader, &outsider),
+        ),
+        (
+            "d: delegate opens the position-authority swap gate",
+            enable_swaps,
+        ),
+    ];
+    for (label, attack) in attacks {
+        let failed = s.world.send_err(label, vec![attack], USER);
+        assert_instruction_error(label, &failed, 0, InstructionError::IncorrectAuthority);
+    }
+    assert_eq!(s.collateral(&keys.trade_trader), collateral_before_attacks);
+    assert_eq!(s.world.token_amount(&user_phusd), 0);
+    assert_eq!(s.collateral(&user_trader), 0);
+    let trade = s.world.trader(&keys.trade_trader);
+    assert_eq!(trade.position_authority, user);
+    assert!(trade.position_authority_swap_disabled());
+    // Positive controls for d are steps e (transfer by the PDA), f (delegate
+    // change by the PDA) and g (withdraw by the PDA): the same instructions
+    // succeed on the same account when the authority signs.
+
+    // -- e. move_to_hedge, hedge_order by CPI; the wallet has no rights there
+    let move_ix = client::move_to_hedge(&s.world, &admin, &user, HEDGE_AMOUNT);
+    let cu_move = s.vigil_ok("move_to_hedge", move_ix, ADMIN);
+    assert_eq!(
+        s.collateral(&keys.trade_trader),
+        collateral_before_attacks - HEDGE_AMOUNT as i64
+    );
+    assert_eq!(s.collateral(&keys.hedge_trader), HEDGE_AMOUNT as i64);
+
+    assert!(s.world.open_positions(&keys.hedge_trader).is_empty());
+    let short = s.hedge_args(OrderSide::Ask, HEDGE_LOTS, 99_000.0, false);
+    let hedge_ix = client::hedge_order(&s.world, &admin, &user, btc, short);
+    let cu_hedge_open = s.vigil_ok("hedge_order (open short)", hedge_ix, ADMIN);
+    let positions = s.world.open_positions(&keys.hedge_trader);
+    assert_eq!(positions.len(), 1);
+    assert_eq!(
+        positions[0].1,
+        -i128::from(HEDGE_LOTS),
+        "short 50 lots: the CPI order filled"
+    );
+    let hedge_collateral_after_open = s.collateral(&keys.hedge_trader);
+
+    let cover = s.btc_order(Side::Bid, HEDGE_LOTS, 101_000.0, false);
+    let direct_on_hedge = s
+        .world
+        .direct_market_order(&user, &keys.hedge_trader, "BTC", &cover);
+    let failed = s.world.send_err(
+        "e: wallet order on the hedge account",
+        vec![direct_on_hedge],
+        USER,
+    );
+    assert_instruction_error("e", &failed, 0, InstructionError::IncorrectAuthority);
+    assert_eq!(s.world.open_positions(&keys.hedge_trader), positions);
+    assert_eq!(
+        s.collateral(&keys.hedge_trader),
+        hedge_collateral_after_open
+    );
+
+    // -- f. the wallet closes its position, then loses its rights ----------
+    let close = s.btc_order(Side::Ask, USER_LOTS, 99_000.0, true);
+    let direct_close = s
+        .world
+        .direct_market_order(&user, &keys.trade_trader, "BTC", &close);
+    s.world
+        .send_ok("f: delegate closes its position", vec![direct_close], USER);
+    assert!(s.world.open_positions(&keys.trade_trader).is_empty());
+    let trade_collateral_flat = s.collateral(&keys.trade_trader);
+    let user_trading_cost = (FUND_AMOUNT - HEDGE_AMOUNT) as i64 - trade_collateral_flat;
+    assert!(
+        user_trading_cost > 0 && user_trading_cost < 50 * USDC as i64,
+        "round trip on 0.01 BTC costs the spread and two taker fees, got {user_trading_cost}"
+    );
+
+    let revoke = client::revoke_delegate(&s.world, &admin, &user);
+    let cu_revoke = s.vigil_ok("revoke_delegate", revoke, ADMIN);
+    let trade = s.world.trader(&keys.trade_trader);
+    assert_eq!(
+        trade.position_authority, keys.trade_authority,
+        "delegate reset to the PDA"
+    );
+    assert!(trade.position_authority_swap_disabled());
+
+    let after_revoke = s.btc_order(Side::Bid, USER_LOTS, 101_000.0, false);
+    let direct_after_revoke =
+        s.world
+            .direct_market_order(&user, &keys.trade_trader, "BTC", &after_revoke);
+    let failed = s.world.send_err(
+        "f: wallet order after the revoke",
+        vec![direct_after_revoke],
+        USER,
+    );
+    assert_instruction_error("f", &failed, 0, InstructionError::IncorrectAuthority);
+    assert!(s.world.open_positions(&keys.trade_trader).is_empty());
+    assert_eq!(s.collateral(&keys.trade_trader), trade_collateral_flat);
+    // A revoked owner cannot link itself back.
+    let relink = client::link_phoenix(&s.world, &user);
+    let failed = s
+        .world
+        .send_err("f: re-link after the revoke", vec![relink], USER);
+    assert_custom_error(
+        "f: re-link",
+        &failed,
+        0,
+        error_code(VigilError::AlreadyLinked),
+    );
+
+    // -- g. positions closed, defund, balances reconcile -------------------
+    let cover = s.hedge_args(OrderSide::Bid, HEDGE_LOTS, 101_000.0, true);
+    let hedge_close_ix = client::hedge_order(&s.world, &admin, &user, btc, cover);
+    let cu_hedge_close = s.vigil_ok("hedge_order (reduce-only close)", hedge_close_ix, ADMIN);
+    assert!(s.world.open_positions(&keys.hedge_trader).is_empty());
+    let hedge_collateral_end = s.collateral(&keys.hedge_trader);
+    let hedge_trading_cost = HEDGE_AMOUNT as i64 - hedge_collateral_end;
+    assert!(
+        hedge_trading_cost > 0 && hedge_trading_cost < 25 * USDC as i64,
+        "round trip on 0.005 BTC costs the spread and two taker fees, got {hedge_trading_cost}"
+    );
+
+    let defund_amount = u64::try_from(trade_collateral_flat).expect("positive collateral");
+    let pool_usdc_before_defund = s.world.token_amount(&pool_keys.usdc_vault);
+    let defund = client::defund(&s.world, &admin, &user, defund_amount);
+    let cu_defund = s.vigil_ok("defund", defund, ADMIN);
+    let pool_usdc_end = s.world.token_amount(&pool_keys.usdc_vault);
+    let usdc_returned = pool_usdc_end - pool_usdc_before_defund;
+    let withdrawal_fee = defund_amount - usdc_returned;
+    assert_eq!(
+        withdrawal_fee, 0,
+        "the fixture exchange charges no withdrawal fee"
+    );
+    assert_eq!(s.collateral(&keys.trade_trader), 0);
+    assert_eq!(s.world.token_amount(&pool_keys.phusd_transit), 0);
+    assert_eq!(s.world.token_amount(&keys.trade_phusd), 0);
+    assert_eq!(s.world.token_amount(&user_phusd), 0);
+
+    // Every atom of the pool's deposit is accounted for.
+    let accounted = pool_usdc_end as i64
+        + s.collateral(&keys.trade_trader)
+        + hedge_collateral_end
+        + user_trading_cost
+        + hedge_trading_cost
+        + withdrawal_fee as i64;
+    assert_eq!(
+        accounted, POOL_DEPOSIT as i64,
+        "pool USDC + Phoenix collateral + trading costs"
+    );
+    // Ember holds exactly the USDC that is still wrapped on our behalf.
+    assert_eq!(
+        s.world.token_amount(&phoenix_cpi::EMBER_VAULT),
+        ember_vault_start + FUND_AMOUNT - usdc_returned
+    );
+    let pool = s.pool_state();
+    let margin = s.margin_state();
+    assert_eq!(
+        (pool.usdc_funded, pool.usdc_defunded),
+        (FUND_AMOUNT, usdc_returned)
+    );
+    assert_eq!(
+        (margin.usdc_funded, margin.usdc_defunded),
+        (FUND_AMOUNT, usdc_returned)
+    );
+
+    // -- receipt -----------------------------------------------------------
+    println!("G0 | step | instruction | signer | result | CU");
+    let rows: [(&str, &str, &str, u64); 11] = [
+        (
+            "a",
+            "Phoenix RegisterTrader (trade PDA)",
+            "registrar",
+            cu_register_trade,
+        ),
+        (
+            "a",
+            "Phoenix RegisterTrader (hedge PDA)",
+            "registrar",
+            cu_register_hedge,
+        ),
+        ("b", "vigil link_phoenix", "user", cu_link),
+        ("c", "vigil fund_trade", "admin", cu_fund),
+        (
+            "c",
+            "Phoenix PlaceMarketOrder on trade account",
+            "user (delegate)",
+            cu_delegate_order,
+        ),
+        ("e", "vigil move_to_hedge", "admin", cu_move),
+        ("e", "vigil hedge_order, open short", "admin", cu_hedge_open),
+        ("f", "vigil revoke_delegate", "admin", cu_revoke),
+        (
+            "g",
+            "vigil hedge_order, reduce-only close",
+            "admin",
+            cu_hedge_close,
+        ),
+        ("g", "vigil defund", "admin", cu_defund),
+        ("-", "vigil init_pool", "admin", s.cu[0].1),
+    ];
+    for (step, instruction, signer, cu) in rows {
+        println!("G0 | {step} | {instruction} | {signer} | ok | {cu}");
+    }
+    println!(
+        "G0 | - | vigil open_margin_account | user | ok | {}",
+        s.cu[1].1
+    );
+    // CPI cost grows with the data length of every account handed to the
+    // callee, so the fixture's sizes are part of what the CU figures mean.
+    let size = |address: &Pubkey| s.world.account_data(address).len();
+    println!(
+        "G0 | fixture account sizes (bytes) | global config {} | perp asset map {} | \
+         global trader index {} | active trader buffer {} | withdraw queue {} | \
+         BTC orderbook {} | BTC spline collection {} | trader account {}",
+        size(&phoenix_cpi::PHOENIX_GLOBAL_CONFIG),
+        size(&s.world.perp_asset_map),
+        size(&phoenix_cpi::GLOBAL_TRADER_INDEX_HEADER),
+        size(&phoenix_cpi::ACTIVE_TRADER_BUFFER_HEADER),
+        size(&s.world.withdraw_queue),
+        size(&btc.orderbook),
+        size(&btc.spline_collection),
+        size(&keys.trade_trader),
+    );
+    println!(
+        "G0 | balances | pool start {POOL_DEPOSIT} | funded {FUND_AMOUNT} | to hedge {HEDGE_AMOUNT} | \
+         user trading cost {user_trading_cost} | hedge trading cost {hedge_trading_cost} | \
+         defunded {usdc_returned} | withdrawal fee {withdrawal_fee} | pool end {pool_usdc_end} | \
+         left in hedge account {hedge_collateral_end}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// link_phoenix: every rejection, each on accounts that link once restored
+// ---------------------------------------------------------------------------
+
+#[test]
+fn link_phoenix_rejects_unsafe_trader_accounts() {
+    let mut s = Setup::new();
+    let keys = s.keys;
+
+    // Nothing registered yet: the accounts are not owned by Phoenix.
+    s.expect_link_error(
+        "unregistered accounts",
+        keys.trade_trader,
+        keys.hedge_trader,
+        VigilError::TraderNotOwnedByPhoenix,
+    );
+
+    s.register_both();
+    let stranger_trader = s.world.ctx.actor_trader("taker0");
+
+    // A real Phoenix trader account, but someone else's.
+    s.expect_link_error(
+        "stranger in the trade slot",
+        stranger_trader,
+        keys.hedge_trader,
+        VigilError::TraderAddressMismatch,
+    );
+    s.expect_link_error(
+        "stranger in the hedge slot",
+        keys.trade_trader,
+        stranger_trader,
+        VigilError::TraderAddressMismatch,
+    );
+    // Our own two accounts, swapped.
+    s.expect_link_error(
+        "trade and hedge swapped",
+        keys.hedge_trader,
+        keys.trade_trader,
+        VigilError::TraderAddressMismatch,
+    );
+
+    for (slot, trader) in [("trade", keys.trade_trader), ("hedge", keys.hedge_trader)] {
+        // Right address, bytes written by another program.
+        s.with_forged_trader(
+            trader,
+            |account| account.owner = SPL_TOKEN_PROGRAM_ID,
+            |s| {
+                s.expect_link_error(
+                    &format!("{slot}: not owned by Phoenix"),
+                    keys.trade_trader,
+                    keys.hedge_trader,
+                    VigilError::TraderNotOwnedByPhoenix,
+                )
+            },
+        );
+        s.with_forged_trader(
+            trader,
+            |account| account.data[0] ^= 0xff,
+            |s| {
+                s.expect_link_error(
+                    &format!("{slot}: wrong discriminant"),
+                    keys.trade_trader,
+                    keys.hedge_trader,
+                    VigilError::TraderDataInvalid,
+                )
+            },
+        );
+        s.with_forged_trader(
+            trader,
+            |account| {
+                account.data[OFFSET_AUTHORITY..OFFSET_AUTHORITY + 32]
+                    .copy_from_slice(Pubkey::new_from_array([0x5a; 32]).as_ref())
+            },
+            |s| {
+                s.expect_link_error(
+                    &format!("{slot}: wrong authority"),
+                    keys.trade_trader,
+                    keys.hedge_trader,
+                    VigilError::TraderAuthorityMismatch,
+                )
+            },
+        );
+        // What mainnet shows after RegisterTrader and before Phoenix's onboarder acts.
+        s.with_forged_trader(
+            trader,
+            |account| put_u32(account, OFFSET_FLAGS, 0x6),
+            |s| {
+                s.expect_link_error(
+                    &format!("{slot}: not activated (flags 0x6)"),
+                    keys.trade_trader,
+                    keys.hedge_trader,
+                    VigilError::TraderCapabilitiesInactive,
+                )
+            },
+        );
+        s.with_forged_trader(
+            trader,
+            |account| account.data[OFFSET_KEY] ^= 0xff,
+            |s| {
+                s.expect_link_error(
+                    &format!("{slot}: key field is not the address"),
+                    keys.trade_trader,
+                    keys.hedge_trader,
+                    VigilError::TraderKeyMismatch,
+                )
+            },
+        );
+        s.with_forged_trader(
+            trader,
+            |account| account.data[OFFSET_SUBACCOUNT_INDEX] = 1,
+            |s| {
+                s.expect_link_error(
+                    &format!("{slot}: header says subaccount 1"),
+                    keys.trade_trader,
+                    keys.hedge_trader,
+                    VigilError::TraderNotCrossAccount,
+                )
+            },
+        );
+        s.with_forged_trader(
+            trader,
+            |account| put_u32(account, OFFSET_MAX_POSITIONS, 1),
+            |s| {
+                s.expect_link_error(
+                    &format!("{slot}: max_positions 1"),
+                    keys.trade_trader,
+                    keys.hedge_trader,
+                    VigilError::TraderMaxPositionsOutOfRange,
+                )
+            },
+        );
+        s.with_forged_trader(
+            trader,
+            |account| {
+                let bits = get_u32(account, OFFSET_PREFERENCE_BITS);
+                put_u32(
+                    account,
+                    OFFSET_PREFERENCE_BITS,
+                    bits & !PREFERENCE_DISABLE_POSITION_AUTHORITY_SWAP,
+                );
+            },
+            |s| {
+                s.expect_link_error(
+                    &format!("{slot}: swap-protection bit cleared"),
+                    keys.trade_trader,
+                    keys.hedge_trader,
+                    VigilError::PositionAuthoritySwapEnabled,
+                )
+            },
+        );
+    }
+
+    // A delegate already in place: never on the hedge account, and on the
+    // trade account only if it is the owner.
+    let forge_delegate = |account: &mut Account| {
+        account.data[OFFSET_POSITION_AUTHORITY..OFFSET_POSITION_AUTHORITY + 32]
+            .copy_from_slice(Pubkey::new_from_array([0x6b; 32]).as_ref())
+    };
+    s.with_forged_trader(keys.hedge_trader, forge_delegate, |s| {
+        s.expect_link_error(
+            "hedge: already delegated",
+            keys.trade_trader,
+            keys.hedge_trader,
+            VigilError::HedgeAccountDelegated,
+        )
+    });
+    s.with_forged_trader(keys.trade_trader, forge_delegate, |s| {
+        s.expect_link_error(
+            "trade: delegated to a stranger",
+            keys.trade_trader,
+            keys.hedge_trader,
+            VigilError::TradeAccountDelegatedToStranger,
+        )
+    });
+
+    // Someone other than the owner cannot link the owner's margin account:
+    // the margin account PDA is derived from the signer.
+    let outsider = s.actors.outsider;
+    let mut by_outsider = client::link_phoenix(&s.world, &s.actors.user);
+    by_outsider.accounts[0].pubkey = outsider;
+    let failed = s
+        .world
+        .send_err("link signed by an outsider", vec![by_outsider], OUTSIDER);
+    assert_custom_error(
+        "link signed by an outsider",
+        &failed,
+        0,
+        ANCHOR_CONSTRAINT_SEEDS,
+    );
+    assert!(!s.margin_state().linked);
+
+    // Positive control: after all of the above, the untouched accounts link.
+    s.link();
+    assert!(s.margin_state().linked);
+    assert_eq!(
+        s.world.trader(&keys.trade_trader).position_authority,
+        s.actors.user
+    );
+
+    // And only once.
+    let again = client::link_phoenix(&s.world, &s.actors.user);
+    let failed = s.world.send_err("second link", vec![again], USER);
+    assert_custom_error(
+        "second link",
+        &failed,
+        0,
+        error_code(VigilError::AlreadyLinked),
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Who may move pool funds and sign for the PDAs
+// ---------------------------------------------------------------------------
+
+#[test]
+fn only_the_pool_admin_can_operate_the_phoenix_accounts() {
+    let mut s = Setup::new();
+    let (admin, user) = (s.actors.admin, s.actors.user);
+    let btc = s.world.market("BTC");
+
+    // Before the link nothing can be funded, even by the admin.
+    let early = client::fund_trade(&s.world, &admin, &user, FUND_AMOUNT);
+    let failed = s.world.send_err("fund before link", vec![early], ADMIN);
+    // The trader account recorded in the margin account is still the default key.
+    assert_custom_error(
+        "fund before link",
+        &failed,
+        0,
+        error_code(VigilError::MarginAccountMismatch),
+    );
+
+    s.register_both();
+    s.link();
+
+    let short = s.hedge_args(OrderSide::Ask, HEDGE_LOTS, 99_000.0, false);
+    // The owner signing in the admin's place is refused on every admin instruction.
+    let as_user: Vec<(&str, Instruction)> = vec![
+        (
+            "fund_trade",
+            client::fund_trade(&s.world, &user, &user, FUND_AMOUNT),
+        ),
+        (
+            "move_to_hedge",
+            client::move_to_hedge(&s.world, &user, &user, HEDGE_AMOUNT),
+        ),
+        (
+            "hedge_order",
+            client::hedge_order(&s.world, &user, &user, btc, short),
+        ),
+        (
+            "revoke_delegate",
+            client::revoke_delegate(&s.world, &user, &user),
+        ),
+        ("defund", client::defund(&s.world, &user, &user, USDC)),
+    ];
+    for (label, instruction) in as_user {
+        let failed = s.world.send_err(label, vec![instruction], USER);
+        assert_custom_error(label, &failed, 0, error_code(VigilError::NotPoolAdmin));
+    }
+    assert_eq!(s.world.token_amount(&s.pool.usdc_vault), POOL_DEPOSIT);
+    assert_eq!(s.collateral(&s.keys.trade_trader), 0);
+    assert_eq!(
+        s.world.trader(&s.keys.trade_trader).position_authority,
+        user
+    );
+
+    // Argument checks.
+    let zero = client::fund_trade(&s.world, &admin, &user, 0);
+    let failed = s.world.send_err("fund zero", vec![zero], ADMIN);
+    assert_custom_error("fund zero", &failed, 0, error_code(VigilError::ZeroAmount));
+    let no_limit = HedgeOrderArgs {
+        limit_price_ticks: 0,
+        ..short
+    };
+    let unpriced = client::hedge_order(&s.world, &admin, &user, btc, no_limit);
+    let failed = s
+        .world
+        .send_err("hedge order without a limit price", vec![unpriced], ADMIN);
+    assert_custom_error("no limit", &failed, 0, error_code(VigilError::InvalidOrder));
+
+    // Accounts that are not the ones recorded at init_pool or link_phoenix.
+    let fund_template = client::fund_trade(&s.world, &admin, &user, FUND_AMOUNT);
+    let position_of = |key: &Pubkey| {
+        fund_template
+            .accounts
+            .iter()
+            .position(|meta| meta.pubkey == *key)
+            .expect("account present in fund_trade")
+    };
+    let taker = s.world.ctx.actor("taker0");
+    let taker_phusd: Pubkey = taker.phoenix_token_account.parse().expect("pubkey");
+    let substitutions = [
+        (
+            "another PhUSD token account as Phoenix global vault",
+            position_of(&s.world.phusd_global_vault),
+            taker_phusd,
+            VigilError::PoolAccountMismatch,
+        ),
+        (
+            "the hedge account as trading account",
+            position_of(&s.keys.trade_trader),
+            s.keys.hedge_trader,
+            VigilError::MarginAccountMismatch,
+        ),
+        (
+            "a stranger's trader account as trading account",
+            position_of(&s.keys.trade_trader),
+            s.world.ctx.actor_trader("taker0"),
+            VigilError::MarginAccountMismatch,
+        ),
+    ];
+    for (label, position, substitute, error) in substitutions {
+        let mut forged = fund_template.clone();
+        forged.accounts[position].pubkey = substitute;
+        let failed = s.world.send_err(label, vec![forged], ADMIN);
+        assert_custom_error(label, &failed, 0, error_code(error));
+    }
+    assert_eq!(s.world.token_amount(&s.pool.usdc_vault), POOL_DEPOSIT);
+
+    // Positive control: the same instructions pass with the admin's signature.
+    let fund = client::fund_trade(&s.world, &admin, &user, FUND_AMOUNT);
+    s.vigil_ok("fund_trade", fund, ADMIN);
+    assert_eq!(s.collateral(&s.keys.trade_trader), FUND_AMOUNT as i64);
+    let revoke = client::revoke_delegate(&s.world, &admin, &user);
+    s.vigil_ok("revoke_delegate", revoke, ADMIN);
+    assert_eq!(
+        s.world.trader(&s.keys.trade_trader).position_authority,
+        s.keys.trade_authority
+    );
+
+    // A second pool for the same mint cannot be created over the first.
+    let again = client::init_pool(&s.world, &s.actors.outsider);
+    let failed = s.world.send_err("second init_pool", vec![again], OUTSIDER);
+    assert!(
+        vigil_tests::harness::instruction_error(&failed).is_some(),
+        "re-initialising the pool must fail: {:?}",
+        failed.err
+    );
+    assert_eq!(s.pool_state().admin, admin);
+}
+
+// ---------------------------------------------------------------------------
+// defund: only what Phoenix releases, and never more than once
+// ---------------------------------------------------------------------------
+
+#[test]
+fn defund_returns_exactly_what_phoenix_releases() {
+    let mut s = Setup::new();
+    let (admin, user) = (s.actors.admin, s.actors.user);
+    s.register_both();
+    s.link();
+    let fund = client::fund_trade(&s.world, &admin, &user, FUND_AMOUNT);
+    s.vigil_ok("fund_trade", fund, ADMIN);
+
+    // Fixture only: the deposit cooldown also blocks withdrawals (0 slots on mainnet).
+    let early = client::defund(&s.world, &admin, &user, USDC);
+    let failed = s
+        .world
+        .send_err("defund inside the cooldown", vec![early], ADMIN);
+    assert_custom_error("cooldown", &failed, 0, PHOENIX_DEPOSIT_COOLDOWN_ACTIVE);
+    s.world.warp_by(FIXTURE_DEPOSIT_COOLDOWN_SLOTS + 1);
+
+    // More than the account holds: Phoenix refuses, nothing moves.
+    let too_much = client::defund(&s.world, &admin, &user, FUND_AMOUNT + 1);
+    let failed = s
+        .world
+        .send_err("defund more than the collateral", vec![too_much], ADMIN);
+    assert_custom_error("too much", &failed, 0, PHOENIX_INSUFFICIENT_COLLATERAL);
+    let zero = client::defund(&s.world, &admin, &user, 0);
+    let failed = s.world.send_err("defund zero", vec![zero], ADMIN);
+    assert_custom_error("zero", &failed, 0, error_code(VigilError::ZeroAmount));
+    assert_eq!(
+        s.world.token_amount(&s.pool.usdc_vault),
+        POOL_DEPOSIT - FUND_AMOUNT
+    );
+    assert_eq!(s.collateral(&s.keys.trade_trader), FUND_AMOUNT as i64);
+    assert_eq!(s.pool_state().usdc_defunded, 0);
+
+    // Positive control: a partial defund, then the rest.
+    let first = 2_000 * USDC;
+    let partial = client::defund(&s.world, &admin, &user, first);
+    s.vigil_ok("defund (partial)", partial, ADMIN);
+    assert_eq!(
+        s.world.token_amount(&s.pool.usdc_vault),
+        POOL_DEPOSIT - FUND_AMOUNT + first
+    );
+    assert_eq!(
+        s.collateral(&s.keys.trade_trader),
+        (FUND_AMOUNT - first) as i64
+    );
+    assert_eq!(s.pool_state().usdc_defunded, first);
+    assert_eq!(s.margin_state().usdc_defunded, first);
+
+    let rest = client::defund(&s.world, &admin, &user, FUND_AMOUNT - first);
+    s.vigil_ok("defund (rest)", rest, ADMIN);
+    assert_eq!(s.world.token_amount(&s.pool.usdc_vault), POOL_DEPOSIT);
+    assert_eq!(s.collateral(&s.keys.trade_trader), 0);
+    assert_eq!(s.world.token_amount(&s.pool.phusd_transit), 0);
+    assert_eq!(s.world.token_amount(&s.keys.trade_phusd), 0);
+    assert_eq!(
+        (s.pool_state().usdc_funded, s.pool_state().usdc_defunded),
+        (FUND_AMOUNT, FUND_AMOUNT)
+    );
+
+    // Nothing left to take.
+    let again = client::defund(&s.world, &admin, &user, 1);
+    let failed = s
+        .world
+        .send_err("defund from an empty account", vec![again], ADMIN);
+    assert_custom_error("empty", &failed, 0, PHOENIX_INSUFFICIENT_COLLATERAL);
+    assert_eq!(s.world.token_amount(&s.pool.usdc_vault), POOL_DEPOSIT);
+}
+
+// ---------------------------------------------------------------------------
+// init_pool binds the pool to Phoenix's own accounts
+// ---------------------------------------------------------------------------
+
+#[test]
+fn init_pool_refuses_accounts_that_are_not_phoenix() {
+    let mut world = World::with_vigil();
+    let admin = world.add_signer(ADMIN, 10_000_000_000);
+    let template = client::init_pool(&world, &admin);
+    let position_of = |key: &Pubkey| {
+        template
+            .accounts
+            .iter()
+            .position(|meta| meta.pubkey == *key)
+            .expect("account present in init_pool")
+    };
+    let taker_phusd: Pubkey = world
+        .ctx
+        .actor("taker0")
+        .phoenix_token_account
+        .parse()
+        .expect("pubkey");
+    let taker_usdc: Pubkey = world
+        .ctx
+        .actor("taker0")
+        .fake_usdc_token_account
+        .parse()
+        .expect("pubkey");
+
+    let cases = [
+        (
+            "a PhUSD token account that is not Phoenix's vault PDA",
+            position_of(&world.phusd_global_vault),
+            taker_phusd,
+            error_code(VigilError::GlobalVaultMismatch),
+        ),
+        (
+            "a token account of another mint as Phoenix vault",
+            position_of(&world.phusd_global_vault),
+            taker_usdc,
+            ANCHOR_CONSTRAINT_TOKEN_MINT,
+        ),
+        (
+            "a perp asset map not owned by Phoenix",
+            position_of(&world.perp_asset_map),
+            world.usdc_mint,
+            error_code(VigilError::PoolAccountMismatch),
+        ),
+        (
+            "a withdraw queue not owned by Phoenix",
+            position_of(&world.withdraw_queue),
+            world.usdc_mint,
+            error_code(VigilError::PoolAccountMismatch),
+        ),
+    ];
+    let pool = PoolKeys::derive(&world.usdc_mint);
+    for (label, position, substitute, code) in cases {
+        let mut forged = template.clone();
+        forged.accounts[position].pubkey = substitute;
+        let failed = world.send_err(label, vec![forged], ADMIN);
+        assert_custom_error(label, &failed, 0, code);
+        assert!(
+            world.account(&pool.pool).is_none(),
+            "{label}: no pool may exist"
+        );
+    }
+
+    // Positive control.
+    world.send_ok("init_pool", vec![template], ADMIN);
+    let state: Pool = client::read_account(&world, &pool.pool);
+    assert_eq!(state.admin, admin);
+    assert_eq!(state.phoenix_global_vault, world.phusd_global_vault);
+    assert_eq!(world.token_owner(&pool.usdc_vault), pool.pool);
+    assert_eq!(world.token_owner(&pool.phusd_transit), pool.pool);
+}

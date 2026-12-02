@@ -1,0 +1,25 @@
+[package]
+description = "Hand-pinned Phoenix (Eternal) and Ember instruction layouts for CPI from Vigil"
+edition.workspace = true
+license.workspace = true
+name = "phoenix-cpi"
+publish.workspace = true
+version.workspace = true
+
+[lib]
+crate-type = ["lib"]
+
+[dependencies]
+solana-instruction = { workspace = true }
+solana-pubkey = { workspace = true }
+
+# The SDK is used ONLY to pin this crate's bytes and metas in host tests.
+[dev-dependencies]
+bytemuck = "1.21"
+phoenix-rise-accounts = { workspace = true }
+phoenix-rise-ix = { workspace = true, features = ["solana"] }
+phoenix-rise-math = { workspace = true }
+
+[lints.rust.unexpected_cfgs]
+check-cfg = ['cfg(target_os, values("solana"))']
+level = "warn"
