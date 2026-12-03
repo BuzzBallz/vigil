@@ -12,6 +12,7 @@
     "derive": "node src/cli/derive.ts",
     "register": "node src/cli/register.ts",
     "status": "node src/cli/status.ts",
+    "hedge-cash": "node src/cli/hedge-cash.ts",
     "lut": "node src/cli/lut.ts",
     "unwind": "node src/cli/unwind.ts",
     "typecheck": "tsc --noEmit --project tsconfig.json",

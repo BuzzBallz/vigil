@@ -11,6 +11,12 @@ export class ProgramNotDeployedError extends G0Error {}
 /** The chain is not in a state an unwind can start from (no margin account, no debt, ...). */
 export class UnwindStateError extends G0Error {}
 
+/** The hedge account holds a position or a resting order: its cash cannot come out yet. */
+export class HedgeNotFlatError extends G0Error {}
+
+/** The hedge account holds no cash to withdraw. */
+export class NothingToWithdrawError extends G0Error {}
+
 /** Vigil's lookup table is missing, inactive, foreign or incomplete. */
 export class LookupTableError extends G0Error {}
 

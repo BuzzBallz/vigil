@@ -11,6 +11,7 @@ import type { AccountMeta, Address, Instruction } from "@solana/kit";
 
 import { hexToBytes } from "../bytes.ts";
 import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
   PHOENIX_GLOBAL_CONFIG,
   PHOENIX_LOG_AUTHORITY,
   PHOENIX_PROGRAM_ID,
@@ -279,4 +280,22 @@ export function withdrawFromHedge(
     ],
     hexToBytes(DISCRIMINATORS.withdrawFromHedge),
   );
+}
+
+/**
+ * `CreateIdempotent` of the Associated Token Account program (data `[1]`):
+ * creates `owner`'s account of `mint` if missing, `payer` paying the rent.
+ */
+export function createAssociatedTokenAccountIdempotent(
+  payer: Address,
+  account: Address,
+  owner: Address,
+  mint: Address,
+  tokenProgram: Address,
+): Instruction {
+  return {
+    programAddress: ASSOCIATED_TOKEN_PROGRAM_ID,
+    accounts: [ws(payer), w(account), r(owner), r(mint), r(SYSTEM_PROGRAM_ID), r(tokenProgram)],
+    data: Uint8Array.of(1),
+  };
 }
