@@ -1655,3 +1655,8 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
     width: 8rem;
   }
 }
+
+.play-page dl.power dd:not(.muted) {
+  font-size: clamp(1.3rem, 2.4vw, 1.8rem);
+  white-space: nowrap;
+}
