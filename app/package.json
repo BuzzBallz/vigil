@@ -12,7 +12,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit --project tsconfig.json"
+    "typecheck": "tsc --noEmit --project tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\""
   },
   "dependencies": {
     "@solana/kit": "8.6.0",

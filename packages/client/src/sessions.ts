@@ -45,7 +45,7 @@ const BOUNDARY_TIMES = [EXTENDED_START, REGULAR_OPEN, EARLY_CLOSE, REGULAR_CLOSE
 const EST_OFFSET = -5 * HOUR;
 const EDT_OFFSET = -4 * HOUR;
 const MAX_LOOKAHEAD_DAYS = 14;
-const PRE_WINDOW_SECONDS = 15 * 60;
+export const PRE_WINDOW_SECONDS = 15 * 60;
 
 export const dayNumber = (year: number, month: number, day: number): number =>
   Date.UTC(year, month - 1, day) / (DAY * 1000);
@@ -134,4 +134,14 @@ export function sessionState(calendar: Calendar, ts: number): SessionState | nul
     }
   }
   return null;
+}
+
+/**
+ * The session of the coming night, or of the one under way: NIGHT before a trading day, WEEKEND
+ * before a closed one. Null: not covered.
+ */
+export function nightSession(calendar: Calendar, ts: number): Session | null {
+  const { day, second } = toNewYork(ts);
+  const night = second < EXTENDED_START ? ts : fromNewYork(day, EXTENDED_END);
+  return sessionState(calendar, night)?.session ?? null;
 }

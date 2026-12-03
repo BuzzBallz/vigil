@@ -1,7 +1,18 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-const RECEIPTS = ["collateral-side", "valuation", "pool", "g0-local", "g0-predeploy"] as const;
+const RECEIPTS = [
+  "collateral-side",
+  "valuation",
+  "pool",
+  "health",
+  "hedge",
+  "recovery",
+  "unwind",
+  "operator",
+  "g0-local",
+  "g0-predeploy",
+] as const;
 const UNPROVEN_HEADING = /^##\s+(what is not proven|not proven|still unproven)/i;
 
 export interface Receipt {
@@ -13,7 +24,11 @@ export interface Receipt {
   readonly unproven: readonly string[];
 }
 
-function unprovenItems(lines: readonly string[]): string[] {
+/** The text of a Markdown fragment: emphasis, code marks and link targets removed. */
+const plain = (text: string): string =>
+  text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|`/g, "");
+
+export function unprovenItems(lines: readonly string[]): string[] {
   const start = lines.findIndex((line) => UNPROVEN_HEADING.test(line));
   if (start < 0) {
     return [];
@@ -27,19 +42,21 @@ function unprovenItems(lines: readonly string[]): string[] {
     if (bullet?.[1] !== undefined) {
       items.push(bullet[1]);
     } else if (line.startsWith("  ") && items.length > 0) {
-      items.push(`${items.pop() ?? ""} ${line.trim()}`);
+      const nested = /^\s+- (.*)$/.exec(line)?.[1];
+      const rest = nested === undefined ? ` ${line.trim()}` : ` · ${nested}`;
+      items.push(`${items.pop() ?? ""}${rest}`);
     }
   }
-  return items;
+  return items.map(plain);
 }
 
-function provenRows(lines: readonly string[]): string[] {
+export function provenRows(lines: readonly string[]): string[] {
   return lines.flatMap((line) => {
     const cells = line.split("|").map((cell) => cell.trim());
     const [, first, ...rest] = cells;
     const status = rest.findLast((cell) => cell !== "");
     return line.startsWith("|") && first !== undefined && status?.startsWith("[E]")
-      ? [first.replaceAll("`", "")]
+      ? [plain(first)]
       : [];
   });
 }
@@ -50,7 +67,7 @@ export async function readReceipts(): Promise<Receipt[]> {
   return Promise.all(
     RECEIPTS.map(async (name) => {
       const lines = (await readFile(path.join(docs, `${name}.md`), "utf8")).split("\n");
-      const title = (lines[0] ?? "").replace(/^#\s*/, "");
+      const title = plain((lines[0] ?? "").replace(/^#\s*/, ""));
       return {
         file: `docs/${name}.md`,
         title,

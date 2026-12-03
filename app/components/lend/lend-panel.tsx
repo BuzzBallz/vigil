@@ -11,7 +11,7 @@ import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 
 import { fetchLender } from "../../lib/chain.ts";
-import { formatUsdc } from "../../lib/format.ts";
+import { formatUsd, formatUsdc } from "../../lib/format.ts";
 import { sendInstructions } from "../../lib/send.ts";
 import { useOwnerRead } from "../use-owner-read.ts";
 import { useConnection } from "../wallet.tsx";
@@ -65,7 +65,7 @@ export function LendPanel(): ReactNode {
         <dt>Your shares</dt>
         <dd>{held.toString()}</dd>
         <dt>Worth now</dt>
-        <dd>{formatUsdc(atomsForRedeem(ledger, held))} USDC</dd>
+        <dd>{formatUsd(atomsForRedeem(ledger, held))}</dd>
       </dl>
       {!state.usdcAccountExists && (
         <p className="error">You have no USDC token account: lend and redeem need one.</p>
