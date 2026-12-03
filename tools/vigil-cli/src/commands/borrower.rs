@@ -319,7 +319,15 @@ pub fn borrow(env: &mut Env<'_>, amount: &str) -> CliResult<Action> {
         return Err(CliError::Refused("link-phoenix first".into()));
     }
     let held = held_mints(&margin);
-    let health = chain::view_health(env.cluster, &net, &signer, &held, None, &signer)?;
+    let health = chain::view_health(
+        env.cluster,
+        &net,
+        &signer,
+        &held,
+        None,
+        &signer,
+        env.config.lookup_table.as_ref(),
+    )?;
     let mut action = Action::new(
         "borrow",
         format!(
@@ -353,7 +361,16 @@ pub fn repay(env: &mut Env<'_>, amount: &str, from_trade: bool) -> CliResult<Act
     let margin = chain::require_margin(env.cluster, &net, &signer)?;
     let held = held_mints(&margin);
     let debt = if margin.linked {
-        chain::view_health(env.cluster, &net, &signer, &held, None, &signer)?.debt
+        chain::view_health(
+            env.cluster,
+            &net,
+            &signer,
+            &held,
+            None,
+            &signer,
+            env.config.lookup_table.as_ref(),
+        )?
+        .debt
     } else {
         debt_now(env, &margin)?
     };

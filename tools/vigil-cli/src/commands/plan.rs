@@ -26,6 +26,9 @@ pub mod size {
     pub const MARGIN: u64 = 543;
     /// A Phoenix trader account (G0 runbook).
     pub const TRADER: u64 = 5_360;
+    /// Vigil's address lookup table for one owner and one position: 56
+    /// bytes of header and 37 addresses (`scripts/g0-mainnet`, `lut`).
+    pub const LOOKUP_TABLE: u64 = 56 + 32 * 37;
 }
 
 pub const SCENARIOS: [&str; 4] = ["bootstrap", "onboard", "hedge", "wind-down"];
@@ -113,6 +116,16 @@ fn steps(scenario: &str, owner: &str, token: &str) -> CliResult<Vec<Step>> {
             step("vigil open-account --send", "margin account and trade PhUSD account", &[Kind::OpenMarginAccount], &[MARGIN, TOKEN_ACCOUNT]),
             step("vigil link-phoenix --send", "both accounts verified; the wallet becomes position authority of the trading account", &[Kind::LinkPhoenix], &[]),
             step(&format!("vigil deposit {token} <about 25 USD: ceil(25 x 10^decimals / mark) raw units, written in {token}> --send"), "about 25 USD of the token in the escrow (created on the first deposit)", &[Kind::DepositFirst], &[TOKEN_2022_ESCROW]),
+            Step {
+                command: "pnpm --filter @vigil/g0-mainnet run lut --send --keypair <path> (scripts/g0-mainnet/RUNBOOK-UNWIND.md section 3); then VIGIL_LOOKUP_TABLE=<its address> in tools/vigil-cli/.env".into(),
+                effect: "Vigil's address lookup table for this owner and the token (37 addresses): rebalance-hedge is 1,243 bytes as a legacy transaction, over Solana's 1,232; through the table it is about 318",
+                kinds: Vec::new(),
+                creates: vec![LOOKUP_TABLE],
+                closes: Vec::new(),
+                transactions: 2,
+                note: "outside this tool; rent back after deactivate and close (wind-down)",
+            },
+            read("vigil check-config", "lookup table: active, 37 addresses, authority the wallet"),
             read("vigil clock", "buying power now and in each session"),
             step(&format!("vigil borrow {LAUNCH_BORROW_USDC} --send"), "10 USDC from the pool into the trading account (utilisation 40%, under the 50% ceiling), health-checked", &[Kind::Borrow], &[]),
             step(&format!("vigil trade {} --side buy --lots 2 --limit-usd <ask + 1%> --send", "<PERP>"), "the wallet buys natively on Phoenix (Vigil not in the path)", &[Kind::PhoenixMarketOrder], &[]),
@@ -142,6 +155,24 @@ fn steps(scenario: &str, owner: &str, token: &str) -> CliResult<Vec<Step>> {
                 note: "",
             },
             read("vigil status", "debt 0, positions empty, vault = reserve + dust"),
+            Step {
+                command: "pnpm --filter @vigil/g0-mainnet run lut --deactivate --lut <table> --send --keypair <path>".into(),
+                effect: "the lookup table deactivated: no command uses it after the hedge's release",
+                kinds: Vec::new(),
+                creates: Vec::new(),
+                closes: Vec::new(),
+                transactions: 1,
+                note: "outside this tool",
+            },
+            Step {
+                command: "pnpm --filter @vigil/g0-mainnet run lut --close --lut <table> --send --keypair <path> (at least 513 slots later)".into(),
+                effect: "the lookup table closed: its rent back to the wallet",
+                kinds: Vec::new(),
+                creates: Vec::new(),
+                closes: vec![LOOKUP_TABLE],
+                transactions: 1,
+                note: "outside this tool; refused by the program until the deactivation slot has left the slot hashes",
+            },
             Step {
                 command: "solana program close <PROGRAM_ID> --bypass-warning (scripts/mainnet/DEPLOY.md)".into(),
                 effect: "ProgramData closed: its rent back; the program id can never be used again",
@@ -251,6 +282,35 @@ mod tests {
     }
 
     #[test]
+    fn the_lookup_table_is_rent_that_comes_back() {
+        let at = |s: &str| {
+            let mut out = Vec::new();
+            plan(&mut out, s, "W", "TSLAx", 5_080).expect("plan")
+        };
+        // 1,240 bytes: 0.00694944 SOL at 5,080 lamports a byte (RUNBOOK-UNWIND.md).
+        let table = rent_exempt_lamports_at(size::LOOKUP_TABLE, 5_080);
+        assert_eq!(table, 6_949_440);
+        let onboard = at("onboard");
+        let wind_down = at("wind-down");
+        assert_eq!(
+            wind_down["rentBackLamports"],
+            json!(table + rent_exempt_lamports_at(size::ALLOWED, 5_080))
+        );
+        let created: u64 = [
+            size::TRADER,
+            size::TRADER,
+            size::MARGIN,
+            size::TOKEN_ACCOUNT,
+            size::LOOKUP_TABLE,
+            size::TOKEN_2022_ESCROW,
+        ]
+        .iter()
+        .map(|b| rent_exempt_lamports_at(*b, 5_080))
+        .sum();
+        assert_eq!(onboard["rentLamports"], json!(created));
+    }
+
+    #[test]
     fn the_plan_carries_the_launch_amounts() {
         let text = |s: &str| {
             let mut out = Vec::new();
@@ -263,6 +323,8 @@ mod tests {
         ));
         assert!(bootstrap.contains("vigil lend 25 --send"));
         assert!(text("onboard").contains("vigil borrow 10 --send"));
+        assert!(text("onboard").contains("run lut --send"));
+        assert!(text("wind-down").contains("run lut --close"));
         assert!(text("hedge").contains("vigil set-hedge-floor TSLAx 2500 --send"));
         assert!(text("wind-down").contains("vigil repay 9 --from trade --send"));
     }

@@ -14,6 +14,14 @@
 //! and at the end the wallet's USDC and lamports reconcile to the atom with
 //! what stays behind (reserve and rounding in the vault, Phoenix's trading
 //! frictions, the rent of the accounts no instruction closes).
+//!
+//! `rebalance_hedge` is 1,243 bytes as a legacy transaction, above Solana's
+//! 1,232-byte packet limit, which the harness enforces as an endpoint does:
+//! Vigil's lookup table (the addresses `scripts/g0-mainnet`'s `lut` puts in
+//! it, for this owner and TSLAx) is put in the world after the deposit, as
+//! the runbook creates it, and the tool is configured with it. Every
+//! transaction is then at most 1,232 bytes: the hedge's three go as v0
+//! through the table, every other stays the legacy transaction it was.
 
 mod support;
 
@@ -22,7 +30,10 @@ use std::collections::BTreeMap;
 use solana_keypair::Keypair;
 use solana_pubkey::Pubkey;
 use solana_signer::Signer;
-use support::{config_for, funded_key, run, setup, temp_dir, tokens_for, usdc_for};
+use support::{
+    config_for, funded_key, install_vigil_table, receipt_size, run, setup, temp_dir, tokens_for,
+    usdc_for, Size,
+};
 use vigil::state::{LenderPosition, MarginAccount, Pool};
 use vigil_cli::commands::{admin, borrower, keeper, lender, plan, trade};
 use vigil_cli::config::Config;
@@ -68,6 +79,8 @@ struct Bench {
     wallet: Keypair,
     config: Config,
     sent: Vec<String>,
+    /// `(command, (version, wire bytes, legacy bytes, static, looked up))` per sent transaction.
+    sizes: Vec<(String, Size)>,
 }
 
 impl Bench {
@@ -92,8 +105,9 @@ impl Bench {
         assert!(outcome.sent, "{label}: sent");
         let receipt = outcome.receipt.clone().expect("a receipt");
         assert_eq!(receipt["outcome"], "success", "{label}");
-        self.sent
-            .push(receipt["command"].as_str().expect("command").to_string());
+        let command = receipt["command"].as_str().expect("command").to_string();
+        self.sizes.push((command.clone(), receipt_size(&receipt)));
+        self.sent.push(command);
         outcome
     }
 
@@ -331,6 +345,7 @@ fn the_launch_at_25_usdc_and_25_dollars_runs_end_to_end_and_reconciles_to_the_at
         wallet,
         config,
         sent: Vec::new(),
+        sizes: Vec::new(),
     };
     let (sol_index, sol_asset_id) = sol_entry(&b.world);
     let lamports_start = b.world.account(&w).expect("wallet").lamports;
@@ -426,6 +441,37 @@ fn the_launch_at_25_usdc_and_25_dollars_runs_end_to_end_and_reconciles_to_the_at
         }),
         "CapExceeded",
     );
+
+    // Vigil's lookup table, created after the deposit (GUARDED-LAUNCH.md
+    // 5.4): what `pnpm run lut` would hold for this owner and TSLAx. Without
+    // it the hedge is refused before simulating, with its size.
+    let refused = run(
+        &mut b.world,
+        &b.prices,
+        &b.config,
+        &b.wallet,
+        false,
+        |env| keeper::rebalance_hedge(env, &w, "TSLAx"),
+    )
+    .0;
+    match refused {
+        Err(e @ CliError::TooLarge { .. }) => {
+            let text = e.to_string();
+            assert!(
+                text.contains("1243 bytes") && text.contains("(34 accounts)"),
+                "{text}"
+            );
+            assert!(text.contains("VIGIL_LOOKUP_TABLE"), "{text}");
+        }
+        other => panic!("expected the size refusal, got {:?}", other.map(|o| o.sent)),
+    }
+    let (table, table_addresses) = install_vigil_table(&mut b.world, &w, &[tsla.address]);
+    assert_eq!(
+        table_addresses.len(),
+        37,
+        "the TypeScript tool's 37 for one position"
+    );
+    b.config.lookup_table = Some(table);
 
     // -------------------------------------------- 5. borrow 10, trade
     b.send("borrow", |env| {
@@ -690,6 +736,23 @@ fn the_launch_at_25_usdc_and_25_dollars_runs_end_to_end_and_reconciles_to_the_at
             "revoke"
         ]
     );
+    // Every transaction within the packet limit; only the hedge needs the table.
+    for (command, (version, wire, legacy, statics, looked_up)) in &b.sizes {
+        assert!(*wire <= 1_232, "{command}: {wire} bytes");
+        if command == "rebalance-hedge" {
+            assert_eq!(version, "v0", "{command}");
+            assert_eq!(*legacy, 1_243, "{command} as legacy");
+            // The wallet (fee payer and caller), Vigil and the compute budget.
+            assert_eq!((*statics, *looked_up), (3, 31), "{command}");
+        } else {
+            assert_eq!(
+                version, "legacy",
+                "{command}: a transaction that fits stays legacy"
+            );
+            assert_eq!(wire, legacy);
+        }
+        println!("SIZE | {command} | {version} | {wire} | legacy {legacy} | static {statics} | table {looked_up}");
+    }
     let _ = std::fs::remove_dir_all(&receipts_dir);
 }
 

@@ -5,7 +5,7 @@
 mod support;
 
 use solana_signer::Signer;
-use support::{config_for, funded_key, temp_dir, LiteSvmCluster};
+use support::{config_for, funded_key, install_vigil_table, temp_dir, LiteSvmCluster};
 use vigil_cli::commands::read;
 use vigil_cli::pipeline::Env;
 use vigil_tests::desk::{Desk, SEEDS};
@@ -86,9 +86,34 @@ fn status_clock_markets_and_checks_read_without_sending() {
 
     // check-config: the fixture's fake USDC is a 6-decimal SPL mint; the pool exists.
     match check {
-        Ok(v) => assert_eq!(v["pool"], true),
+        Ok(v) => {
+            assert_eq!(v["pool"], true);
+            assert!(
+                v["lookupTable"]
+                    .as_str()
+                    .is_some_and(|t| t.starts_with("not configured")),
+                "{v}"
+            );
+        }
         Err(e) => panic!("check-config on the fixture: {e}"),
     }
+    // With Vigil's table configured, check-config reads it.
+    let (table, _) = install_vigil_table(&mut d.world, &owner, &[tsla.address]);
+    let mut with_table = config.clone();
+    with_table.lookup_table = Some(table);
+    let line = {
+        let mut cluster = LiteSvmCluster::new(&mut d.world, d.prices.clone());
+        let mut table_out = Vec::new();
+        let mut env = Env::connect(&with_table, &mut cluster, &mut table_out).expect("connect");
+        read::check_config(&mut env).expect("check-config")["lookupTable"].clone()
+    };
+    assert_eq!(
+        line.as_str(),
+        Some(
+            format!("{table}: active, 37 addresses, authority {owner}, 9521280 lamports").as_str()
+        ),
+        "(56 + 37 x 32 + 128) x 6,960 lamports at LiteSVM's rate"
+    );
     assert_eq!(program["upgradeAuthority"], admin.to_string());
     assert_eq!(
         program["sha256"],

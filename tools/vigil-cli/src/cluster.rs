@@ -5,7 +5,7 @@
 use solana_account::Account;
 use solana_hash::Hash;
 use solana_pubkey::Pubkey;
-use solana_transaction::Transaction;
+use solana_transaction::versioned::VersionedTransaction;
 
 use crate::error::CliResult;
 
@@ -50,11 +50,11 @@ pub trait Cluster {
     fn latest_blockhash(&mut self) -> CliResult<Hash>;
     /// Rent-exempt minimum of `data_len` bytes, as the cluster computes it.
     fn minimum_balance(&mut self, data_len: usize) -> CliResult<u64>;
-    /// Simulate an **unsigned** transaction (signatures are not verified),
-    /// returning the state of `watch` afterwards.
-    fn simulate(&mut self, tx: &Transaction, watch: &[Pubkey]) -> CliResult<Simulation>;
-    /// Send a signed transaction and wait for its confirmation.
-    fn send_and_confirm(&mut self, tx: &Transaction) -> CliResult<Confirmation>;
+    /// Simulate an **unsigned** transaction, legacy or v0 (signatures are
+    /// not verified), returning the state of `watch` afterwards.
+    fn simulate(&mut self, tx: &VersionedTransaction, watch: &[Pubkey]) -> CliResult<Simulation>;
+    /// Send a signed transaction, legacy or v0, and wait for its confirmation.
+    fn send_and_confirm(&mut self, tx: &VersionedTransaction) -> CliResult<Confirmation>;
 
     /// One account.
     fn get_account(&mut self, key: &Pubkey) -> CliResult<Option<Account>> {

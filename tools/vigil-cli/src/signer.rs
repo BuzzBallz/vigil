@@ -6,11 +6,10 @@ use std::path::{Path, PathBuf};
 use solana_hash::Hash;
 use solana_instruction::Instruction;
 use solana_keypair::Keypair;
-use solana_message::Message;
 use solana_pubkey::Pubkey;
 use solana_signature::Signature;
 use solana_signer::Signer;
-use solana_transaction::Transaction;
+use solana_transaction::versioned::VersionedTransaction;
 
 use crate::error::{CliError, CliResult};
 
@@ -82,26 +81,23 @@ pub fn load_keypair(path: &Path) -> CliResult<Keypair> {
     })
 }
 
-/// An unsigned transaction: `SetComputeUnitLimit` first, then the
-/// instructions (a read's return data is the last instruction's, so the
-/// budget must come before it). An error's instruction index is therefore
-/// the command's own index plus one.
+/// An unsigned legacy transaction: `SetComputeUnitLimit` first, then the
+/// instructions. Commands go through [`crate::transaction::compile`], which
+/// starts from this and switches to v0 only when it does not fit.
 pub fn unsigned_transaction(
     instructions: &[Instruction],
     cu_limit: u32,
     payer: &Pubkey,
     blockhash: &Hash,
-) -> Transaction {
-    let mut all = vec![vigil_ix::compute_unit_limit(cu_limit)];
-    all.extend_from_slice(instructions);
-    let message = Message::new_with_blockhash(&all, Some(payer), blockhash);
-    Transaction::new_unsigned(message)
+) -> VersionedTransaction {
+    crate::transaction::legacy_transaction(instructions, cu_limit, payer, blockhash)
 }
 
-/// Sign the transaction's message with `signer`, which must be its only signer.
-pub fn sign(tx: &mut Transaction, signer: &dyn TxSigner) -> CliResult<()> {
-    let required = usize::from(tx.message.header.num_required_signatures);
-    if required != 1 || tx.message.account_keys.first() != Some(&signer.pubkey()) {
+/// Sign the transaction's message (legacy or v0) with `signer`, which must be
+/// its only signer and its fee payer.
+pub fn sign(tx: &mut VersionedTransaction, signer: &dyn TxSigner) -> CliResult<()> {
+    let required = usize::from(tx.message.header().num_required_signatures);
+    if required != 1 || tx.message.static_account_keys().first() != Some(&signer.pubkey()) {
         return Err(CliError::Refused(format!(
             "the transaction needs {required} signature(s) and the fee payer must be the signer"
         )));
@@ -111,27 +107,7 @@ pub fn sign(tx: &mut Transaction, signer: &dyn TxSigner) -> CliResult<()> {
     Ok(())
 }
 
-/// The transaction's wire bytes: compact-u16 signature count, signatures, message.
-pub fn wire_bytes(tx: &Transaction) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut n = tx.signatures.len();
-    loop {
-        let mut byte = (n & 0x7f) as u8;
-        n >>= 7;
-        if n != 0 {
-            byte |= 0x80;
-        }
-        out.push(byte);
-        if n == 0 {
-            break;
-        }
-    }
-    for signature in &tx.signatures {
-        out.extend_from_slice(signature.as_ref());
-    }
-    out.extend_from_slice(&tx.message.serialize());
-    out
-}
+pub use crate::transaction::wire_bytes;
 
 #[cfg(test)]
 mod tests {
@@ -157,6 +133,44 @@ mod tests {
         let bytes = wire_bytes(&tx);
         assert_eq!(bytes[0], 1);
         assert_eq!(&bytes[1..65], tx.signatures[0].as_ref());
+    }
+
+    #[test]
+    fn a_v0_transaction_is_signed_over_its_versioned_message() {
+        use solana_message::{v0, AddressLookupTableAccount, VersionedMessage};
+        let key = Keypair::new();
+        let looked_up = Pubkey::new_unique();
+        let ix = Instruction {
+            program_id: Pubkey::new_unique(),
+            accounts: vec![solana_instruction::AccountMeta::new(looked_up, false)],
+            data: vec![1],
+        };
+        let table = AddressLookupTableAccount {
+            key: Pubkey::new_unique(),
+            addresses: vec![looked_up],
+        };
+        let message = v0::Message::try_compile(
+            &key.pubkey(),
+            std::slice::from_ref(&ix),
+            &[table],
+            Hash::default(),
+        )
+        .expect("compiles");
+        assert_eq!(message.address_table_lookups.len(), 1);
+        let mut tx = VersionedTransaction {
+            signatures: vec![Signature::default()],
+            message: VersionedMessage::V0(message),
+        };
+        sign(&mut tx, &KeypairSigner(key.insecure_clone())).expect("signs");
+        let bytes = tx.message.serialize();
+        assert_eq!(bytes[0], 0x80, "the v0 prefix is part of what is signed");
+        assert!(tx.signatures[0].verify(key.pubkey().as_ref(), &bytes));
+        let wire = wire_bytes(&tx);
+        assert_eq!(&wire[65..], bytes.as_slice());
+        // A transaction whose fee payer is another key is refused.
+        let other = Keypair::new();
+        let mut theirs = unsigned_transaction(&[ix], 1_000, &other.pubkey(), &Hash::default());
+        assert!(sign(&mut theirs, &KeypairSigner(key.insecure_clone())).is_err());
     }
 
     #[test]

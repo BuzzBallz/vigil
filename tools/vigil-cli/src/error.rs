@@ -31,6 +31,16 @@ pub enum CliError {
         ceiling: String,
     },
 
+    /// The transaction would exceed Solana's packet limit, and no usable
+    /// lookup table brings it under: refused before simulating.
+    #[error("refused before simulating: the transaction is {size} bytes, above Solana's limit of {limit} bytes ({accounts} accounts); {reason}")]
+    TooLarge {
+        size: usize,
+        limit: usize,
+        accounts: usize,
+        reason: String,
+    },
+
     /// The simulation failed: nothing may be sent.
     #[error("simulation failed: {error}")]
     SimulationFailed { error: String, logs: Vec<String> },

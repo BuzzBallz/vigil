@@ -13,12 +13,12 @@ use serde_json::{json, Value};
 use solana_account::Account;
 use solana_hash::Hash;
 use solana_pubkey::Pubkey;
-use solana_transaction::Transaction;
+use solana_transaction::versioned::VersionedTransaction;
 
 use crate::cluster::{Cluster, Confirmation, Simulation};
 use crate::error::{CliError, CliResult};
 use crate::log;
-use crate::signer::wire_bytes;
+use crate::transaction::wire_bytes;
 
 /// A generic User-Agent: nothing that identifies the operator or the project.
 pub const USER_AGENT: &str = "solana-rpc-client/1.0";
@@ -180,7 +180,7 @@ impl Cluster for JsonRpcCluster {
             .ok_or_else(|| CliError::Rpc("getMinimumBalanceForRentExemption: not a number".into()))
     }
 
-    fn simulate(&mut self, tx: &Transaction, watch: &[Pubkey]) -> CliResult<Simulation> {
+    fn simulate(&mut self, tx: &VersionedTransaction, watch: &[Pubkey]) -> CliResult<Simulation> {
         let encoded = B64.encode(wire_bytes(tx));
         let addresses: Vec<String> = watch.iter().map(Pubkey::to_string).collect();
         let result = self.call(
@@ -224,7 +224,7 @@ impl Cluster for JsonRpcCluster {
         })
     }
 
-    fn send_and_confirm(&mut self, tx: &Transaction) -> CliResult<Confirmation> {
+    fn send_and_confirm(&mut self, tx: &VersionedTransaction) -> CliResult<Confirmation> {
         let signature = tx
             .signatures
             .first()

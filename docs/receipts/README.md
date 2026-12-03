@@ -34,6 +34,11 @@ would have used.
 | `transaction.error` | string or null | the transaction error, null on success |
 | `transaction.computeUnitsConsumed` | number or null | from the confirmed transaction's metadata |
 | `transaction.computeUnitLimit` | number | the `SetComputeUnitLimit` the tool set (the interface document's recommended limit) |
+| `transaction.version` | string | `legacy`, or `v0` when the legacy transaction was above the 1,232-byte packet limit and went through the lookup table (since 2026-12-03) |
+| `transaction.wireBytes` | number | the transaction's size on the wire, at most 1,232 |
+| `transaction.wireLimit` | number | 1,232, Solana's packet limit |
+| `transaction.accounts` | number | every account the transaction locks, static and looked up |
+| `transaction.lookupTable` | object or null | null for a legacy transaction; for v0: `address` (`VIGIL_LOOKUP_TABLE`), `staticAccounts`, `lookedUpAccounts`, `legacyWireBytes` (the legacy size that made the table necessary) |
 | `transaction.feeLamports` | string or null | fee paid |
 | `transaction.instructions` | array | every instruction as sent, the compute budget first: `program`, `name` (Vigil's from the IDL), `accounts` (`pubkey`, `label`, `writable`, `signer`), `dataHex` |
 | `transaction.events` | array | every `Program data:` line: `name` (from the IDL's event discriminators, `unknown` otherwise) and `data` (base64, Anchor event = 8-byte discriminator then Borsh fields) |

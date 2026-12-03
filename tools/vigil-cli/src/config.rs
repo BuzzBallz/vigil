@@ -13,7 +13,7 @@ use crate::error::{CliError, CliResult};
 use crate::units::parse_usdc;
 
 /// Every key of `.env.example`, in its order.
-pub const ENV_KEYS: [&str; 9] = [
+pub const ENV_KEYS: [&str; 10] = [
     "SOLANA_RPC_URL",
     "SOLANA_CLUSTER",
     "VIGIL_PROGRAM_ID",
@@ -22,6 +22,7 @@ pub const ENV_KEYS: [&str; 9] = [
     "VIGIL_SIGNER_PUBKEY",
     "VIGIL_KEYPAIR_PATH",
     "VIGIL_MAX_USDC_PER_COMMAND",
+    "VIGIL_LOOKUP_TABLE",
     "APP_LOG_LEVEL",
 ];
 
@@ -103,6 +104,9 @@ pub struct Config {
     pub keypair_path: Option<PathBuf>,
     /// Per-command ceiling, USDC atoms.
     pub max_usdc: Option<u64>,
+    /// Vigil's address lookup table (`VIGIL_LOOKUP_TABLE`, optional): read
+    /// only when a transaction does not fit in a packet without it.
+    pub lookup_table: Option<Pubkey>,
     pub log_level: LogLevel,
     /// Cluster-dependent addresses; the GTI and ATB lists are re-read from
     /// the chain before every build.
@@ -437,6 +441,17 @@ pub fn validate(
         }
     });
 
+    // Optional for every command: only a transaction above the packet limit
+    // needs it, and that one is refused without it.
+    let lookup_table =
+        get("VIGIL_LOOKUP_TABLE").and_then(|v| match parse_pubkey("VIGIL_LOOKUP_TABLE", v) {
+            Ok(key) => Some(key),
+            Err(problem) => {
+                problems.push(problem);
+                None
+            }
+        });
+
     let log_level = match get("APP_LOG_LEVEL") {
         None | Some("info") => LogLevel::Info,
         Some("debug") => LogLevel::Debug,
@@ -459,6 +474,7 @@ pub fn validate(
         signer,
         keypair_path,
         max_usdc,
+        lookup_table,
         log_level,
         network,
         receipts_dir: root.join("docs/receipts"),
@@ -502,6 +518,10 @@ mod tests {
             ("VIGIL_SIGNER_PUBKEY", "11111111111111111111111111111111"),
             ("VIGIL_KEYPAIR_PATH", "~/.config/solana/vigil/wallet.json"),
             ("VIGIL_MAX_USDC_PER_COMMAND", "25"),
+            (
+                "VIGIL_LOOKUP_TABLE",
+                "E28CeoRY3g4RJcHN7LFPMvzCzUSp8Yg6nCFRUJSYkLES",
+            ),
             ("APP_LOG_LEVEL", "info"),
         ]
         .into_iter()
@@ -521,6 +541,10 @@ mod tests {
             let c = validate(&full(), req, Some("/home/op".into())).expect("valid");
             assert_eq!(c.max_usdc, Some(25_000_000));
             assert_eq!(
+                c.lookup_table.map(|k| k.to_string()).as_deref(),
+                Some("E28CeoRY3g4RJcHN7LFPMvzCzUSp8Yg6nCFRUJSYkLES")
+            );
+            assert_eq!(
                 c.keypair_path.as_deref(),
                 Some(Path::new("/home/op/.config/solana/vigil/wallet.json"))
             );
@@ -532,6 +556,8 @@ mod tests {
         let mut source = full();
         source.remove("VIGIL_SIGNER_PUBKEY");
         source.remove("VIGIL_KEYPAIR_PATH");
+        // The lookup table is never required: its absence is not a problem.
+        source.remove("VIGIL_LOOKUP_TABLE");
         // Read-only commands do not need them...
         assert!(validate(&source, Requirement::Read, None).is_ok(), "read");
         // ...a dry run needs the signer, not the keypair...
@@ -554,7 +580,7 @@ mod tests {
 
     #[test]
     fn invalid_values_are_refused_with_their_reason() {
-        let cases: [(&str, &str, &str); 9] = [
+        let cases: [(&str, &str, &str); 10] = [
             (
                 "SOLANA_RPC_URL",
                 "http://api.mainnet-beta.solana.com",
@@ -576,6 +602,11 @@ mod tests {
             ("VIGIL_MAX_USDC_PER_COMMAND", "10001", "at most"),
             ("VIGIL_MAX_USDC_PER_COMMAND", "0", "above 0"),
             ("APP_LOG_LEVEL", "verbose", "one of"),
+            (
+                "VIGIL_LOOKUP_TABLE",
+                "not-a-key",
+                "VIGIL_LOOKUP_TABLE is not a base58",
+            ),
         ];
         for (key, value, needle) in cases {
             let mut source = full();

@@ -1,5 +1,40 @@
 # Operator tool and deploy runbooks: receipt
 
+> **Addendum, 2026-12-03 (afternoon): transactions above the packet limit go through Vigil's
+> lookup table.** Defect [E]: the tool built legacy transactions only, and two were above Solana's
+> 1,232-byte packet limit: `rebalance-hedge` **1,243 bytes** (34 accounts, three times in the
+> launch) and `liquidate` with the trim **1,422** (38). LiteSVM does not enforce the limit, so the
+> tests passed while an endpoint would refuse both at simulation and at send. The test harness now
+> refuses a transaction above 1,232 bytes in `simulate` and `send_and_confirm`, as an endpoint does;
+> on the code before the fix four tests failed on it (`minimal_launch`'s launch, `recovery`,
+> `refusals::amounts_above_the_ceiling_are_refused_declared_or_simulated`, `scenarios`' launch).
+>
+> Fix [D]: the legacy transaction is built as before and kept when it fits (byte for byte the same,
+> tested); above the limit the tool reads the table at `VIGIL_LOOKUP_TABLE` (optional key), requires
+> the lookup table program as owner, refuses a deactivated table and one extended in the current
+> slot, compiles a v0 message with it and checks its size again; any failure is a refusal before
+> simulating that gives the size, the limit, the account count and what to do. The table is created
+> by `scripts/g0-mainnet`'s `lut` (37 addresses for one owner and one mint), which already covers
+> every account of both instructions except the signer, the programs invoked at the top level and,
+> for `liquidate`, the liquidator's own token accounts. `Cluster`, signing, simulation and send take a
+> `VersionedTransaction`; the plan prints `transaction size`, receipts record `version`, `wireBytes`,
+> `accounts` and `lookupTable`; `check-config` reads the table. The guarded launch creates it after
+> the deposit (`GUARDED-LAUNCH.md` 5.4) and closes it at 7.8.
+>
+> Sizes after the fix [E, LiteSVM, one position; legacy = as before]: `rebalance-hedge` 318 bytes v0
+> (1,243 legacy; 3 static, 31 through the table), `liquidate` + trim 466 v0 (1,422; 6 static, 32);
+> every other command of the launch legacy and unchanged: `init-pool` 582, `set-lending` 289,
+> `init-calendar` 385, `list-asset` 434, `set-weights` 443, `allow` 349, `lend` 490, `open-account`
+> 515, `link-phoenix` 515, `deposit` 523, `borrow` 1,118, `trade` 540, `set-hedge-floor` 418,
+> `accrue` 251, `repay` 1,085 (from the trading account) and 1,019 (wallet), `withdraw-cash` 1,150,
+> `withdraw` 655, `redeem` 498, `revoke` 284; `sweep` A 1,079, B 1,147, C 1,079; `restore-delegate`
+> 1,110. Each further position adds 66 bytes (an asset and a mint) to the commands that name the
+> positions [I]: with two positions everything but the two above still fits; with three, `borrow`
+> (1,250), `withdraw-cash` (1,282), `sweep` B (1,279) and `restore-delegate` (1,242) are above the
+> limit too, and go through the table only if it holds those positions (`lut --lut <table>` adds
+> them). The launch's end
+> state is unchanged to the atom (`MINIMAL` and `RECOVERY` lines identical before and after).
+
 > **Addendum, 2026-12-03: the guarded launch at its minimal amounts.** The owner fixed the amounts:
 > a pool capped at 25 USDC by the program and about $25 of one stock token. `GUARDED-LAUNCH.md` now
 > runs: caps 25 lent / 11 debt (pool and account) / ceiling 50% unchanged; TSLAx listed with an

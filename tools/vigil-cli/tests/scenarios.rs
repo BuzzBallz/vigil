@@ -14,7 +14,9 @@ use serde_json::Value;
 use solana_keypair::Keypair;
 use solana_pubkey::Pubkey;
 use solana_signer::Signer;
-use support::{config_for, funded_key, run, setup, temp_dir, tokens_for, usdc_for};
+use support::{
+    config_for, funded_key, install_vigil_table, run, setup, temp_dir, tokens_for, usdc_for,
+};
 use vigil::state::{Asset, LenderPosition, MarginAccount, Pool};
 use vigil_cli::commands::{admin, borrower, keeper, lender, trade};
 use vigil_cli::config::Config;
@@ -279,6 +281,10 @@ fn the_guarded_launch_runs_through_the_tool_and_ends_where_the_builders_do() {
     register_traders(&mut b.world, &b.wallet.insecure_clone(), &w);
     b.send("link-phoenix", borrower::link_phoenix);
     b.send("deposit", |env| borrower::deposit(env, "TSLAx", "0.5"));
+    // Vigil's lookup table after the deposit: the hedge is above the packet
+    // limit as a legacy transaction.
+    let (table, _) = install_vigil_table(&mut b.world, &w, &[tsla.address]);
+    b.config.lookup_table = Some(table);
     b.send("borrow", |env| borrower::borrow(env, "5"));
     b.send("trade buy", |env| {
         trade::trade(env, "SOL", true, 1, trade::Limit::Usd("152".into()), false)

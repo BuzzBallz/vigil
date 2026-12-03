@@ -1,5 +1,15 @@
 # Automatic hedge and carry floor (P10, P12): receipt, 2026-12-02
 
+> **Addendum, 2026-12-03 (afternoon): `rebalance_hedge` needs an address lookup table** [E,
+> LiteSVM]. With one position it locks 34 accounts and is **1,243 bytes as a legacy transaction**,
+> 11 above Solana's 1,232-byte packet limit: an endpoint refuses it. LiteSVM does not check the
+> limit, which is why the measurements above passed. Through Vigil's table for the owner and the
+> asset (`scripts/g0-mainnet`, `lut`, 37 addresses) it is a v0 transaction of **318 bytes**: 3
+> accounts static when the owner calls (the caller, Vigil, the compute budget), 4 when a keeper
+> calls (its USDC account too), the rest through the table. Each further position adds 66 bytes as
+> legacy and one per account through a table that holds it. The operator tool switches to v0 only
+> above the limit (`docs/operator.md`, addendum of the same day); nothing in the program changed.
+
 > **Addendum, 2026-12-03: a hedge the program placed gives no borrowing power** [D 3 Dec, E].
 > Hedge relief beyond the owner's floor no longer counts in the borrowing measure (`C_init`):
 > per position the hedged notional earning the hedged weight is capped at

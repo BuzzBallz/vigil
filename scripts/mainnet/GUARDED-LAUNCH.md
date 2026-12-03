@@ -4,13 +4,15 @@ This runbook is for the person who signs. It follows `DEPLOY.md` and uses the op
 `vigil` (`tools/vigil-cli`). Follow it in order; every command is in its own block. Nothing here
 has been run against mainnet: the whole sequence below ran, **at these amounts**, on LiteSVM with
 the mainnet Phoenix binaries (`tools/vigil-cli/tests/minimal_launch.rs`, section 11), and only
-`check-config` and `markets` were run, read-only, against mainnet [E, 2026-12-02].
+`check-config` and `markets` were run, read-only, against mainnet [E, 2026-12-02]. The lookup table
+of 5.4 is the exception: on LiteSVM its bytes were put into the world, its creation by `lut` was not
+run there.
 
 **Sized on 2026-12-03 to the smallest amounts that still exercise every step** [D, the owner's
 figures]: the pool is capped at **25 USDC** by the program, **25 USDC** is lent, about **$25 of one
 stock token** (TSLAx) is the collateral, **10 USDC** is borrowed, a **25% carry floor** opens a hedge
-of about $6, and everything is wound down. What the owner cannot get back is listed in section 7.8:
-about 0.021 SOL of rent, 0.00012 SOL of fees, at most a few hundred USDC atoms of reserve and rounding, and Phoenix's
+of about $6, and everything is wound down. What the owner cannot get back is listed in section 7.9:
+about 0.021 SOL of rent, 0.00014 SOL of fees, at most a few hundred USDC atoms of reserve and rounding, and Phoenix's
 trading frictions (cents).
 
 Labels: **[E]** executed while this was written, **[I]** inferred, **[D]** decision.
@@ -61,11 +63,11 @@ I for mainnet's frictions]:
 
 | Asset | Hold          | Why                                                                                                                                                                                                                                                                                                          |
 | ----- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| SOL   | **0.03**      | 0.020645120 rent of Vigil's accounts that stay (7.8), 0.001021080 of allowlist rent (back at 7.7), 24 fees × 5,000 = 0.000120000; peak need 0.021786200, the rest is margin                                                                                                                                  |
+| SOL   | **0.03**      | 0.020645120 rent of Vigil's accounts that stay (7.9), 0.001021080 of allowlist rent (back at 7.7), 0.006949440 of lookup-table rent (back at 7.8), 28 fees × 5,000 = 0.000140000; peak need 0.028755640, the rest (0.001244360) is margin [I: the table added 0.006969440 on 2026-12-03]                     |
 | USDC  | **28**        | 25 lent (back at 7.6) + the debt the trading account does not repay (1.057188 on LiteSVM: interest, the hedge's cost, the trade's cost) + 1.00 in case Phoenix charges its 0.50 USDC withdrawal fee on the two withdrawals before `repay all` (unproven, 10)                                                 |
 | TSLAx | **about $25** | `ceil(25 × 10^8 / (mark × multiplier))` raw units: **0.05910026 TSLAx (5,910,026 raw) at the 2026-12-02 mark of $423.01** and multiplier 1 (the fixture's copy of the mainnet mint has 1; the deposit's dry run prints the value, it must read at least 25.000000 USD). Acquiring it is outside this runbook |
 
-That is the whole amount exposed (spec 11). Everything except section 7.8 comes back.
+That is the whole amount exposed (spec 11). Everything except section 7.9 comes back.
 
 Set the path in every new terminal, at the repository root:
 
@@ -102,6 +104,7 @@ VIGIL_USDC_MINT=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
 VIGIL_SIGNER_PUBKEY=<the wallet's public key>
 VIGIL_KEYPAIR_PATH=~/.config/solana/vigil/g0-wallet-keypair.json
 VIGIL_MAX_USDC_PER_COMMAND=26
+VIGIL_LOOKUP_TABLE=
 APP_LOG_LEVEL=info
 ```
 
@@ -116,6 +119,10 @@ APP_LOG_LEVEL=info
   at the day's price, so a TSLA rise above 4% since the deposit makes `withdraw` refuse: raise the
   ceiling to 27 for that command only). Nothing else moves more than 10.
 - The keypair path is read only by a command run with `--send`.
+- **`VIGIL_LOOKUP_TABLE` stays empty until 5.4**, which creates Vigil's address lookup table and
+  gives its address. Until then `check-config` says `lookup table : not configured`, and every
+  command before section 6 is unaffected: the tool reads the table only for a transaction that is
+  above Solana's 1,232-byte packet limit as a legacy transaction [D].
 
 Check the configuration against the chain (read only):
 
@@ -168,8 +175,8 @@ Run sections 4 to 7 on a weekday in the cash session (`OPEN`, 15:30 to 22:00 Par
 TSLA earnings window: the price is external, the oracles live, and Hawkeye can value the hedge
 account. Outside it Phoenix may price internally (band, last known index); the tool shows it
 (`markets`, `status`) and the program's rules apply, but nothing of that regime has run on mainnet
-with this program. Sections 5.4 to 7.3 take a few minutes; every hour the debt is open leaves
-about 8 atoms of reserve in the pool (7.8).
+with this program. Sections 5.5 to 7.3 take a few minutes; every hour the debt is open leaves
+about 8 atoms of reserve in the pool (7.9).
 
 ---
 
@@ -392,7 +399,70 @@ until 7.4. Receipt `deposit-<sig>.json`.
 
 Not proven on mainnet: LiteSVM ships Token-2022 11.0.0, mainnet's build may differ (spec 8.2).
 
-### 5.4 Buying power, then borrow 10 USDC
+### 5.4 Vigil's address lookup table
+
+**Why** [E on LiteSVM, I on mainnet]: `rebalance-hedge` (section 6) is **1,243 bytes as a legacy
+transaction** (34 accounts), 11 above Solana's packet limit of 1,232 bytes. An endpoint refuses it
+at simulation and at send; LiteSVM does not enforce the limit, which is how the earlier rehearsals
+passed with it. Through a lookup table that holds the owner's and the pool's accounts, each of them
+costs one byte instead of 32: the hedge becomes a v0 transaction of **318 bytes**, 3 accounts static
+(the wallet, the Vigil program, the compute budget) and 31 through the table. The account count is
+the same on mainnet (one GTI and one ATB account, `check-config` of 2026-12-02), hence the same
+sizes [I]. Every other command of this runbook fits as legacy (the largest, `withdraw-cash`, is
+1,150 bytes) and stays the legacy transaction it was: the tool switches to v0 only above the limit
+[D].
+
+The table is created by the TypeScript tool of the unwind (`scripts/g0-mainnet`, command `lut`,
+`RUNBOOK-UNWIND.md` section 3), which reads the margin account and its positions: run it **after
+the deposit** (5.3), when the margin account holds TSLAx. Its own `.env` is the registration's
+(`SOLANA_RPC_URL`, `VIGIL_PROGRAM_ID`, `VIGIL_OWNER_PUBKEY` = the wallet, `APP_LOG_LEVEL`); the
+keypair is given on the command line, with `--send` only.
+
+Dry run (prints the 37 addresses and why each is there, the rent at the live rate, the two
+transactions, and simulates the first):
+
+```bash
+pnpm --filter @vigil/g0-mainnet run lut
+```
+
+|                     | Amount                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Spent for good      | 2 fees of 5,000 lamports: 0.00001 SOL                                                                                          |
+| Locked, recoverable | the table's rent: 1,240 bytes, 0.006949440 SOL at 5,080 lamports a byte; back at 7.8 (deactivate, wait about 513 slots, close) |
+| At risk             | nothing: the table holds addresses, no funds; only the wallet (its authority) can extend, deactivate or close it               |
+
+**MOVES SOL** (rent and fees only).
+
+```bash
+pnpm --filter @vigil/g0-mainnet run lut --send --keypair ~/.config/solana/vigil/g0-wallet-keypair.json
+```
+
+Write the table's address (line `table`) into `tools/vigil-cli/.env`:
+
+```text
+VIGIL_LOOKUP_TABLE=<the table's address>
+```
+
+Then, one slot later at least (the program makes an extension's addresses usable from the next
+slot; the tool refuses a table extended in the current slot):
+
+```bash
+./target/debug/vigil check-config
+```
+
+Expected: `lookup table : <TABLE>: active, 37 addresses, authority <WALLET>, 6949440 lamports`.
+
+What was verified [E, 2026-12-03, `tools/vigil-cli/tests/lookup_table.rs` and
+`minimal_launch.rs`]: the 37 addresses `lut` computes (its own functions, run under node) equal,
+address by address and in order, the list the Rust tests build from the same derivations; with
+exactly those addresses for this owner and TSLAx, the three `rebalance-hedge` of section 6 go
+through the table and the launch ends in the same state, to the atom, as before; the hedge PhUSD
+account is in the table before it exists (5.4 comes before the first hedge creates it), and the
+first hedge creates it through the table: an address need not exist to be listed. **Not verified**:
+the `lut` command itself on any cluster (only against canned answers; its `CreateLookupTable` was
+simulated on mainnet up to the rent transfer, `RUNBOOK-UNWIND.md` section 8).
+
+### 5.5 Buying power, then borrow 10 USDC
 
 ```bash
 ./target/debug/vigil clock
@@ -424,7 +494,7 @@ health now                        : C_init 21.505000 + E 0 - D 0.000000 = 215050
 - Costs for good: the fee. Locks: 10 USDC of debt, held as cash in the trading account. Receipt
   `borrow-<sig>.json`.
 
-### 5.5 Trade natively
+### 5.6 Trade natively
 
 The wallet places an immediate-or-cancel order straight on Phoenix as position authority of its
 trading account; Vigil is not in the path. One TSLA lot is 0.001 share (about $0.42); the limit is
@@ -485,12 +555,15 @@ short now                         : 0 base lots
 carry floor                       : 2500 bps
 health now                        : healthy true initial ok true debt 10.000000 USDC
 compute-unit limit                : 750000 (interface document: RebalanceHedge)
+transaction size                  : 318 of 1232 bytes, v0 with lookup table <TABLE> (34 accounts: 3 static, 31 through the table; 1243 bytes as legacy)
   outcome                         : success, about 281000 compute units
   pool USDC vault                 : 15.000000 -> 14.263500 USDC (-0.736500)
   events                          : HedgeRebalanced
 ```
 
-On mainnet: 15 lots short, `pool USDC vault` −0.623094. Costs for good: 0.001488440 SOL of rent
+Without `VIGIL_LOOKUP_TABLE` (5.4) the dry run stops before simulating: `refused before simulating:
+the transaction is 1243 bytes, above Solana's limit of 1232 bytes (34 accounts); no lookup table is
+configured ...` (section 9). On mainnet: 15 lots short, `pool USDC vault` −0.623094. Costs for good: 0.001488440 SOL of rent
 (the hedge PhUSD account, 165 B, created by this first call) and the fee. Locks 0.623094 USDC of
 margin in the hedge account, as debt. Receipt `rebalance-hedge-<sig>.json`: its `HedgeRebalanced`
 event (base64 in `transaction.events`) holds the lots, the fill, the margin added. A second call is
@@ -556,7 +629,8 @@ loss over its life).
 Not proven on mainnet: Hawkeye's `ViewMargin` was measured read-only (spec 8.6) but never inside
 `rebalance_hedge`; the 750,000 limit is inferred; Phoenix's 0.50 USDC withdrawal fee on the margin
 return was not observed on the fixture (spec 8.5); a hedge across a session boundary (the spec's
-boundary hedges, X02 and X03) is not this step.
+boundary hedges, X02 and X03) is not this step; the hedge as a v0 transaction through the lookup
+table (5.4) has run only on LiteSVM.
 
 ---
 
@@ -639,7 +713,28 @@ On LiteSVM 25.001742 USDC came back and 0.000195 stayed in the vault [E].
 
 Its rent, 0.001021080 SOL, comes back to the wallet.
 
-### 7.8 What cannot be recovered
+### 7.8 Close the lookup table
+
+No command after 6.4 needs the table. If the account will be hedged again after the launch (a
+demonstration, judging), keep it and close it with the rest after 15 Dec (`RUNBOOK-UNWIND.md`
+section 9). Otherwise, two steps at least 513 slots apart (about 3.5 minutes at 400 ms a slot [I]):
+the program closes a table only once its deactivation slot has left the slot-hash history (512
+entries) [R, `RUNBOOK-UNWIND.md` section 9]. Remove `VIGIL_LOOKUP_TABLE` from `tools/vigil-cli/.env`
+first: the tool refuses a deactivated table.
+
+```bash
+pnpm --filter @vigil/g0-mainnet run lut --deactivate --lut <TABLE> --send --keypair ~/.config/solana/vigil/g0-wallet-keypair.json
+```
+
+```bash
+pnpm --filter @vigil/g0-mainnet run lut --close --lut <TABLE> --send --keypair ~/.config/solana/vigil/g0-wallet-keypair.json
+```
+
+Run each once without `--send` first; `--close` reads the slot hashes and says how many slots remain
+instead of failing. Comes back: the table's 0.006949440 SOL to the wallet. Spent for good: 2 fees
+(0.00001 SOL). Gone for good: the table's address (a table can never be re-created there) [R].
+
+### 7.9 What cannot be recovered
 
 [E on LiteSVM, `tests/minimal_launch.rs`, which asserts each line below to the atom and the
 lamport; mainnet figures at 5,080 lamports per byte]
@@ -663,8 +758,8 @@ lamport; mainnet figures at 5,080 lamports per byte]
 Already spent before this runbook: the two Phoenix trader accounts, 2 × 27,879,040 lamports (G0),
 and the deploy's own costs (`DEPLOY.md`).
 
-**Fees**: 23 transactions, 24 with a top-up, at 5,000 lamports: 0.000115 to 0.000120 SOL. Dry runs
-cost nothing.
+**Fees**: 27 transactions, 28 with a top-up, at 5,000 lamports: 0.000135 to 0.000140 SOL (23 of the
+tool, 24 with the top-up, and 4 of `lut`: create, extend, deactivate, close). Dry runs cost nothing.
 
 **USDC that stays in the pool's vault**: the insurance reserve (10% of the interest; no instruction
 withdraws it) and the shares' rounding: 195 atoms on LiteSVM after one day of debt at about 10.8
@@ -682,7 +777,9 @@ three withdrawals from Phoenix (7.2 from the trading account, 6.4's margin retur
 
 Reconciliation on LiteSVM [E]: the wallet ended with 27.922453 of its 28 USDC; the 0.077547 missing
 is exactly the vault's 0.000195 plus the 0.077352 that stayed on Phoenix. Its lamports fell by
-exactly 27 fees plus the rent of the accounts above and of the two trader accounts. Every TSLAx raw
+exactly 27 fees plus the rent of the accounts above and of the two trader accounts. The lookup
+table is put into the LiteSVM world as bytes, not by its transactions, so its rent and its 4 fees are
+not in that reconciliation: on mainnet they are 0.006949440 SOL back at 7.8 and 0.00002 SOL spent. Every TSLAx raw
 unit came back; the PhUSD transit, the trade and hedge PhUSD accounts and the escrow end empty.
 
 The program's ProgramData rent comes back only by closing the program (`DEPLOY.md` section 8),
@@ -696,7 +793,10 @@ which also makes the vault and escrows unreachable forever: close only after thi
 run simulates the next step only) and `liquidate --owner <OWNER> <TOKEN> --repay cap` (the
 program's cap, read from its own refusal in a simulation, with the hedge trim in the same
 transaction) ran on LiteSVM on the scenario of `tests/recovery.rs` and ended in the same state as
-the tests' builders (`tools/vigil-cli/tests/recovery.rs`; cap 8,645.646941 USDC). They need an
+the tests' builders (`tools/vigil-cli/tests/recovery.rs`; cap 8,645.646941 USDC). `liquidate` with
+the trim is 1,422 bytes as legacy and needs a lookup table for the owner and the asset (466 bytes as
+v0 through it); `sweep` steps A, B and C (1,079, 1,147, 1,079 bytes) and `restore-delegate` (1,110)
+fit as legacy with one position [E, LiteSVM]. They need an
 account that is unhealthy, which this launch does not create. `accrue`, `refresh-asset`,
 `set-guards`, `set-asset-config`, `set-switches`, `propose-admin`, `accept-admin` and
 `restore-delegate` exist and follow the same pipeline.
@@ -705,18 +805,24 @@ account that is unhealthy, which this launch does not create. `accrue`, `refresh
 
 ## 9. When something fails
 
-| Message                                                                         | Meaning                                                                 | What to do                                                                                                  |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `configuration refused: ...` (exit 2)                                           | a value is missing or wrong                                             | fix `.env` as listed                                                                                        |
-| `wrong cluster: ...`                                                            | the endpoint is not mainnet-beta                                        | fix `SOLANA_RPC_URL`                                                                                        |
-| `program refused: the binary at ... hashes to X, but VIGIL_PROGRAM_SHA256 is Y` | another binary is deployed, or the hash in `.env` is old                | stop; `DEPLOY.md` section 6                                                                                 |
-| `refused: ... above the ceiling`                                                | an amount, declared or simulated, is above `VIGIL_MAX_USDC_PER_COMMAND` | check the amount; raise the ceiling only if the amount is intended                                          |
-| `simulation failed: instruction 1: Vigil error 60xx Name: message`              | the program refuses; the logs follow                                    | read the error in `docs/contracts/program-interface.md`; nothing was sent                                   |
-| `simulation failed: ... exceeded CUs`                                           | the recommended limit is too low on mainnet                             | do not retry; the limit is in `tools/vigil-cli/src/cu.rs` and the interface document: a code change, tested |
-| `keypair refused: the file holds the key of X`                                  | `VIGIL_KEYPAIR_PATH` is another wallet                                  | fix the path; nothing was signed                                                                            |
-| `send: transaction ... expired without landing`                                 | it never landed                                                         | nothing spent; `status`, then run again                                                                     |
-| `send: ... not confirmed after 120 s`                                           | unknown                                                                 | `status` and an explorer before anything else                                                               |
-| `receipt NOT WRITTEN`                                                           | the transaction landed; the file could not be written                   | save the printed JSON under `docs/receipts/`                                                                |
+| Message                                                                                                                                                | Meaning                                                                                                                              | What to do                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `configuration refused: ...` (exit 2)                                                                                                                  | a value is missing or wrong                                                                                                          | fix `.env` as listed                                                                                        |
+| `wrong cluster: ...`                                                                                                                                   | the endpoint is not mainnet-beta                                                                                                     | fix `SOLANA_RPC_URL`                                                                                        |
+| `program refused: the binary at ... hashes to X, but VIGIL_PROGRAM_SHA256 is Y`                                                                        | another binary is deployed, or the hash in `.env` is old                                                                             | stop; `DEPLOY.md` section 6                                                                                 |
+| `refused: ... above the ceiling`                                                                                                                       | an amount, declared or simulated, is above `VIGIL_MAX_USDC_PER_COMMAND`                                                              | check the amount; raise the ceiling only if the amount is intended                                          |
+| `simulation failed: instruction 1: Vigil error 60xx Name: message`                                                                                     | the program refuses; the logs follow                                                                                                 | read the error in `docs/contracts/program-interface.md`; nothing was sent                                   |
+| `simulation failed: ... exceeded CUs`                                                                                                                  | the recommended limit is too low on mainnet                                                                                          | do not retry; the limit is in `tools/vigil-cli/src/cu.rs` and the interface document: a code change, tested |
+| `keypair refused: the file holds the key of X`                                                                                                         | `VIGIL_KEYPAIR_PATH` is another wallet                                                                                               | fix the path; nothing was signed                                                                            |
+| `send: transaction ... expired without landing`                                                                                                        | it never landed                                                                                                                      | nothing spent; `status`, then run again                                                                     |
+| `send: ... not confirmed after 120 s`                                                                                                                  | unknown                                                                                                                              | `status` and an explorer before anything else                                                               |
+| `receipt NOT WRITTEN`                                                                                                                                  | the transaction landed; the file could not be written                                                                                | save the printed JSON under `docs/receipts/`                                                                |
+| `refused before simulating: the transaction is N bytes, above Solana's limit of 1232 bytes (A accounts); no lookup table is configured ...`            | the transaction is above the packet limit as legacy (`rebalance-hedge`; `liquidate` with the trim) and `VIGIL_LOOKUP_TABLE` is empty | 5.4; nothing was simulated or signed                                                                        |
+| `refused before simulating: ... no account exists there`, `... not a lookup table`, `... cannot be decoded`                                            | `VIGIL_LOOKUP_TABLE` is not the table's address on this cluster                                                                      | set the address `lut` printed; `check-config` reads it                                                      |
+| `refused before simulating: ... was deactivated in slot S`                                                                                             | the table was deactivated (7.8)                                                                                                      | create a new one (5.4) and set its address                                                                  |
+| `refused before simulating: ... was extended in slot S and the cluster is at slot C`                                                                   | the table was created or extended a moment ago: its addresses are usable from the next slot                                          | run the same command again a few seconds later                                                              |
+| `refused before simulating: the transaction is N bytes ... even as v0 with the lookup table T ...: the table lacks accounts of this transaction (...)` | the table is another owner's or another asset's, or a position was added since it was made                                           | `lut --lut <TABLE>` adds what is missing (dry run first), then run again a slot later                       |
+| `refused: the transaction changed between the simulation (...) and signing (...)`                                                                      | the table changed between the dry part and the signature                                                                             | nothing was signed; run again                                                                               |
 
 After any failure, `./target/debug/vigil status` is read-only and says where things are.
 
@@ -724,17 +830,19 @@ After any failure, `./target/debug/vigil status` is read-only and says where thi
 
 ## 10. What remains unproven, step by step
 
-| Step       | Unproven on mainnet                                                                                                                                                                                                      |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 4.1 to 4.5 | every instruction (only LiteSVM); the compute units                                                                                                                                                                      |
-| 4.6, 7.6   | the lender's round trip with real USDC (plan item X05)                                                                                                                                                                   |
-| 5.2        | a really activated Phoenix account accepted by `link_phoenix` (capability mask)                                                                                                                                          |
-| 5.3, 7.4   | mainnet's Token-2022 build on the xStocks mint; the mint's multiplier on the day                                                                                                                                         |
-| 5.4        | `borrow` through Ember and Phoenix on mainnet state; Phoenix's withdrawal fee                                                                                                                                            |
-| 5.5, 7.1   | the order's compute units; Phoenix's minimum size (2 lots, about $0.85)                                                                                                                                                  |
-| 6          | Hawkeye inside the program, the 750k limit, the margin return's fee; a boundary hedge (X02, X03); the hedge's lots on TSLA (proven only by the program's functions at $423.01, the fills only on the fixture's SOL perp) |
-| 7.2, 7.3   | Phoenix's 0.50 USDC withdrawal fee: where and when it is charged (spec 8.5)                                                                                                                                              |
-| 8          | sweep and liquidation (X04)                                                                                                                                                                                              |
+| Step        | Unproven on mainnet                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4.1 to 4.5  | every instruction (only LiteSVM); the compute units                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 4.6, 7.6    | the lender's round trip with real USDC (plan item X05)                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 5.2         | a really activated Phoenix account accepted by `link_phoenix` (capability mask)                                                                                                                                                                                                                                                                                                                                                                                           |
+| 5.3, 7.4    | mainnet's Token-2022 build on the xStocks mint; the mint's multiplier on the day                                                                                                                                                                                                                                                                                                                                                                                          |
+| 5.5         | `borrow` through Ember and Phoenix on mainnet state; Phoenix's withdrawal fee                                                                                                                                                                                                                                                                                                                                                                                             |
+| 5.4, 7.8    | the `lut` command on any cluster: create and extend (only `CreateLookupTable` was simulated on mainnet, up to the rent transfer), deactivate, close                                                                                                                                                                                                                                                                                                                       |
+| 5.6, 7.1    | the order's compute units; Phoenix's minimum size (2 lots, about $0.85)                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 6           | Hawkeye inside the program, the 750k limit, the margin return's fee; a boundary hedge (X02, X03); the hedge's lots on TSLA (proven only by the program's functions at $423.01, the fills only on the fixture's SOL perp)                                                                                                                                                                                                                                                  |
+| 7.2, 7.3    | Phoenix's 0.50 USDC withdrawal fee: where and when it is charged (spec 8.5)                                                                                                                                                                                                                                                                                                                                                                                               |
+| 6, 8 (size) | the v0 path end to end: no v0 transaction of this tool has been simulated or sent by a real endpoint. The 1,232-byte limit was enforced by the test harness as an endpoint enforces it [I], and LiteSVM resolved the table with the runtime's rules (`tools/vigil-cli/tests/lookup_table.rs`); `simulateTransaction` and `sendTransaction` with a base64 v0 transaction, and `getTransaction` with `maxSupportedTransactionVersion: 0`, are the documented RPC shapes [I] |
+| 8           | sweep and liquidation (X04)                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 ---
 
@@ -743,26 +851,29 @@ After any failure, `./target/debug/vigil status` is read-only and says where thi
 `cargo test -p vigil-cli --test minimal_launch -- --nocapture` runs this sequence through the
 tool's own command functions (the same code as the binary's commands, a LiteSVM cluster in place of
 the RPC), signed by a key generated by the test, with the amounts of `plan.rs`'s `LAUNCH_*`
-constants and a wallet of 28 USDC under a 26 USDC ceiling. TSLAx is valued and hedged on the
-fixture's SOL perp ($150, one lot 0.01 SOL = $1.50), so the token amount is 0.16666667 TSLAx for
-$25, the escrow cap 0.167, the hedge 5 lots; the order buys and sells 2 fixture lots. It asserts
+constants and a wallet of 28 USDC under a 26 USDC ceiling, and Vigil's lookup table for the wallet
+and TSLAx (the 37 addresses of `lut`, put into the world after the deposit as 5.4 creates it).
+TSLAx is valued and hedged on the fixture's SOL perp ($150, one lot 0.01 SOL = $1.50), so the token
+amount is 0.16666667 TSLAx for $25, the escrow cap 0.167, the hedge 5 lots; the order buys and
+sells 2 fixture lots. It asserts
 [E, 2026-12-03]:
 
-| Step      | Asserted                                                                                                                                                             |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| caps      | `max_total_lent` 25, both debt caps 11, ceiling 5,000 bps                                                                                                            |
-| lend      | 25.000001 refused (6078) before, 25 sent, 0.000001 refused after; 25,000,000,000 shares                                                                              |
-| deposit   | 16,666,667 raw escrowed, value 25.000000; up to the cap passes, one raw unit above refused (6042)                                                                    |
-| borrow    | debt and trading cash 10.000000; 1.000000 more passes, 1.000001 refused (6084)                                                                                       |
-| trade     | 2 lots long, the wallet position authority                                                                                                                           |
-| hedge     | 5 lots = `floor_lots(25,000,000, 2500, 1,500,000)`; margin 736,500 = `required_margin(5, 1,500,000, 982)`, out of the vault and into the debt to the atom; then 6096 |
-| top-up    | SOL +2.67%: 247,257 out of the vault and into the debt, lots unchanged, debt under 11                                                                                |
-| band      | back at $150: 981,140 held against 736,500 initial, 6096 (under the 1 USDC band)                                                                                     |
-| release   | short 0, hedge cash 0, debt down by exactly the 928,506 that arrived                                                                                                 |
-| wind-down | debt 0, collateral and every token back, shares 0, trading cash 0, transit and PhUSD accounts and escrow empty                                                       |
-| vault     | 195 atoms = reserve 193 + rounding 2 = the books' cash                                                                                                               |
-| USDC      | 28,000,000 − 27,922,453 = 195 + 77,352 (Ember's net intake: what stayed on Phoenix)                                                                                  |
-| SOL       | lamports spent = 27 × 5,000 + the rent of the 12 accounts that stay; each at LiteSVM's rate                                                                          |
+| Step      | Asserted                                                                                                                                                                                                                                                                                  |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| caps      | `max_total_lent` 25, both debt caps 11, ceiling 5,000 bps                                                                                                                                                                                                                                 |
+| lend      | 25.000001 refused (6078) before, 25 sent, 0.000001 refused after; 25,000,000,000 shares                                                                                                                                                                                                   |
+| deposit   | 16,666,667 raw escrowed, value 25.000000; up to the cap passes, one raw unit above refused (6042)                                                                                                                                                                                         |
+| borrow    | debt and trading cash 10.000000; 1.000000 more passes, 1.000001 refused (6084)                                                                                                                                                                                                            |
+| trade     | 2 lots long, the wallet position authority                                                                                                                                                                                                                                                |
+| hedge     | 5 lots = `floor_lots(25,000,000, 2500, 1,500,000)`; margin 736,500 = `required_margin(5, 1,500,000, 982)`, out of the vault and into the debt to the atom; then 6096                                                                                                                      |
+| top-up    | SOL +2.67%: 247,257 out of the vault and into the debt, lots unchanged, debt under 11                                                                                                                                                                                                     |
+| band      | back at $150: 981,140 held against 736,500 initial, 6096 (under the 1 USDC band)                                                                                                                                                                                                          |
+| release   | short 0, hedge cash 0, debt down by exactly the 928,506 that arrived                                                                                                                                                                                                                      |
+| wind-down | debt 0, collateral and every token back, shares 0, trading cash 0, transit and PhUSD accounts and escrow empty                                                                                                                                                                            |
+| vault     | 195 atoms = reserve 193 + rounding 2 = the books' cash                                                                                                                                                                                                                                    |
+| USDC      | 28,000,000 − 27,922,453 = 195 + 77,352 (Ember's net intake: what stayed on Phoenix)                                                                                                                                                                                                       |
+| SOL       | lamports spent = 27 × 5,000 + the rent of the 12 accounts that stay; each at LiteSVM's rate                                                                                                                                                                                               |
+| size      | every transaction at most 1,232 bytes (the harness refuses more, as an endpoint); the three `rebalance-hedge` v0 through the table, 318 bytes (1,243 as legacy), 3 accounts static and 31 through the table; the 22 others legacy, byte for byte the transactions built before v0 existed |
 
 A second test, `the_mainnet_hedge_at_25_dollars_is_fifteen_lots_and_sixty_cents_of_margin`,
 computes with the program's own functions the raw deposit, the lots and the margin on mainnet's TSLA

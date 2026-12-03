@@ -79,6 +79,11 @@ with `--keypair`, only with `--send`.
 An unwind's Vigil part locks 35 accounts. As plain keys they alone would take 1,120 of the 1,232
 bytes; the table replaces each by a one-byte index [E: 1,547 bytes without it, 682 with it].
 
+Since 2026-12-03 the same table also serves the operator tool's hedge (`vigil rebalance-hedge`,
+1,243 bytes without it, 318 with it; `vigil liquidate` with the trim, 1,422 and 466 [E, LiteSVM]):
+it is created earlier in the launch, right after the deposit (`scripts/mainnet/GUARDED-LAUNCH.md`
+5.4), and its address goes into `tools/vigil-cli/.env` as `VIGIL_LOOKUP_TABLE`.
+
 ### 3.1 Dry run
 
 ```sh

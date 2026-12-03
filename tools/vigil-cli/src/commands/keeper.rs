@@ -16,8 +16,9 @@ use crate::chain::{self, held_mints};
 use crate::cu::Kind;
 use crate::error::{CliError, CliResult};
 use crate::pipeline::{self, margin_labels, Action, Env, Outcome, WatchKind};
-use crate::signer::{unsigned_transaction, SignerSource};
+use crate::signer::SignerSource;
 use crate::state::{StateItem, StateKind};
+use crate::transaction::compile;
 use crate::units::{parse_usdc, usdc};
 
 /// The most transactions one `sweep` command sends.
@@ -116,7 +117,15 @@ pub fn rebalance_hedge(env: &mut Env<'_>, owner: &Pubkey, token: &str) -> CliRes
         .iter()
         .position(|p| p.mint == mint)
         .map(|slot| margin.hedge_floor_bps[slot]);
-    let health = chain::view_health(env.cluster, &net, owner, &held, None, &signer)?;
+    let health = chain::view_health(
+        env.cluster,
+        &net,
+        owner,
+        &held,
+        None,
+        &signer,
+        env.config.lookup_table.as_ref(),
+    )?;
     let ix = rebalance_ix(env, owner, &mint, &held)?;
     let mut action = Action::new(
         "rebalance-hedge",
@@ -340,8 +349,15 @@ pub fn liquidate(
         let blockhash = env.cluster.latest_blockhash()?;
         let limit =
             crate::cu::transaction_limit(&[Kind::CreateTokenAccount, Kind::Liquidate], held.len());
-        let tx = unsigned_transaction(&ixs, limit, &signer, &blockhash);
-        env.cluster.simulate(&tx, &[keys.margin_account])
+        let compiled = compile(
+            env.cluster,
+            env.config.lookup_table.as_ref(),
+            &ixs,
+            limit,
+            &signer,
+            &blockhash,
+        )?;
+        env.cluster.simulate(&compiled.tx, &[keys.margin_account])
     };
     let amount = match repay {
         Repay::Amount(a) => a,

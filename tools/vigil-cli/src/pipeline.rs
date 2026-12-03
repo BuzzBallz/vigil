@@ -6,7 +6,8 @@
 //!    units, who signs, the compute-unit limit;
 //! 3. checks before simulating: the cluster (genesis hash), the program
 //!    binary (hash of its ProgramData), the declared USDC amounts against
-//!    the ceiling;
+//!    the ceiling; the transaction's size (legacy if it fits in 1,232
+//!    bytes, v0 through `VIGIL_LOOKUP_TABLE` otherwise, refused if neither);
 //! 4. simulation on the cluster, unsigned: compute units, logs on failure
 //!    (with the error's name), balance changes of the signer and the pool;
 //!    refused if it fails or if a USDC balance moves by more than the ceiling;
@@ -35,8 +36,9 @@ use crate::error::{CliError, CliResult};
 use crate::idl;
 use crate::log;
 use crate::receipt;
-use crate::signer::{sign, unsigned_transaction, SignerSource};
+use crate::signer::{sign, SignerSource};
 use crate::state::{describe, StateItem};
+use crate::transaction::{compile, PACKET_DATA_SIZE};
 use crate::units::{format_decimal, format_signed, sol, usdc};
 
 /// Everything a command needs: configuration, cluster, output, and the
@@ -463,14 +465,26 @@ pub fn run(
         );
     }
 
+    // The transaction: legacy if it fits in a packet, v0 through the lookup
+    // table otherwise, or a refusal before anything is simulated.
+    let blockhash = env.cluster.latest_blockhash()?;
+    let lookup_table = env.config.lookup_table;
+    let compiled = compile(
+        env.cluster,
+        lookup_table.as_ref(),
+        &action.instructions,
+        cu_limit,
+        &signer_key,
+        &blockhash,
+    )?;
+    env.field("transaction size", compiled.describe());
+
     // 4. Simulation.
     let watch_keys: Vec<Pubkey> = action.watch.iter().map(|w| w.key).collect();
     let state_keys: Vec<Pubkey> = action.state.iter().map(|s| s.key).collect();
     let before_watch = env.cluster.get_accounts(&watch_keys)?;
     let before_state = env.cluster.get_accounts(&state_keys)?;
-    let blockhash = env.cluster.latest_blockhash()?;
-    let unsigned = unsigned_transaction(&action.instructions, cu_limit, &signer_key, &blockhash);
-    let sim = env.cluster.simulate(&unsigned, &watch_keys)?;
+    let sim = env.cluster.simulate(&compiled.tx, &watch_keys)?;
     log::info(
         "pipeline",
         "simulated",
@@ -558,7 +572,28 @@ pub fn run(
     // 6. Sign and send.
     let signer = signer.resolve(&signer_key)?;
     let blockhash = env.cluster.latest_blockhash()?;
-    let mut tx = unsigned_transaction(&action.instructions, cu_limit, &signer_key, &blockhash);
+    // Built again with the fresh blockhash (the table is read and checked
+    // again); it must have the shape that was simulated.
+    let fresh = compile(
+        env.cluster,
+        lookup_table.as_ref(),
+        &action.instructions,
+        cu_limit,
+        &signer_key,
+        &blockhash,
+    )?;
+    if fresh.version() != compiled.version()
+        || fresh.wire_bytes != compiled.wire_bytes
+        || fresh.tx.message.static_account_keys() != compiled.tx.message.static_account_keys()
+        || fresh.tx.message.address_table_lookups() != compiled.tx.message.address_table_lookups()
+    {
+        return Err(CliError::Refused(format!(
+            "the transaction changed between the simulation ({}) and signing ({}): run the command again",
+            compiled.describe(),
+            fresh.describe()
+        )));
+    }
+    let mut tx = fresh.tx;
     sign(&mut tx, signer.as_ref())?;
     log::info(
         "pipeline",
@@ -631,6 +666,16 @@ pub fn run(
             "error": confirmation.error,
             "computeUnitsConsumed": confirmation.units_consumed,
             "computeUnitLimit": cu_limit,
+            "version": compiled.version(),
+            "wireBytes": compiled.wire_bytes,
+            "wireLimit": PACKET_DATA_SIZE,
+            "accounts": compiled.accounts,
+            "lookupTable": compiled.table.as_ref().map(|t| json!({
+                "address": t.table.to_string(),
+                "staticAccounts": t.static_accounts,
+                "lookedUpAccounts": t.looked_up,
+                "legacyWireBytes": t.legacy_bytes,
+            })),
             "feeLamports": confirmation.fee_lamports.map(|f| f.to_string()),
             "instructions": instructions,
             "events": events(&confirmation.logs).into_iter().map(|(n, d)| json!({"name": n, "data": d})).collect::<Vec<_>>(),

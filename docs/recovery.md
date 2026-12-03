@@ -1,5 +1,15 @@
 # Recovery: `sweep`, `restore_delegate`, `liquidate` (P09, P11)
 
+**Addendum, 2026-12-03 (afternoon): sizes against the 1,232-byte packet limit** [E, LiteSVM,
+`tools/vigil-cli/tests/recovery.rs`, one position]. `liquidate` with the hedge trim in the same
+transaction (and the liquidator's collateral account created in it) is **1,422 bytes as legacy**
+(38 accounts): an endpoint refuses it. Through Vigil's lookup table for the owner and the asset it
+is a v0 transaction of **466 bytes**: 6 accounts static (the liquidator, its USDC and collateral
+accounts, Vigil, the Associated Token program, the compute budget), 32 through the table; the state
+after it is unchanged to the atom. `sweep` A 1,079, B 1,147, C 1,079 and `restore_delegate` 1,110
+bytes fit as legacy with one position; each further position adds 66 bytes, so with three
+positions `sweep` B (1,279) and `restore_delegate` (1,242) need the table too [I].
+
 **Addendum, 2026-12-03 (atomic unwind, `docs/unwind.md`): a keeper must call the write-off at the
 top level of its transaction**; reached by CPI it is refused with 6122 `WriteOffNotTopLevel`
 [E, `tests/unwind.rs::a_write_off_runs_only_at_the_top_level`]. Steps A, B and C are unchanged.

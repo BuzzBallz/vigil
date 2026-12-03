@@ -236,7 +236,15 @@ pub fn status(env: &mut Env<'_>, owner: Option<Pubkey>) -> CliResult<Value> {
     }
     out.insert("margin".into(), margin_json(&margin));
     let held = held_mints(&margin);
-    match chain::view_health(env.cluster, &net, &owner, &held, None, &owner) {
+    match chain::view_health(
+        env.cluster,
+        &net,
+        &owner,
+        &held,
+        None,
+        &owner,
+        env.config.lookup_table.as_ref(),
+    ) {
         Ok(h) => {
             env.field(
                 "health",
@@ -302,7 +310,15 @@ pub fn clock(env: &mut Env<'_>, owner: Option<Pubkey>) -> CliResult<Value> {
         ("WEEKEND", Some(3)),
         ("EVENT (earnings)", Some(4)),
     ] {
-        let h = chain::view_health(env.cluster, &net, &owner, &held, session, &owner)?;
+        let h = chain::view_health(
+            env.cluster,
+            &net,
+            &owner,
+            &held,
+            session,
+            &owner,
+            env.config.lookup_table.as_ref(),
+        )?;
         let label = if session.is_none() {
             format!("now ({})", session_name(h.session))
         } else {
@@ -512,9 +528,11 @@ pub fn check_config(env: &mut Env<'_>) -> CliResult<Value> {
     env.field("program", program.clone());
     let pool = chain::pool(env.cluster, &net)?.is_some();
     env.field("pool", if pool { "exists" } else { "not created yet" });
+    let table = crate::transaction::table_status(env.cluster, env.config.lookup_table.as_ref())?;
+    env.field("lookup table", &table);
     Ok(
         json!({"genesis": genesis, "usdcMint": net.usdc_mint.to_string(), "perps": perps, "program": program, "pool": pool,
-        "gti": net.trader_index.global_trader_index.len(), "atb": net.trader_index.active_trader_buffer.len()}),
+        "gti": net.trader_index.global_trader_index.len(), "atb": net.trader_index.active_trader_buffer.len(), "lookupTable": table}),
     )
 }
 

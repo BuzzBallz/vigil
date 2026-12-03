@@ -13,7 +13,7 @@ use std::process::Command;
 
 use solana_keypair::Keypair;
 use solana_signer::Signer;
-use support::{config_for, funded_key, run, temp_dir, usdc_for, PanicSigner};
+use support::{config_for, funded_key, install_vigil_table, run, temp_dir, usdc_for, PanicSigner};
 use vigil_cli::commands::{keeper, lender};
 use vigil_cli::config::{self, ClusterId, Requirement};
 use vigil_cli::error::CliError;
@@ -134,7 +134,11 @@ fn amounts_above_the_ceiling_are_refused_declared_or_simulated() {
     let keeper = funded_key(&mut d.world, 10_000_000_000);
     usdc_for(&mut d.world, &keeper, 0);
     let owner = d.user;
-    let tight = config_for(&d.world, &keeper.pubkey(), USDC, &dir);
+    // The rebalance is above the packet limit as legacy: Vigil's table for
+    // the owner and TSLAx (a keeper's own USDC account stays static).
+    let (table, _) = install_vigil_table(&mut d.world, &owner, &[tsla.address]);
+    let mut tight = config_for(&d.world, &keeper.pubkey(), USDC, &dir);
+    tight.lookup_table = Some(table);
     let (r, out) = run(&mut d.world, &d.prices, &tight, &keeper, true, |e| {
         keeper::rebalance_hedge(e, &owner, &tsla.address.to_string())
     });
@@ -145,7 +149,8 @@ fn amounts_above_the_ceiling_are_refused_declared_or_simulated() {
         other => panic!("{:?}\n{out}", other.map(|o| o.sent)),
     }
     assert_eq!(d.short_lots(d.entry_index("SOL")), 0, "nothing sent");
-    let wide = config_for(&d.world, &keeper.pubkey(), 10_000 * USDC, &dir);
+    let mut wide = config_for(&d.world, &keeper.pubkey(), 10_000 * USDC, &dir);
+    wide.lookup_table = Some(table);
     let (r, out) = run(&mut d.world, &d.prices, &wide, &keeper, true, |e| {
         keeper::rebalance_hedge(e, &owner, &tsla.address.to_string())
     });

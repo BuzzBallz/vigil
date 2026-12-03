@@ -16,7 +16,7 @@ use vigil_ix::{
 use crate::cluster::Cluster;
 use crate::config::{encode_hex, Config};
 use crate::error::{CliError, CliResult};
-use crate::signer::unsigned_transaction;
+use crate::transaction::compile;
 
 /// Decode an Anchor account of Vigil; `None` when absent.
 pub fn vigil_account<T: AccountDeserialize>(
@@ -394,7 +394,8 @@ pub fn decode_health(data: &[u8]) -> CliResult<HealthView> {
 }
 
 /// `view_health` of `owner`'s margin account by simulation; `payer` is any
-/// key with lamports (the simulation does not verify signatures).
+/// key with lamports (the simulation does not verify signatures);
+/// `lookup_table` is used only if the transaction would not fit without it.
 pub fn view_health(
     cluster: &mut dyn Cluster,
     net: &Network,
@@ -402,12 +403,13 @@ pub fn view_health(
     held: &[Pubkey],
     session_override: Option<u8>,
     payer: &Pubkey,
+    lookup_table: Option<&Pubkey>,
 ) -> CliResult<HealthView> {
     let ix = vigil_ix::view_health(net, owner, held, session_override);
     let limit = crate::cu::recommended(crate::cu::Kind::ViewHealth, held.len());
     let blockhash = cluster.latest_blockhash().unwrap_or_default();
-    let tx = unsigned_transaction(&[ix], limit, payer, &blockhash);
-    let sim = cluster.simulate(&tx, &[])?;
+    let compiled = compile(cluster, lookup_table, &[ix], limit, payer, &blockhash)?;
+    let sim = cluster.simulate(&compiled.tx, &[])?;
     if let Some(error) = sim.error {
         return Err(CliError::SimulationFailed {
             error: format!("view_health: {error}"),

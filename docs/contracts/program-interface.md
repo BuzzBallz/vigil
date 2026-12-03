@@ -1162,6 +1162,15 @@ on chain can see why Phoenix refused, so the rule is the simple one.
    an on-chain guarantee. When the account is hedged, put a `rebalance_hedge` in the same
    transaction: the liquidation does not trade, the rebalance trims the short to the collateral left
    and returns the margin it frees. The owner keeps the delegation and the trading account's cash.
+   **Size (2026-12-03)** [E, `tools/vigil-cli/tests/recovery.rs` on LiteSVM, one position, the
+   liquidator's collateral account created in the same transaction]: the pair is **1,422 bytes as
+   a legacy transaction** (38 accounts), above Solana's 1,232-byte packet limit, so it needs an
+   address lookup table: through Vigil's table for the owner and the asset (the 37 addresses of
+   `scripts/g0-mainnet`'s `lut`) it is a v0 transaction of 466 bytes, 6 accounts static (the
+   liquidator, its USDC and collateral accounts, Vigil, the Associated Token program, the compute
+   budget) and 32 through the table. **A lone `rebalance_hedge` is 1,243 bytes as legacy** (34
+   accounts) and needs a table too: 318 bytes through it when the caller is the owner (3 static, 31
+   through the table), 4 static when a keeper calls (its USDC account stays static).
 3. **`sweep`** only when the account would be unhealthy at maintenance **even if every position
    were fully hedged**: `Σ floor(V_maint · w_hedged(maintenance, applicable rows)) + E < D` (else
    6103). Call it with no market (step A), then once per market the trading account holds a
@@ -1302,7 +1311,9 @@ step B closes it against two book levels; `liquidate` repays 1,000 USDC.
 position's credit). A `liquidate` and a `rebalance_hedge` in one transaction (the scenario, one
 position) add the rebalance's 323,472 CU: about 680k on the fixture; with eight positions about
 1.0M on the fixture, and mainnet costs more (see "Hedging": Hawkeye's view and Phoenix's order are
-not measured there). Send them in separate transactions when the sum does not fit 1.4M.
+not measured there). Send them in separate transactions when the sum does not fit 1.4M. Either
+way the transaction needs an address lookup table: the pair is 1,422 bytes as legacy, a lone
+`rebalance_hedge` 1,243, both above the 1,232-byte packet limit (see "Recovery", item 2).
 
 ## Atomic unwind (2026-12-03): `begin_unwind`, `end_unwind`
 

@@ -4,11 +4,19 @@
 //! same transaction. A second desk runs the same steps with the tests'
 //! builders; the two end in the same state, and the cap matches the figure
 //! the existing scenario published (8,645.65 USDC, spec 8.7).
+//!
+//! `liquidate` with the trim is 1,422 bytes as a legacy transaction, above
+//! the 1,232-byte packet limit the harness enforces: the keeper's tool is
+//! configured with Vigil's lookup table for the owner and TSLAx, and the
+//! transaction goes as v0 through it.
 
 mod support;
 
 use solana_signer::Signer;
-use support::{config_for, funded_key, provided, temp_dir, usdc_for, LiteSvmCluster, PanicSigner};
+use support::{
+    config_for, funded_key, install_vigil_table, provided, receipt_size, temp_dir, usdc_for,
+    LiteSvmCluster, PanicSigner, Size,
+};
 use vigil::state::MarginAccount;
 use vigil::RecoveryState;
 use vigil_cli::commands::keeper;
@@ -84,8 +92,10 @@ fn sweep_loops_to_swept_and_liquidate_finds_the_cap_and_trims_like_the_builders(
     let keeper = funded_key(&mut d.world, 10_000_000_000);
     usdc_for(&mut d.world, &keeper, 20_000 * USDC);
     let receipts = temp_dir("recovery");
-    let config = config_for(&d.world, &keeper.pubkey(), 10_000 * USDC, &receipts);
     let owner = d.user;
+    let (table, _) = install_vigil_table(&mut d.world, &owner, &[tsla.address]);
+    let mut config = config_for(&d.world, &keeper.pubkey(), 10_000 * USDC, &receipts);
+    config.lookup_table = Some(table);
     let mut out = Vec::new();
 
     // A dry run of the next step signs nothing (a signer that panics if used).
@@ -111,6 +121,17 @@ fn sweep_loops_to_swept_and_liquidate_finds_the_cap_and_trims_like_the_builders(
         let mut signer = || provided(&keeper);
         keeper::sweep(&mut env, &owner, true, &mut signer).expect("sweep")
     };
+    let mut sizes: Vec<(String, Size)> = outcomes
+        .iter()
+        .enumerate()
+        .map(|(i, o)| {
+            let receipt = o.receipt.as_ref().expect("receipt");
+            (
+                format!("sweep {}", ["A", "B", "C"][i.min(2)]),
+                receipt_size(receipt),
+            )
+        })
+        .collect();
     let steps: Vec<String> = outcomes
         .iter()
         .map(|o| {
@@ -143,6 +164,50 @@ fn sweep_loops_to_swept_and_liquidate_finds_the_cap_and_trims_like_the_builders(
         assert_eq!(cluster.sent, 0);
     }
 
+    // `restore-delegate`, signed by the owner once the account is swept: a
+    // dry run measures its size (the owner's key is not needed for it).
+    {
+        let owner_config = {
+            let mut c = config_for(&d.world, &owner, 10_000 * USDC, &receipts);
+            c.lookup_table = Some(table);
+            c
+        };
+        let mut cluster = LiteSvmCluster::new(&mut d.world, d.prices.clone());
+        let mut restore_out = Vec::new();
+        let mut env = Env::connect(&owner_config, &mut cluster, &mut restore_out).expect("connect");
+        let result = vigil_cli::commands::borrower::restore_delegate(&mut env).and_then(|a| {
+            pipeline::run(
+                &mut env,
+                a,
+                false,
+                SignerSource::Provided(Box::new(PanicSigner(owner))),
+            )
+        });
+        let text = String::from_utf8_lossy(&restore_out).into_owned();
+        let size = *cluster.sizes.last().expect("restore-delegate simulated");
+        assert!(size <= 1_232, "{size}");
+        assert!(text.contains("legacy"), "{text}");
+        println!(
+            "RESTORE | dry run {} | {size} bytes",
+            match &result {
+                Ok(_) => "passes".to_string(),
+                Err(e) => format!("refused: {e}"),
+            }
+        );
+        // "N of 1232 bytes, legacy (A accounts)", the plan's line.
+        let accounts: u64 = text
+            .lines()
+            .find(|l| l.starts_with("transaction size"))
+            .and_then(|l| l.split(" (").nth(1))
+            .and_then(|l| l.split(' ').next())
+            .and_then(|n| n.parse().ok())
+            .expect("the plan's size line");
+        sizes.push((
+            "restore-delegate (dry run)".into(),
+            ("legacy".into(), size as u64, size as u64, accounts, 0),
+        ));
+    }
+
     // Liquidation at the cap the program computes, the trim in the same transaction.
     let outcome = {
         let mut cluster = LiteSvmCluster::new(&mut d.world, d.prices.clone());
@@ -163,6 +228,25 @@ fn sweep_loops_to_swept_and_liquidate_finds_the_cap_and_trims_like_the_builders(
         pipeline::run(&mut env, action, true, provided(&keeper)).expect("liquidate sent")
     };
     let receipt = outcome.receipt.expect("receipt");
+    let liquidate_size = receipt_size(&receipt);
+    assert_eq!(liquidate_size.0, "v0");
+    assert_eq!(
+        liquidate_size.2, 1_422,
+        "the legacy size that made the table necessary"
+    );
+    assert!(liquidate_size.1 <= 1_232, "{liquidate_size:?}");
+    // Static: the keeper (fee payer), its USDC and collateral accounts, Vigil,
+    // the Associated Token program and the compute budget.
+    assert_eq!(
+        (liquidate_size.3, liquidate_size.4),
+        (6, 32),
+        "{liquidate_size:?}"
+    );
+    sizes.push(("liquidate + trim".into(), liquidate_size));
+    for (command, (version, wire, legacy, statics, looked_up)) in &sizes {
+        assert!(*wire <= 1_232, "{command}: {wire}");
+        println!("SIZE | {command} | {version} | {wire} | legacy {legacy} | static {statics} | table {looked_up}");
+    }
     let cap: u64 = receipt["arguments"]["repayAtoms"]
         .as_str()
         .expect("repay")
