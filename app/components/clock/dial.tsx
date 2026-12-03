@@ -51,7 +51,7 @@ export function Dial({
       <div className="dial-face">
         <svg viewBox="0 0 400 400" aria-hidden="true">
           <circle className="dial-rim" cx={CENTRE} cy={CENTRE} r={RADIUS} />
-          {segments.map((segment) => {
+          {segments.map((segment, index) => {
             // A hair of rim between two segments; a whole-day segment stops short of closing.
             const from = turn(segment.from) + 0.004;
             const to = Math.max(from, turn(segment.to) - 0.004);
@@ -61,6 +61,7 @@ export function Dial({
                 className="dial-segment"
                 data-session={segment.session ?? "NONE"}
                 d={arc(from, to)}
+                style={{ animationDelay: `${String(index * 70)}ms` }}
                 onPointerEnter={() => {
                   onPreview(segment);
                 }}
@@ -76,7 +77,7 @@ export function Dial({
               </text>
             );
           })}
-          <g transform={`rotate(${String(turn(now) * 360)} ${String(CENTRE)} ${String(CENTRE)})`}>
+          <g className="dial-hand" style={{ transform: `rotate(${String(turn(now) * 360)}deg)` }}>
             <path className="dial-marker" d="M188 2h24l-12 40z" />
           </g>
         </svg>

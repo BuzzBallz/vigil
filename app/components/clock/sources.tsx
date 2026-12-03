@@ -11,7 +11,7 @@ export function Sources({
   account,
 }: {
   readonly source: Ready;
-  readonly account: boolean;
+  readonly account: "none" | "chain" | "demo";
 }): ReactNode {
   return (
     <>
@@ -35,9 +35,11 @@ export function Sources({
             <Link href="/risk">Every weight, token by token</Link>.
           </li>
           <li>
-            {account
+            {account === "chain"
               ? "Amounts: view_health simulations of your account. Initial credit plus hedge equity, minus debt."
-              : "Amounts: simulated from the initial weights, before any debt, hedge relief or earnings overlay."}
+              : account === "demo"
+                ? "Amounts: a fictional account ($10,000 of one token, $8,300 of debt), valued with that token's weights."
+                : "Amounts: simulated from the initial weights, before any debt, hedge relief or earnings overlay."}
           </li>
           <li>
             Lower weights apply 15 minutes before a boundary (the PRE window). Anyone can then call

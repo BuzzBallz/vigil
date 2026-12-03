@@ -842,6 +842,36 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
   stroke: var(--cream);
 }
 
+.dial-hand {
+  transform-origin: 200px 200px;
+}
+
+.hop {
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+
+.switch {
+  display: inline-flex;
+  gap: var(--s1);
+  padding: var(--s1);
+  border: 2px solid var(--fg);
+  border-radius: 999px;
+}
+
+.switch button {
+  border: 0;
+  border-radius: 999px;
+  padding: var(--s1) var(--s3);
+  font-size: 0.875rem;
+}
+
+.switch button[aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--bg);
+}
+
 .dial-keys {
   display: flex;
   flex-wrap: wrap;
@@ -1439,5 +1469,140 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 
   body:has(.play) :is(.card, .pill span, button, .button, summary) {
     transition-property: background-color, color, border-color;
+  }
+}
+
+/* Motion: one entrance, then small signs of life. Serious states switch all of it off above. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .play :is(.play-title, .scene, .deck > *:not(.cards), .card) {
+    animation: rise 360ms var(--ease-out) backwards;
+  }
+
+  .play .deck > :nth-child(2) {
+    animation-delay: 60ms;
+  }
+
+  .play .deck > :nth-child(n + 3) {
+    animation-delay: 120ms;
+  }
+
+  .play .card:nth-child(1) {
+    animation-delay: 140ms;
+  }
+
+  .play .card:nth-child(2) {
+    animation-delay: 200ms;
+  }
+
+  .play .card:nth-child(3) {
+    animation-delay: 260ms;
+  }
+
+  .dial-segment {
+    animation: appear 360ms ease backwards;
+  }
+
+  /* The hand sweeps from midnight to now once: that is how the dial is read. */
+  .dial-hand {
+    animation: sweep 900ms cubic-bezier(0.77, 0, 0.175, 1) 150ms backwards;
+  }
+
+  .gauge-fill {
+    animation: fill 700ms var(--ease-out) 300ms backwards;
+  }
+
+  .hop {
+    animation: hop 420ms var(--ease-out);
+  }
+
+  .mascot:is(
+    [data-state="relaxed"],
+    [data-state="lamp"],
+    [data-state="alert"],
+    [data-state="asleep"]
+  ) {
+    animation: breathe 4.5s ease-in-out infinite;
+  }
+
+  .mascot-light {
+    animation: flicker 3s ease-in-out infinite;
+  }
+
+  .mascot[data-state="alert"] > .mascot-line {
+    animation: flicker 1.2s ease-in-out infinite;
+  }
+
+  .mascot[data-state="asleep"] > .mascot-line {
+    animation: float 3s ease-in-out infinite;
+  }
+
+  .panel:popover-open,
+  .week-drawer[open] > figure {
+    animation: rise 220ms var(--ease-out);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .play:not([data-serious]) .card:hover {
+    transform: translate(-2px, -3px);
+    box-shadow: 8px 9px 0 var(--fg);
+  }
+
+  .play .pill:hover input:not(:checked) + span {
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 var(--fg);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sweep {
+  from {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes hop {
+  35% {
+    transform: translateY(-14px) scale(1.04);
+  }
+  70% {
+    transform: translateY(2px) scale(0.99);
+  }
+}
+
+@keyframes breathe {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes flicker {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@keyframes float {
+  50% {
+    transform: translateY(-28px);
   }
 }

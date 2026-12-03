@@ -7,6 +7,7 @@ import { Figures } from "../../components/clock/figures.tsx";
 import type { Figure } from "../../components/clock/figures.tsx";
 import { LendPanel } from "../../components/lend/lend-panel.tsx";
 import { fetchPool } from "../../lib/chain.ts";
+import { DEMO, demoPoolFigures } from "../../lib/demo.ts";
 import { formatBps, formatUsd, shortAddress } from "../../lib/format.ts";
 import { repoFile } from "../../lib/repo.ts";
 
@@ -33,6 +34,7 @@ function poolFigures(pool: Pool | null): Figure[] {
 
 export default async function Lend(): Promise<ReactNode> {
   const { account: pool, address } = await fetchPool();
+  const demo = DEMO && pool === null;
   return (
     <>
       <h1>Lend</h1>
@@ -46,7 +48,8 @@ export default async function Lend(): Promise<ReactNode> {
 
       <section>
         <h2>Pool now</h2>
-        <Figures figures={poolFigures(pool)} />
+        {demo && <p className="chip">Demo data: a fictional pool, nothing here is on chain</p>}
+        <Figures figures={demo ? demoPoolFigures : poolFigures(pool)} />
         {pool !== null && (
           <p className="muted">
             Lending cap {formatUsd(pool.lending.maxTotalLent)}. Allowlist{" "}
