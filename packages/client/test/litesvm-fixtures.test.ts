@@ -18,12 +18,15 @@ import { HEADER_ONLY_TRADER_LISTS, cashAccounts } from "../src/cash.ts";
 import { PROGRAM_ID } from "../src/generated.ts";
 import { deriveHedgePhusd } from "../src/pda.ts";
 import {
+  beginUnwindInstruction,
   borrowInstruction,
+  endUnwindInstruction,
   liquidateInstruction,
   rebalanceHedgeInstruction,
   repayInstruction,
   setComputeUnitLimit,
   viewCollateralInstruction,
+  withdrawFromHedgeInstruction,
   withdrawFromTradeInstruction,
 } from "../src/instructions.ts";
 import type { CashAccounts, TraderLists } from "../src/instructions.ts";
@@ -334,6 +337,94 @@ describe("LiteSVM fixtures: borrower calls", () => {
         1_000_000_000n,
         borrow.positions,
         borrow.lists,
+      ),
+      call,
+    );
+  });
+
+  const byName = (name: string): FixtureInstruction => {
+    const found = fixture.calls
+      .flatMap((call) => call.instructions)
+      .find((candidate) => candidate.instruction === name);
+    if (!found) throw new Error(`no ${name} in the fixture`);
+    return found;
+  };
+  const atOf =
+    (call: FixtureInstruction) =>
+    (index: number): Address => {
+      const found = call.accounts[index]?.pubkey;
+      if (!found) throw new Error(`fixture lacks account ${String(index)}`);
+      return address(found);
+    };
+
+  it("builds begin_unwind and end_unwind", () => {
+    const begin = byName("begin_unwind");
+    const b = atOf(begin);
+    expectSameCall(
+      beginUnwindInstruction(
+        {
+          owner: b(0),
+          pool: b(1),
+          marginAccount: b(2),
+          asset: b(3),
+          mint: b(4),
+          destination: b(5),
+          escrow: b(6),
+          collateralTokenProgram: b(7),
+          perpAssetMap: b(8),
+          phoenixGlobalConfig: b(9),
+          calendar: b(11),
+          hedgeTrader: b(12),
+          hawkeyeProgram: b(13),
+        },
+        2_000_000_000n,
+      ),
+      begin,
+    );
+    const end = byName("end_unwind");
+    const e = atOf(end);
+    const { positions, lists } = split(instructionOf("borrow"));
+    expectSameCall(
+      endUnwindInstruction(
+        {
+          pool: e(0),
+          marginAccount: e(1),
+          perpAssetMap: e(2),
+          phoenixGlobalConfig: e(3),
+          calendar: e(5),
+          hedgeTrader: e(6),
+          hawkeyeProgram: e(7),
+        },
+        positions,
+        lists,
+      ),
+      end,
+    );
+  });
+
+  it("builds withdraw_from_hedge", () => {
+    const call = byName("withdraw_from_hedge");
+    const at = atOf(call);
+    const { accounts, lists } = split(instructionOf("borrow"));
+    expectSameCall(
+      withdrawFromHedgeInstruction(
+        {
+          caller: at(0),
+          pool: at(1),
+          marginAccount: at(2),
+          asset: at(3),
+          mint: at(4),
+          hedgeAuthority: at(5),
+          hedgeTrader: at(6),
+          hedgePhusd: at(7),
+          orderbook: at(8),
+          splineCollection: at(9),
+          callerUsdc: at(10),
+          cash: accounts.cash,
+          calendar: at(27),
+          hawkeyeProgram: at(28),
+        },
+        lists,
       ),
       call,
     );

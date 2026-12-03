@@ -377,8 +377,8 @@ export interface RebalanceHedgeAccounts {
   readonly hawkeyeProgram: Address;
 }
 
-/** Anyone: bring the hedge of one position to its target (the fee goes to `callerUsdc`). */
-export function rebalanceHedgeInstruction(
+function hedgeInstruction(
+  discriminator: Uint8Array,
   accounts: RebalanceHedgeAccounts,
   positions: ViewCollateralAccounts["positions"],
   lists: TraderLists,
@@ -425,9 +425,24 @@ export function rebalanceHedgeInstruction(
         meta(key, AccountRole.WRITABLE),
       ),
     ],
-    data: INSTRUCTION_DISCRIMINATORS.rebalance_hedge,
+    data: discriminator,
   };
 }
+
+/** Anyone: bring the hedge of one position to its target (the fee goes to `callerUsdc`). */
+export const rebalanceHedgeInstruction = (
+  accounts: RebalanceHedgeAccounts,
+  positions: ViewCollateralAccounts["positions"],
+  lists: TraderLists,
+): Instruction =>
+  hedgeInstruction(INSTRUCTION_DISCRIMINATORS.rebalance_hedge, accounts, positions, lists);
+
+/** Owner only (`caller` and `callerUsdc` are the owner's): take the hedge account's cash back once no short is open. */
+export const withdrawFromHedgeInstruction = (
+  accounts: RebalanceHedgeAccounts,
+  lists: TraderLists,
+): Instruction =>
+  hedgeInstruction(INSTRUCTION_DISCRIMINATORS.withdraw_from_hedge, accounts, [], lists);
 
 export interface LiquidateAccounts {
   readonly liquidator: Address;
@@ -489,5 +504,95 @@ export function liquidateInstruction(
       ),
     ],
     data,
+  };
+}
+
+const INSTRUCTIONS_SYSVAR = address("Sysvar1nstructions1111111111111111111111111");
+
+export interface UnwindAccounts {
+  readonly owner: Address;
+  readonly pool: Address;
+  readonly marginAccount: Address;
+  readonly asset: Address;
+  readonly mint: Address;
+  /** The owner's token account of `mint`: where the collateral goes before the swap. */
+  readonly destination: Address;
+  readonly escrow: Address;
+  readonly collateralTokenProgram: Address;
+  readonly perpAssetMap: Address;
+  readonly phoenixGlobalConfig: Address;
+  readonly calendar: Address;
+  readonly hedgeTrader: Address;
+  readonly hawkeyeProgram: Address;
+}
+
+/**
+ * First instruction of sell-to-repay: releases `amount` raw collateral units to `destination`.
+ * The transaction must be: budget, this, the swap, `repay` from the wallet, `endUnwindInstruction`.
+ */
+export function beginUnwindInstruction(accounts: UnwindAccounts, amount: bigint): Instruction {
+  const data = new Uint8Array(16);
+  data.set(INSTRUCTION_DISCRIMINATORS.begin_unwind);
+  new DataView(data.buffer).setBigUint64(8, amount, true);
+  return {
+    programAddress: address(PROGRAM_ID),
+    accounts: [
+      meta(accounts.owner, AccountRole.READONLY_SIGNER),
+      meta(accounts.pool, AccountRole.READONLY),
+      meta(accounts.marginAccount, AccountRole.WRITABLE),
+      meta(accounts.asset, AccountRole.WRITABLE),
+      meta(accounts.mint, AccountRole.READONLY),
+      meta(accounts.destination, AccountRole.WRITABLE),
+      meta(accounts.escrow, AccountRole.WRITABLE),
+      meta(accounts.collateralTokenProgram, AccountRole.READONLY),
+      meta(accounts.perpAssetMap, AccountRole.READONLY),
+      meta(accounts.phoenixGlobalConfig, AccountRole.READONLY),
+      meta(PHOENIX_PROGRAM_ID, AccountRole.READONLY),
+      meta(accounts.calendar, AccountRole.READONLY),
+      meta(accounts.hedgeTrader, AccountRole.READONLY),
+      meta(accounts.hawkeyeProgram, AccountRole.READONLY),
+      meta(INSTRUCTIONS_SYSVAR, AccountRole.READONLY),
+    ],
+    data,
+  };
+}
+
+export type EndUnwindAccounts = Pick<
+  UnwindAccounts,
+  | "pool"
+  | "marginAccount"
+  | "perpAssetMap"
+  | "phoenixGlobalConfig"
+  | "calendar"
+  | "hedgeTrader"
+  | "hawkeyeProgram"
+>;
+
+/** Last instruction of sell-to-repay: fails, and the whole transaction with it, unless `C_init + E >= D`. */
+export function endUnwindInstruction(
+  accounts: EndUnwindAccounts,
+  positions: ViewCollateralAccounts["positions"],
+  lists: TraderLists,
+): Instruction {
+  return {
+    programAddress: address(PROGRAM_ID),
+    accounts: [
+      meta(accounts.pool, AccountRole.READONLY),
+      meta(accounts.marginAccount, AccountRole.READONLY),
+      meta(accounts.perpAssetMap, AccountRole.READONLY),
+      meta(accounts.phoenixGlobalConfig, AccountRole.READONLY),
+      meta(PHOENIX_PROGRAM_ID, AccountRole.READONLY),
+      meta(accounts.calendar, AccountRole.READONLY),
+      meta(accounts.hedgeTrader, AccountRole.READONLY),
+      meta(accounts.hawkeyeProgram, AccountRole.READONLY),
+      ...positions.flatMap((position) => [
+        meta(position.asset, AccountRole.READONLY),
+        meta(position.mint, AccountRole.READONLY),
+      ]),
+      ...[...lists.globalTraderIndex, ...lists.activeTraderBuffer].map((key) =>
+        meta(key, AccountRole.READONLY),
+      ),
+    ],
+    data: INSTRUCTION_DISCRIMINATORS.end_unwind,
   };
 }
