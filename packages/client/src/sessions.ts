@@ -45,7 +45,7 @@ const BOUNDARY_TIMES = [EXTENDED_START, REGULAR_OPEN, EARLY_CLOSE, REGULAR_CLOSE
 const EST_OFFSET = -5 * HOUR;
 const EDT_OFFSET = -4 * HOUR;
 const MAX_LOOKAHEAD_DAYS = 14;
-const PRE_WINDOW_SECONDS = 15 * 60;
+export const PRE_WINDOW_SECONDS = 15 * 60;
 
 export const dayNumber = (year: number, month: number, day: number): number =>
   Date.UTC(year, month - 1, day) / (DAY * 1000);
