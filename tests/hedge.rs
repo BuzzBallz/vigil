@@ -183,9 +183,14 @@ fn scenario_weekend_hedge_top_up_and_release_reconcile_to_the_atom() {
     assert_eq!(e.limit_ticks, 148_500);
     assert!(e.avg_fill_price >= 148_500_000 && e.avg_fill_price < 150 * USDC);
     assert_eq!(e.flags, 0);
-    // The account meets the initial condition, and view_health agrees.
+    // The account meets the initial condition on the restoring measure (full
+    // hedge relief, written out), and view_health agrees with the event.
+    // Rule of 3 Dec: the keeper's hedge is beyond the owner's floor (none),
+    // so the borrowing measure view_health reports gives it no relief:
+    // C_init is the unhedged 50% of $15,000 (was 11,603,325,000 with the
+    // relief, initial excess +56,747,956).
     let v = d.health();
-    assert!(v.initial_ok && v.healthy, "{v:?}");
+    assert!(v.healthy && !v.initial_ok && v.relief_capped, "{v:?}");
     assert_eq!(
         (v.credit_init, v.credit_maint, v.equity, v.debt),
         (
@@ -195,9 +200,18 @@ fn scenario_weekend_hedge_top_up_and_release_reconcile_to_the_atom() {
             e.debt_after
         )
     );
+    assert_eq!(v.credit_init, credit_pre_weekend(value, 0));
+    assert_eq!(v.credit_init, 7_500 * USDC);
+    assert!(v.positions[0].relief_capped);
     assert_eq!(v.positions[0].hedged_init, need * LOT);
-    let excess_after_grow = v.initial_excess;
-    assert!(excess_after_grow >= 0);
+    let excess_after_grow = credit_pre_weekend(value, need) as i64 + v.equity - v.debt as i64;
+    assert!(excess_after_grow >= 0, "restoring measure met");
+    assert_eq!(
+        v.initial_excess,
+        credit_pre_weekend(value, 0) as i64 + v.equity - v.debt as i64
+    );
+    assert!(v.initial_excess < 0);
+    d.refuse_borrow();
 
     // 4. A second call: nothing to do (no free spam, no flapping).
     d.refuse(

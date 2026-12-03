@@ -180,8 +180,11 @@ fn sweep_loops_to_swept_and_liquidate_finds_the_cap_and_trims_like_the_builders(
     );
     // The existing scenario's published cap: 8,645.65 USDC (spec 8.7).
     assert!(cap.abs_diff(8_645_650_000) < 10_000, "cap {cap}");
+    // Rule of 3 Dec: the restoring measure is met (the cap), but the trimmed
+    // short is beyond the 25% floor, so the borrowing measure is not (was:
+    // initial ok).
     let v = d.health();
-    assert!(v.healthy && v.initial_ok, "{v:?}");
+    assert!(v.healthy && !v.initial_ok && v.relief_capped, "{v:?}");
     let tool_state = (
         margin(&d).positions[0].amount,
         margin(&d).debt_shares,

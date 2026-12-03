@@ -329,7 +329,7 @@
       ],
       "return_data_base64": null,
       "step": "borrow",
-      "vigil_compute_units": 135505
+      "vigil_compute_units": 135766
     },
     {
       "args": {
@@ -453,7 +453,7 @@
       ],
       "return_data_base64": "AQEAAAAB/wdwMhBrAAAAAMgAAAAAAAAAAHhBywIAAACAj/X3AgAAAAAAAAAAAAAAABN0rQIAAAAAZc0dAAAAAAfoNYJBH+oUgvCZS4CqUSqXyU8l3yg77Fpno4H8hitKAOQLVAIAAAAAEKXU6AAAAIDR8AgAAAAAgNHwCAAAAAAA1hF+AwAAAADWEX4DAAAAAHhBywIAAACAj/X3AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
       "step": "view_health (budget first, view last)",
-      "vigil_compute_units": 71639
+      "vigil_compute_units": 71926
     },
     {
       "args": {
@@ -1172,14 +1172,14 @@
       ],
       "return_data_base64": null,
       "step": "withdraw_from_trade",
-      "vigil_compute_units": 149606
+      "vigil_compute_units": 149867
     },
     {
       "args": {
         "caller": "3yFRoDuMNLCinEv3cS87ZkhcBWNp5CVPSwwDiCmFXVzz"
       },
       "events_base64": [
-        "qEUf9mvhIe5PfWKsg+VEI8n4H+CQ/LZ4fKLvVD9tbTC+Qp/H5Ds1q1U24y6kJL6rj1EWNrYcy92uSa1tvxsBIRYTeii49MWtLCA2YXuBCd3SWnE+CBusRSRbZE9UMioIBqzjgt7p12MAAAAAAAAAANsWAAAAAAAA2xYAAAAAAADbFgAAAAAAAPd6pAgCAAAAKPjlCAAAAAAURAIAAAAAAAAAAAAAAAAAIMMeCwIAAAAAAAAAAAAAAHd4JWYAAAAAWliqpAIAAAD7GEoNAwAAAADrCL8BAAAAaFxwqgIAAACAAr3rAQAAANgTrswCAAAAoMCfaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA"
+        "qEUf9mvhIe5PfWKsg+VEI8n4H+CQ/LZ4fKLvVD9tbTC+Qp/H5Ds1q1U24y6kJL6rj1EWNrYcy92uSa1tvxsBIRYTeii49MWtLCA2YXuBCd3SWnE+CBusRSRbZE9UMioIBqzjgt7p12MAAAAAAAAAANsWAAAAAAAA2xYAAAAAAADbFgAAAAAAAPd6pAgCAAAAKPjlCAAAAAAURAIAAAAAAAAAAAAAAAAAIMMeCwIAAAAAAAAAAAAAAHd4JWYAAAAAWliqpAIAAAD7GEoNAwAAAADrCL8BAAAAAOsIvwEAAACAAr3rAQAAANgTrswCAAAAoMCfaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA"
       ],
       "fee_payer_and_signer": "desk-keeper",
       "flow": "borrower_and_weekend_hedge",
@@ -1474,7 +1474,7 @@
       ],
       "return_data_base64": null,
       "step": "rebalance_hedge by a keeper (PRE window, Friday 19:50 ET)",
-      "vigil_compute_units": 329321
+      "vigil_compute_units": 331109
     },
     {
       "args": {},
@@ -1803,7 +1803,7 @@
       ],
       "return_data_base64": null,
       "step": "sweep step A: revoke the delegate",
-      "vigil_compute_units": 98743
+      "vigil_compute_units": 99022
     },
     {
       "args": {
@@ -2512,7 +2512,7 @@
       ],
       "return_data_base64": null,
       "step": "liquidate (OPEN), 1,000 USDC repaid",
-      "vigil_compute_units": 139696
+      "vigil_compute_units": 139976
     }
   ],
   "encoding": "Instruction data in hex (Anchor discriminator first). Account data, return data and events in base64; events are Anchor's `Program data:` payloads (discriminator first).",

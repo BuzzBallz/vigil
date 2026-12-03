@@ -474,9 +474,13 @@ fn borrower_and_hedge(rec: &mut Recorder) {
         &names,
     );
     assert!(program_compute_units(&meta.logs, &vigil::ID) > 0);
+    // The hedge restores maintenance (and the restoring measure, its
+    // target); rule of 3 Dec: a keeper's hedge gives no borrowing power, so
+    // the borrowing measure view_health reports stays below the debt.
+    let v = d.health();
     assert!(
-        d.health().initial_ok,
-        "the hedge restores the initial condition"
+        v.healthy && !v.initial_ok && v.relief_capped,
+        "the hedge restores maintenance, not the borrowing measure: {v:?}"
     );
     let mut accounts = core_accounts(&d, &tsla);
     accounts.push(("hedge trader account (Phoenix)", d.keys.hedge_trader));

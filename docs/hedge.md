@@ -1,5 +1,33 @@
 # Automatic hedge and carry floor (P10, P12): receipt, 2026-12-02
 
+> **Addendum, 2026-12-03: a hedge the program placed gives no borrowing power** [D 3 Dec, E].
+> Hedge relief beyond the owner's floor no longer counts in the borrowing measure (`C_init`):
+> per position the hedged notional earning the hedged weight is capped at
+> `floor(V_init · hedge_floor_bps / 10,000)` (`health::floor_cap`). `rebalance_hedge` keeps its
+> measures (trigger on maintenance, target and shrink on the restoring measure, full relief); its
+> event's `credit_init_before/after` follow `view_health` and are now the borrowing measure.
+> Verified on LiteSVM (`tests/borrowing_measure.rs`, EVENT row 40% / 45%):
+> - At the weekday limit (12,000 USDC on $15,000), an earnings window opens, a keeper hedges
+>   7,422 lots (margin 3,339.90; restoring excess +65.05): `borrow`, `withdraw_from_trade` and
+>   `withdraw_collateral` of one atom are refused (6089), `repay` works; `C_init` = 6,000, status
+>   bit 3 set. After the window, one atom beyond the unhedged headroom is refused; the release goes
+>   to 0 lots (3,223.67 returned, hedge cash 0) and the owner borrows back to exactly 12,000.000000.
+> - **Not automatic at the exact limit**: the hedge's round trip costs (58.10 USDC here) are the
+>   owner's, so after the window the restoring measure still needs part of the hedge (1,255 of
+>   7,422 lots kept, the shrink's buffer `f(L) ≥ cost(L0)`). The owner cannot add risk until he
+>   repays; a repayment of the shortfall plus `2·cost` releases it whole. The release to zero in
+>   the first test needed a repayment of 304.02 USDC made during the window.
+> - A 50% floor: borrowing up to its relief (13,125 credit) is accepted, one atom more refused;
+>   lowering the floor to 0 with that debt is accepted, then risk is refused, a keeper's call gets
+>   6096 (the restoring measure needs all 5,000 lots), and after a repayment the hedge is released.
+> - `view_health` under no override and the five overrides: `C_init` = the capped credit, flag set
+>   exactly when capped, `hedged_init` uncapped, maintenance unchanged by the floor.
+>
+> Figures changed by decision: `scenario_weekend_hedge_…` step 3, `C_init` 11,603,325,000 →
+> 7,500,000,000 and initial excess +56,747,956 → −4,046,577,044 (the restoring excess, written out
+> in the test, still ≥ 0). Mutations: each risk-adding instruction switched back to the restoring
+> measure is caught (`docs/health.md` addendum). Binary 699,008 B (+1,416).
+
 > **Addendum, 2026-12-02 (evening): a released hedge returns all its margin.** Defect 1 of
 > `docs/operator.md`: the margin return only moved amounts of at least 1 USDC, so a small hedge
 > released to zero left its dust (0.681249 USDC in the operator tool's launch) in the hedge

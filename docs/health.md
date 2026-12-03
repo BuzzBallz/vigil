@@ -1,5 +1,24 @@
 # Health engine and borrowing (P07, P08): receipt, 2026-12-02
 
+> **Addendum, 2026-12-03: a hedge the program placed gives no borrowing power** [D 3 Dec, E].
+> The backtest found that hedge relief counted in `C_init` whoever placed the hedge: after an
+> earnings night the still-hedged account showed more credit than an unhedged one, the owner
+> borrowed against it, and the hedge could then never be released. Now `health.rs` keeps three
+> measures: **maintenance** (unchanged, full relief), **restoring** (`credit_init_all`: initial
+> weights, full relief, frozen counted; unchanged; `rebalance_hedge`'s target and shrink, the
+> liquidation cap) and **borrowing** (`C_init`: frozen = 0 as before, and per position the hedged
+> notional earning the hedged weight capped at `floor(V_init · hedge_floor_bps / 10,000)`, rounded
+> down). `borrow`, `withdraw_from_trade`, `withdraw_collateral` with debt and `restore_delegate`
+> are judged on the borrowing measure (no instruction code changed: `Health::initial_ok` now reads
+> it); `rebalance_hedge`, `sweep`, `liquidate` and the write-off keep theirs. `view_health`: same
+> size and offsets; `C_init`, the initial excess and status bit 0 are the borrowing measure; status
+> bit 3 and each position's byte 114 bit 0 say relief was capped; `hedged_init` stays the uncapped
+> short; the restoring measure is not exposed (no reserved room for a u64). Pure tests in
+> `health/tests.rs` (written-out example, the four properties on 3,000 random accounts with
+> positive controls); LiteSVM in `tests/borrowing_measure.rs` (keeper's hedge, exact limit, owner's
+> floor, the view under every override). Binary 699,008 B (+1,416). Details: `docs/hedge.md`
+> addendum of the same date and `docs/contracts/program-interface.md` ("Health").
+
 What was built: the health engine (`C_init`, `C_maint`, `E`, `D`, the initial and maintenance
 conditions of spec 4.3) as plain functions plus one on-chain assembly, and the real borrowing path
 that replaces the admin scaffolding `fund_trade` / `defund`: `borrow`, `repay` (wallet or trading

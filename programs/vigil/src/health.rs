@@ -51,6 +51,26 @@
 //! disagreement or no calendar, corporate action, reopen, the asset's
 //! `borrowing_frozen` or `delisted`) and every position while the pool's
 //! `borrowing_paused` is on count as zero in `C_init` and fully in `C_maint`.
+//!
+//! **Three measures (rule of 3 Dec).** A hedge the program placed to protect
+//! an account must not give that account new borrowing power.
+//!
+//! ```text
+//! maintenance  C_maint          full hedge relief, every position
+//! restoring    credit_init_all  initial weights, full hedge relief, frozen counted:
+//!                               what rebalance_hedge targets and the liquidation cap restores
+//! borrowing    C_init           initial weights, frozen = 0, and per position the hedged
+//!                               notional earning the hedged weight capped at the owner's
+//!                               floor: min(H_init, floor(V_init · floor_bps / 10,000))
+//! ```
+//!
+//! A hedge beyond the owner's floor (a keeper's, or what remains of one)
+//! earns no relief in `C_init`; the position is flagged `relief_capped`.
+//! Every action by which the owner adds risk (`borrow`,
+//! `withdraw_from_trade`, `withdraw_collateral` with debt,
+//! `restore_delegate`) is judged on `C_init`. The cap rounds down (against
+//! the borrower): the up to one lot by which a floor's hedge exceeds the
+//! floor (`hedge::floor_lots` rounds up) earns no borrowing relief either.
 
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::program::{get_return_data, invoke};
@@ -61,20 +81,25 @@ use phoenix_cpi::{
 };
 use phoenix_cpi::{HAWKEYE_PROGRAM_ID, PHOENIX_PROGRAM_ID};
 
-use crate::constants::{MARGIN_LAYOUT_VERSION, MAX_COLLATERAL_POSITIONS};
+use crate::constants::{BPS, MARGIN_LAYOUT_VERSION, MAX_COLLATERAL_POSITIONS};
 use crate::error::VigilError;
 use crate::hedge::{margin_for_rows, required_margin};
 use crate::instructions::asset_admin::TOKEN_2022_ID;
 use crate::phoenix::{read_trader, TraderIndexAccounts};
 use crate::recovery::fully_hedged_credit;
+use crate::registry::Level;
 use crate::sessions::{session_state, Session, SessionState};
 use crate::state::{Asset, Calendar, MarginAccount, Pool};
-use crate::valuation::{assess_position, flag, Assessed, ClockInputs, PositionValue, WhatIf};
+use crate::valuation::{
+    assess_position, credit_of, flag, Assessed, ClockInputs, PositionValue, WhatIf,
+};
 
 /// `C_init`, `C_maint`, `E`, `D` of one margin account, and the OR of its flags.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Health {
-    /// Initial credit, micro-USD: frozen collateral excluded.
+    /// Initial credit for new risk (the borrowing measure), micro-USD: frozen
+    /// collateral excluded, each position's hedge relief capped at its
+    /// owner's floor (module doc).
     pub credit_init: u64,
     /// Maintenance credit, micro-USD: every position.
     pub credit_maint: u64,
@@ -83,15 +108,18 @@ pub struct Health {
     /// Debt, USDC atoms (micro-USD), rounded up.
     pub debt: u64,
     pub flags: u16,
-    /// Initial credit of every position, frozen or not (the hedge's measure:
-    /// a borrowing freeze is about new credit, not about how much risk a
-    /// hedge must cover).
+    /// Initial credit of every position, frozen or not, with full hedge
+    /// relief (the restoring measure: a borrowing freeze and the floor cap
+    /// are about new credit, not about how much risk a hedge must cover).
     pub credit_init_all: u64,
     /// Phoenix's withdrawable collateral of the hedge account (0 when not linked).
     pub withdrawable: u64,
     /// Maintenance credit with every position fully hedged (the sweep
     /// condition, `recovery::fully_hedged_credit`).
     pub credit_maint_hedged: u64,
+    /// Some position is hedged beyond its owner's floor: that part of its
+    /// hedge earned no relief in `credit_init`.
+    pub relief_capped: bool,
 }
 
 impl Health {
@@ -109,25 +137,28 @@ impl Health {
         }
     }
 
-    /// Add one valued position. Its initial credit counts only when neither
-    /// it nor the pool freezes borrowing.
-    pub fn add(&mut self, position: &PositionValue) -> core::result::Result<(), VigilError> {
-        let frozen = (position.flags | self.flags) & flag::BORROWING_FROZEN != 0;
+    /// Add one valued position: its full initial credit to the restoring
+    /// measure; its borrowing credit (relief capped at the floor) to
+    /// `credit_init` only when neither it nor the pool freezes borrowing.
+    pub fn add(&mut self, position: &HedgedPosition) -> core::result::Result<(), VigilError> {
+        let value = &position.value;
+        let frozen = (value.flags | self.flags) & flag::BORROWING_FROZEN != 0;
         self.credit_init_all = self
             .credit_init_all
-            .checked_add(position.credit_init)
+            .checked_add(value.credit_init)
             .ok_or(VigilError::MathOverflow)?;
         if !frozen {
             self.credit_init = self
                 .credit_init
-                .checked_add(position.credit_init)
+                .checked_add(position.credit_borrow)
                 .ok_or(VigilError::MathOverflow)?;
         }
         self.credit_maint = self
             .credit_maint
-            .checked_add(position.credit_maint)
+            .checked_add(value.credit_maint)
             .ok_or(VigilError::MathOverflow)?;
-        self.flags |= position.flags;
+        self.flags |= value.flags;
+        self.relief_capped |= position.relief_capped;
         Ok(())
     }
 
@@ -136,12 +167,13 @@ impl Health {
         i128::from(credit) + i128::from(self.equity) - i128::from(self.debt)
     }
 
-    /// `C_init + E − D`: the borrowing headroom (negative = below the initial level).
+    /// `C_init + E − D` on the borrowing measure: the borrowing headroom
+    /// (negative = below the initial level for new risk).
     pub fn initial_excess(&self) -> i128 {
         self.margin(self.credit_init)
     }
 
-    /// `C_init + E ≥ D`.
+    /// `C_init + E ≥ D` on the borrowing measure: the owner may add risk.
     pub fn initial_ok(&self) -> bool {
         self.initial_excess() >= 0
     }
@@ -156,8 +188,8 @@ impl Health {
         self.margin(self.credit_maint)
     }
 
-    /// `C_init + E − D` with frozen collateral counted: the initial
-    /// condition a hedge restores.
+    /// `C_init + E − D` on the restoring measure (frozen collateral counted,
+    /// full hedge relief): the initial condition a hedge restores.
     pub fn hedge_excess(&self) -> i128 {
         self.margin(self.credit_init_all)
     }
@@ -216,24 +248,40 @@ pub fn hedge_notional(
     u64::try_from(quote_lots).map_err(|_| VigilError::MathOverflow)
 }
 
-/// A position with its hedge applied: the valuation, and the hedged
-/// notional each level used.
+/// A position with its hedge applied: the valuation (full relief: its
+/// `credit_init` is the restoring measure's), the hedged notional each level
+/// used, and the borrowing measure's credit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HedgedPosition {
     pub value: PositionValue,
     pub hedged_init: u64,
     pub hedged_maint: u64,
+    /// Initial credit for new risk: `hedged_init` capped at [`floor_cap`].
+    pub credit_borrow: u64,
+    /// `hedged_init` exceeds the floor's cap.
+    pub relief_capped: bool,
+}
+
+/// The hedged notional that earns borrowing relief at most:
+/// `floor(value · floor_bps / 10,000)`, the owner's floor applied to the
+/// position's value (`floor_bps` above 10,000 counts as 10,000).
+pub fn floor_cap(value: u64, floor_bps: u16) -> u64 {
+    let bps = u128::from(floor_bps.min(BPS));
+    // At most `value`: fits.
+    (u128::from(value) * bps / u128::from(BPS)) as u64
 }
 
 /// Apply a short of `short_lots` base lots on the asset's perp (tick size
 /// `tick_size`) to an assessed position: `H` at `P_init` for the initial
 /// credit and at `P_maint` for maintenance; under a saturated band the
-/// initial level gets none (module doc).
+/// initial level gets none; for the borrowing measure the initial `H` is
+/// capped at the owner's floor `floor_bps` (module doc).
 pub fn apply_hedge(
     assessed: &Assessed,
     asset: &Asset,
     short_lots: u64,
     tick_size: u64,
+    floor_bps: u16,
 ) -> core::result::Result<HedgedPosition, VigilError> {
     let hedged_maint = hedge_notional(short_lots, assessed.maint_ticks, tick_size)?;
     let mut hedged_init = hedge_notional(short_lots, assessed.init_ticks, tick_size)?;
@@ -244,10 +292,25 @@ pub fn apply_hedge(
     }
     let mut value = assessed.with_hedge(asset, hedged_init, hedged_maint);
     value.flags = value_flags;
+    let cap = floor_cap(assessed.value_init, floor_bps);
+    let relief_capped = hedged_init > cap;
+    let credit_borrow = if relief_capped {
+        credit_of(
+            &asset.weights,
+            assessed.rows,
+            assessed.value_init,
+            cap,
+            Level::Initial,
+        )
+    } else {
+        value.credit_init
+    };
     Ok(HedgedPosition {
         value,
         hedged_init,
         hedged_maint,
+        credit_borrow,
+        relief_capped,
     })
 }
 
@@ -437,10 +500,11 @@ pub fn evaluate(
     let positions = margin
         .positions
         .iter()
-        .filter(|p| p.mint != Pubkey::default());
+        .zip(margin.hedge_floor_bps)
+        .filter(|(p, _)| p.mint != Pubkey::default());
     // `as_chunks` would need a newer toolchain than the SBF one.
     #[allow(clippy::chunks_exact_to_as_chunks)]
-    for (i, (position, pair)) in positions.zip(pairs.chunks_exact(2)).enumerate() {
+    for (i, ((position, floor_bps), pair)) in positions.zip(pairs.chunks_exact(2)).enumerate() {
         let (asset_info, mint_info) = (&pair[0], &pair[1]);
         require_keys_eq!(*asset_info.owner, crate::ID, VigilError::AssetNotListed);
         let asset = {
@@ -494,9 +558,9 @@ pub fn evaluate(
             }
             _ => 0,
         };
-        let hedged = apply_hedge(&assessed, &asset, short_lots, entry.tick_size)
+        let hedged = apply_hedge(&assessed, &asset, short_lots, entry.tick_size, floor_bps)
             .map_err(|code| error!(code))?;
-        health.add(&hedged.value).map_err(|code| error!(code))?;
+        health.add(&hedged).map_err(|code| error!(code))?;
         health.credit_maint_hedged = health
             .credit_maint_hedged
             .checked_add(fully_hedged_credit(
@@ -538,7 +602,7 @@ pub fn evaluate(
                 v.price_maint,
                 v.value_init,
                 v.value,
-                v.credit_init,
+                hedged.credit_borrow,
                 v.credit_maint,
                 hedged.hedged_init,
                 hedged.hedged_maint,
@@ -546,7 +610,7 @@ pub fn evaluate(
                 buffer.extend_from_slice(&field.to_le_bytes());
             }
             buffer.extend_from_slice(&v.flags.to_le_bytes());
-            buffer.extend_from_slice(&[0u8; 6]);
+            buffer.extend_from_slice(&[u8::from(hedged.relief_capped), 0, 0, 0, 0, 0]);
         }
     }
     // Every position had its pair (the zip stops at the shorter side).

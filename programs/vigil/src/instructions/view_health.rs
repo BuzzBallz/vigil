@@ -6,6 +6,9 @@
 //! The return data (`set_return_data`, at most 1,024 bytes) is laid out in
 //! `docs/contracts/program-interface.md`: a 64-byte header, then 120 bytes per
 //! non-empty position in slot order (8 positions: exactly 1,024 bytes).
+//! Since 3 Dec the initial-credit fields are the borrowing measure (hedge
+//! relief capped at the owner's floor, `health` module doc); status bit 3
+//! and each position's byte 114 bit 0 say that relief was capped.
 
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::program::set_return_data;
@@ -141,9 +144,12 @@ pub fn handle_view_health<'info>(
         ),
         None => (VIEW_HEALTH_NONE, VIEW_HEALTH_NONE),
     };
+    // Bit 0 and the `C_init` / excess fields: the borrowing measure (buying
+    // power); bit 3: some position's hedge relief was capped at its floor.
     let status = u8::from(health.initial_ok())
         | u8::from(health.healthy()) << 1
-        | u8::from(margin.linked) << 2;
+        | u8::from(margin.linked) << 2
+        | u8::from(health.relief_capped) << 3;
     let excess = i64::try_from(health.initial_excess()).unwrap_or(if health.initial_excess() < 0 {
         i64::MIN
     } else {
