@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import type { ClockSource } from "../../lib/clock.ts";
+import { repoFile } from "../../lib/repo.ts";
 
 type Ready = Extract<ClockSource, { status: "ok" }>;
 
@@ -23,28 +24,38 @@ export function Sources({
         <ul>
           <li>
             Calendar:{" "}
-            {source.calendarSource === "chain"
-              ? "the pool's calendar account."
-              : "tests/fixtures/calendar/nyse-2026-12_2027-12.json in the repository."}
+            {source.calendarSource === "chain" ? (
+              "the pool's calendar account."
+            ) : (
+              <>
+                <a href={repoFile("tests/fixtures/calendar/nyse-2026-12_2027-12.json")}>
+                  NYSE trading days
+                </a>
+                , December 2026 to December 2027.
+              </>
+            )}
           </li>
           <li>
             Weights:{" "}
-            {source.poolDeployed
-              ? "the Asset accounts on chain."
-              : "risk/out/risk-params.json, method in docs/risk-calibration.md."}{" "}
-            <Link href="/risk">Every weight, token by token</Link>.
+            {source.poolDeployed ? (
+              "read on chain, token by token."
+            ) : (
+              <>
+                Vigil&apos;s <a href={repoFile("docs/risk-calibration.md")}>risk calibration</a>.
+              </>
+            )}{" "}
+            <Link href="/risk">See every weight</Link>.
           </li>
           <li>
             {account === "chain"
-              ? "Amounts: view_health simulations of your account. Initial credit plus hedge equity, minus debt."
+              ? "Amounts: your account, simulated on chain. Initial credit plus hedge equity, minus debt."
               : account === "demo"
                 ? "Amounts: a fictional account, valued with the real weights of its tokens."
                 : "Amounts: simulated from the initial weights, before any debt, hedge relief or earnings overlay."}
           </li>
           <li>
-            Lower weights apply 15 minutes before a boundary (the PRE window). Anyone can then call
-            rebalance_hedge: an account that would not stay healthy gets a short on the matching
-            Phoenix perp.
+            Lower weights apply 15 minutes before a session changes. Anyone can then trigger a
+            hedge: an account that would not stay healthy gets a short on the matching Phoenix perp.
           </li>
           {!source.poolDeployed && (
             <li>

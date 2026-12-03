@@ -40,19 +40,24 @@ function Claims({
 /** Each receipt with what it proves and what it does not, side by side. */
 export function ReceiptList({ receipts }: { readonly receipts: readonly Receipt[] }): ReactNode {
   return receipts.map((receipt) => (
-    <article key={receipt.file} className="receipt">
-      <h3>{receipt.title}</h3>
-      <p>
-        <a href={repoFile(receipt.file)}>{receipt.file}</a>
-      </p>
+    <details key={receipt.file} className="receipt">
+      <summary>
+        <h3>{receipt.title}</h3>
+        <span className="muted">
+          {receipt.proven.length} proven · {receipt.unproven.length} not proven
+        </span>
+      </summary>
       <div className="claims">
         <Claims
           heading="Proven"
           items={receipt.proven}
-          none="This receipt marks no table row as proven. Read it for the runs it records."
+          none="This receipt marks no point as proven. Read it for the runs it records."
         />
         <Claims heading="Not proven" items={receipt.unproven} none="No list in this receipt." />
       </div>
-    </article>
+      <p>
+        <a href={repoFile(receipt.file)}>Read the full receipt</a>
+      </p>
+    </details>
   ));
 }

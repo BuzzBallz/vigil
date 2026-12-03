@@ -33,6 +33,13 @@ void describe("receipts", () => {
     ]);
   });
 
+  void it("starts a sentence with a capital, unless it opens on a code name", () => {
+    assert.deepEqual(
+      unprovenItems(["## Not proven", "- fees are unmeasured", "- `lend` on mainnet"]),
+      ["Fees are unmeasured", "lend on mainnet"],
+    );
+  });
+
   void it("finds an unproven section in every listed receipt", async () => {
     for (const receipt of await readReceipts()) {
       assert.ok(receipt.unproven.length > 0, receipt.file);

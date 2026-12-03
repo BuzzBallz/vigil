@@ -109,8 +109,7 @@ export default async function Judge({
         {pool === null ? (
           <p className="error">
             No pool at {shortAddress(poolAddress)}: the program is not deployed on mainnet yet, so
-            there is no live state to show. The simulator below runs on the repository&apos;s
-            calibration.
+            there is no live state to show. The simulator below runs on Vigil&apos;s calibration.
           </p>
         ) : (
           <dl>

@@ -53,16 +53,16 @@ export default async function Risk(): Promise<ReactNode> {
     days
       .filter((day) => day >= today)
       .slice(0, 5)
-      .join(", ") || "none left in the calendar";
+      .join(", ") || "None left in the calendar";
   const [small, large] = params.size_thresholds_usd.map((micro) => formatUsd(BigInt(micro)));
 
-  let chainVersion = "no pool on this cluster to compare with";
+  let chainVersion = "No pool deployed to compare with";
   if (pool !== null) {
     chainVersion =
       pool.riskParamsVersion === params.params_version &&
       hexOf(pool.riskParamsHash) === riskParams.hash.hex
-        ? "matches the pool"
-        : `the pool holds version ${String(pool.riskParamsVersion)}: they differ`;
+        ? "Matches the pool"
+        : `The pool holds version ${String(pool.riskParamsVersion)}: they differ`;
   }
 
   return (
@@ -70,8 +70,8 @@ export default async function Risk(): Promise<ReactNode> {
       <h1>Risk</h1>
       {pool === null && (
         <p className="error">
-          The program is not deployed on mainnet yet. What follows is the repository&apos;s
-          calibration: no figure here is a live account.
+          The program is not deployed on mainnet yet. What follows is Vigil&apos;s risk calibration:
+          no figure here is a live account.
         </p>
       )}
       <section>
@@ -81,26 +81,26 @@ export default async function Risk(): Promise<ReactNode> {
           <dd>{params.params_version}</dd>
           <dt>Calibrated on</dt>
           <dd>{params.calibration_date}</dd>
-          <dt>Quantiles</dt>
+          <dt>Confidence levels</dt>
           <dd>
-            maintenance {formatBps(params.levels_bps.maintenance)}, initial{" "}
+            Maintenance {formatBps(params.levels_bps.maintenance)}, initial{" "}
             {formatBps(params.levels_bps.initial)}
           </dd>
           <dt>Size tiers</dt>
           <dd>
-            up to {small}, up to {large}, above
+            Up to {small}, up to {large}, and above
           </dd>
           <dt>Hash</dt>
-          <dd title={riskParams.hash.hex}>
-            {shortAddress(riskParams.hash.hex)}, {chainVersion}
-          </dd>
+          <dd title={riskParams.hash.hex}>{shortAddress(riskParams.hash.hex)}</dd>
+          <dt>On chain</dt>
+          <dd>{chainVersion}</dd>
         </dl>
         <p>
-          <a href={repoFile("risk/out/risk-params.json")}>risk-params.json</a>
+          <a href={repoFile("risk/out/risk-params.json")}>Parameter file</a>
           {" · "}
-          <a href={repoFile("docs/risk-calibration.md")}>calibration method</a>
+          <a href={repoFile("docs/risk-calibration.md")}>Calibration method</a>
           {" · "}
-          <a href={repoFile("docs/backtest.md")}>backtest</a>
+          <a href={repoFile("docs/backtest.md")}>Backtest</a>
         </p>
       </section>
 
@@ -190,17 +190,15 @@ export default async function Risk(): Promise<ReactNode> {
           <dd>{upcoming(calendar.early_closes)}</dd>
         </dl>
         <p>
-          <a href={repoFile("tests/fixtures/calendar/nyse-2026-12_2027-12.json")}>
-            calendar file in the repository
-          </a>
+          <a href={repoFile("tests/fixtures/calendar/nyse-2026-12_2027-12.json")}>Calendar file</a>
         </p>
       </section>
 
       <section>
         <h2>Proven and not proven</h2>
         <p>
-          Proven means a table row the receipt marks [E], evidenced by a run. Read the receipt for
-          where it ran: none of these lists is a mainnet claim unless its row says so.
+          Proven means the point was checked by an actual run. Open a receipt to see where it ran:
+          nothing here is a mainnet claim unless its line says so.
         </p>
         <ReceiptList receipts={receipts} />
       </section>

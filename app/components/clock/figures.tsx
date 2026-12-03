@@ -18,7 +18,7 @@ export function accountFigures(account: AccountClock, night: Session | null): Fi
     {
       label: "Buying power now",
       value: formatUsd(account.NOW.buyingPower),
-      note: "view_health, as of now",
+      note: "computed on chain, as of now",
     },
     {
       label: "Tonight",
