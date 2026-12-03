@@ -11,8 +11,9 @@ import {
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import type { Address, MaybeEncodedAccount } from "@solana/kit";
+import type { Address, Instruction, MaybeEncodedAccount } from "@solana/kit";
 import {
+  HEADER_ONLY_TRADER_LISTS,
   MAINNET_USDC_MINT,
   PHOENIX_PROGRAM_ID,
   PROGRAM_ID,
@@ -22,6 +23,7 @@ import {
   decodeLenderPosition,
   decodePool,
   decodeViewCollateral,
+  decodeViewHealth,
   deriveAddresses,
   deriveAllowed,
   deriveAssociatedTokenAccount,
@@ -35,15 +37,19 @@ import {
   setComputeUnitLimit,
   viewCollateralInstruction,
   viewCollateralUnits,
+  viewHealthInstruction,
+  viewHealthUnits,
 } from "@vigil/client";
 import type {
   Asset,
   BuyingPower,
   DerivedAddresses,
+  HealthView,
   LenderAccounts,
   LenderPosition,
   MarginAccount,
   Pool,
+  Session,
 } from "@vigil/client";
 
 export function rpc(): ReturnType<typeof createSolanaRpc> {
@@ -102,6 +108,80 @@ export async function fetchAssets(mints: readonly string[]): Promise<Fetched<Ass
   }));
 }
 
+/** Simulates a read-only instruction and returns its return data. Nothing is signed or sent. */
+async function simulateView(
+  name: string,
+  feePayer: Address,
+  instructions: readonly Instruction[],
+): Promise<Uint8Array> {
+  const { value: blockhash } = await rpc().getLatestBlockhash().send();
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayer(feePayer, m),
+    (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+    (m) => appendTransactionMessageInstructions(instructions, m),
+  );
+  const simulation = await rpc()
+    .simulateTransaction(getBase64EncodedWireTransaction(compileTransaction(message)), {
+      encoding: "base64",
+      sigVerify: false,
+      replaceRecentBlockhash: true,
+    })
+    .send();
+  const returned = simulation.value.returnData;
+  if (simulation.value.err !== null || returned === null) {
+    throw new Error(`${name} failed: ${(simulation.value.logs ?? []).slice(-3).join(" | ")}`);
+  }
+  return Uint8Array.from(atob(returned.data[0]), (c) => c.charCodeAt(0));
+}
+
+/** `view_health` of one margin account: as of now, and as if each session were in force. */
+export type AccountClock = Readonly<Record<Session | "NOW", HealthView>>;
+
+/** Null: the owner has no margin account, or there is no pool. */
+export async function fetchAccountClock(owner: Address): Promise<AccountClock | null> {
+  const [{ account: pool, address: poolAddress }, { account: margin, address: marginAddress }] =
+    await Promise.all([fetchPool(), fetchMarginAccount(owner)]);
+  if (pool === null || margin === null) {
+    return null;
+  }
+  const [calendar, positions] = await Promise.all([
+    deriveCalendar(programId, poolAddress),
+    Promise.all(
+      margin.positions.map(async ({ mint }) => ({
+        asset: (await deriveAsset(programId, poolAddress, mint)).address,
+        mint,
+      })),
+    ),
+  ]);
+  const view = async (override: Session | null): Promise<HealthView> =>
+    decodeViewHealth(
+      await simulateView("view_health", owner, [
+        setComputeUnitLimit(viewHealthUnits(positions.length)),
+        viewHealthInstruction(
+          {
+            pool: poolAddress,
+            marginAccount: marginAddress,
+            perpAssetMap: pool.perpAssetMap,
+            calendar: calendar.address,
+            hedgeTrader: margin.hedgeTrader,
+            positions,
+            lists: margin.linked ? HEADER_ONLY_TRADER_LISTS : null,
+          },
+          override,
+        ),
+      ]),
+    );
+  const [NOW, OPEN, EXTENDED, NIGHT, WEEKEND] = await Promise.all([
+    view(null),
+    view("OPEN"),
+    view("EXTENDED"),
+    view("NIGHT"),
+    view("WEEKEND"),
+  ]);
+  return { NOW, OPEN, EXTENDED, NIGHT, WEEKEND };
+}
+
 /**
  * Simulates `view_collateral` for the owner's margin account and prices the same positions under
  * the NIGHT and WEEKEND rows. Null: the owner has no margin account.
@@ -125,41 +205,17 @@ export async function fetchBuyingPower(owner: Address): Promise<BuyingPower | nu
   const poolPda = await derivePool(programId, MAINNET_USDC_MINT);
   const marginPda = await deriveMarginAccount(programId, poolPda.address, owner);
   const calendar = await deriveCalendar(programId, poolPda.address);
-  const { value: blockhash } = await rpc().getLatestBlockhash().send();
-  const message = pipe(
-    createTransactionMessage({ version: 0 }),
-    (m) => setTransactionMessageFeePayer(owner, m),
-    (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
-    (m) =>
-      appendTransactionMessageInstructions(
-        [
-          setComputeUnitLimit(viewCollateralUnits(mints.length)),
-          viewCollateralInstruction({
-            pool: poolPda.address,
-            marginAccount: marginPda.address,
-            calendar: calendar.address,
-            perpAssetMap: pool.perpAssetMap,
-            positions: listed.map((entry) => ({ asset: entry.address, mint: entry.asset.mint })),
-          }),
-        ],
-        m,
-      ),
-  );
-  const simulation = await rpc()
-    .simulateTransaction(getBase64EncodedWireTransaction(compileTransaction(message)), {
-      encoding: "base64",
-      sigVerify: false,
-      replaceRecentBlockhash: true,
-    })
-    .send();
-  const returned = simulation.value.returnData;
-  if (simulation.value.err !== null || returned === null) {
-    throw new Error(
-      `view_collateral failed: ${(simulation.value.logs ?? []).slice(-3).join(" | ")}`,
-    );
-  }
   const view = decodeViewCollateral(
-    Uint8Array.from(atob(returned.data[0]), (c) => c.charCodeAt(0)),
+    await simulateView("view_collateral", owner, [
+      setComputeUnitLimit(viewCollateralUnits(mints.length)),
+      viewCollateralInstruction({
+        pool: poolPda.address,
+        marginAccount: marginPda.address,
+        calendar: calendar.address,
+        perpAssetMap: pool.perpAssetMap,
+        positions: listed.map((entry) => ({ asset: entry.address, mint: entry.asset.mint })),
+      }),
+    ]),
   );
   return buyingPower(view, new Map(listed.map((entry) => [entry.asset.mint, entry.asset.weights])));
 }
