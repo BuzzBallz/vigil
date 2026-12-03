@@ -10,6 +10,8 @@ import { formatBps, formatUsd } from "../../lib/format.ts";
 import { Figures } from "../clock/figures.tsx";
 import type { Figure } from "../clock/figures.tsx";
 
+const EXAMPLE: Readonly<Record<string, string>> = { AAPLx: "5000", SPYx: "3000", TSLAx: "2000" };
+
 /** Prices a typed portfolio under the weight tables. Nothing is read or signed. */
 export function Simulator({
   assets,
@@ -48,6 +50,31 @@ export function Simulator({
       <p>
         Type what you hold, in dollars. The four figures are what you could borrow against it,
         unhedged and before any debt.
+      </p>
+      <p className="row">
+        <button
+          type="button"
+          onClick={() => {
+            setInputs(
+              Object.fromEntries(
+                assets.flatMap((asset) => {
+                  const value = EXAMPLE[asset.token];
+                  return value === undefined ? [] : [[asset.mint, value]];
+                }),
+              ),
+            );
+          }}
+        >
+          Load the example portfolio
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setInputs({});
+          }}
+        >
+          Clear
+        </button>
       </p>
       <p className="muted">
         Portfolio typed: <span className="figures">{formatUsd(total)}</span>
