@@ -1029,17 +1029,20 @@ fn the_world_runs_the_program_builds_mainnet_ran_at_the_snapshot() {
             p["elfBytes"]
         );
     }
-    // Negative control: the pinned Eternal dump is not what the world runs.
+    // The pinned Eternal dump is the build the world runs: the dumps were
+    // refreshed on 2026-12-03, after this snapshot showed that Phoenix had
+    // redeployed Eternal and Flight since the dump of 2026-12-01. If Phoenix
+    // redeploys again, a later snapshot fails here and says so.
     let pinned = std::fs::read(
         vigil_cli::config::repo_root().join("tests/fixtures/phoenix-mainnet/phoenix_eternal.so"),
     )
     .expect("pinned dump");
-    assert_ne!(
+    assert_eq!(
         vigil_cli::snapshot::sha256_hex(vigil_cli::snapshot::trim_zeros(&pinned)),
         vigil_cli::snapshot::sha256_hex(
             &loaded_elf(&w.svm, &phoenix_cpi::PHOENIX_PROGRAM_ID).expect("Eternal")
         ),
-        "mainnet's Eternal differs from the 2026-12-01 dump"
+        "the pinned Eternal dump is the build mainnet ran at the snapshot"
     );
     // The sysvars are mainnet's: the Clock, the Rent (5,080 lamports a byte)
     // and the last restart slot Phoenix's global configuration acknowledges.

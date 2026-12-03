@@ -51,7 +51,7 @@ Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `
 
 ## borrower_and_weekend_hedge — borrow
 
-Signer and fee payer: `desk-user`. Vigil compute units: 135849. Args: `{"amount":11500000000}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 135856. Args: `{"amount":11500000000}`.
 
 `borrow`, data `e4fd83cacf745912001374ad02000000`
 
@@ -146,7 +146,7 @@ Signer and fee payer: `desk-user`. Vigil compute units: 39490. Args: `{"amount":
 
 ## borrower_and_weekend_hedge — repay from the trading account
 
-Signer and fee payer: `desk-user`. Vigil compute units: 95499. Args: `{"amount":50000000,"source":"TradeAccount"}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 95029. Args: `{"amount":50000000,"source":"TradeAccount"}`.
 
 `repay`, data `ea674352d0eadba680f0fa020000000001`
 
@@ -182,7 +182,7 @@ Signer and fee payer: `desk-user`. Vigil compute units: 95499. Args: `{"amount":
 
 ## borrower_and_weekend_hedge — withdraw_from_trade
 
-Signer and fee payer: `desk-user`. Vigil compute units: 149947. Args: `{"amount":100000000}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 149477. Args: `{"amount":100000000}`.
 
 `withdraw_from_trade`, data `027b9bd71ef6128800e1f50500000000`
 
@@ -220,7 +220,7 @@ Signer and fee payer: `desk-user`. Vigil compute units: 149947. Args: `{"amount"
 
 ## borrower_and_weekend_hedge — rebalance_hedge by a keeper (PRE window, Friday 19:50 ET)
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 331189. Args: `{"caller":"3yFRoDuMNLCinEv3cS87ZkhcBWNp5CVPSwwDiCmFXVzz"}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 328355. Args: `{"caller":"3yFRoDuMNLCinEv3cS87ZkhcBWNp5CVPSwwDiCmFXVzz"}`.
 
 Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `02c0270900`.
 
@@ -282,7 +282,7 @@ Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `
 
 ## recovery — sweep step A: revoke the delegate
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 99142. Args: `{"market":null}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 99143. Args: `{"market":null}`.
 
 `sweep`, data `2817eaaf0e3d9ab100`
 
@@ -320,7 +320,7 @@ Signer and fee payer: `desk-keeper`. Vigil compute units: 99142. Args: `{"market
 
 ## recovery — sweep step B on SOL: close the long reduce-only
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 140359. Args: `{"market":2}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 135617. Args: `{"market":2}`.
 
 `sweep`, data `2817eaaf0e3d9ab10102000000`
 
@@ -358,7 +358,7 @@ Signer and fee payer: `desk-keeper`. Vigil compute units: 140359. Args: `{"marke
 
 ## recovery — sweep step C: the trading account's cash to the debt
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 110977. Args: `{"market":null}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 110507. Args: `{"market":null}`.
 
 `sweep`, data `2817eaaf0e3d9ab100`
 
@@ -504,7 +504,7 @@ Instruction to `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` (not Vigil), data `
 
 ## hedge_cash — withdraw_from_hedge (budget first)
 
-Signer and fee payer: `desk-user`. Vigil compute units: 125460. Args: `{}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 124990. Args: `{}`.
 
 Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `02c05c1500`.
 

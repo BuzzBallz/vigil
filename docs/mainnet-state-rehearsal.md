@@ -32,7 +32,13 @@ cargo test -p vigil-cli --test mainnet_rehearsal -- --nocapture --test-threads 1
   (a sysvar and the way program binaries were stored).
 - **Phoenix has been upgraded since the dumps every other test runs on**: mainnet's Eternal and
   Flight binaries are not the 2026-12-01 dumps of `tests/fixtures/phoenix-mainnet` [E]. The launch
-  passes on mainnet's current build; the rest of the suite still runs on the old one.
+  passes on mainnet's current build; the rest of the suite still ran on the old one when this
+  rehearsal was written.
+- **Follow-up the same day [E]: the pinned dumps were refreshed to the builds of this snapshot and
+  the whole suite re-run on them.** 345 tests pass. Of everything the contract fixtures record
+  (instruction bytes, account lists, account snapshots, compute units), only eight compute-unit
+  figures moved: six fell (by 470 to 4,742 units) and two rose (by 1 and 7). The sections below
+  describe the state before that refresh where they mention the 2026-12-01 dumps.
 
 ## The snapshot
 

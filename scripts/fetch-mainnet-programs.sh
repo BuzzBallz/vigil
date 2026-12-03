@@ -20,13 +20,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FIXTURES="$ROOT/tests/fixtures/phoenix-mainnet"
 RPC_URL="${SOLANA_RPC_URL:-https://api.mainnet-beta.solana.com}"
 
-# file | program id | sha256 (dump of 2026-12-01). Keep in sync with
+# file | program id | sha256 (dump of 2026-12-03: Eternal and Flight were redeployed after the dump of
+# 2026-12-01, the other three are unchanged since). Keep in sync with
 # tests/fixtures/phoenix-mainnet/MANIFEST.md and tests/src/fixtures.rs.
 PROGRAMS=(
-  "phoenix_eternal.so|EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih|302004ae6d89b08f905ecda265d3fca77ed43ab30475396c150b3b70b91162f4"
+  "phoenix_eternal.so|EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih|de072ffb995179fc20629f9eed1537ae43e02521edc0cba3d4c724d2409f4698"
   "phoenix_ember_program.so|EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy|cbf33bb02b0f6b30dcc8083e80ee7e3e9565647236b084074fc754aa6753ded0"
   "phoenix_hawkeye.so|RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj|20ce7b3580d8ead7000778c7f1622c9d1e4df0525e68b39bb34ff6822795dd84"
-  "phoenix_flight.so|F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W|67a53143990b2af3f024c370e34b3faaa9f71ce7936d48574dc4a7881020e615"
+  "phoenix_flight.so|F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W|4346e812ddcd996c2d924a462099f73e27a61e0416ee181343b4621c47f27b08"
   "phoenix_flicker.so|FLickryJ5sBSyBRj7sSzMnsP93jvPxEqNKjvG49q9CEU|54dd251a33a678519163264249160ab6f3d7d0ef1b93ec576483aa364e4c4208"
 )
 
@@ -104,7 +105,7 @@ case "$MODE" in
     if verify_dir "$OUT_DIR"; then
       log "DONE  $OUT_DIR matches the pinned hashes"
     else
-      log "FAIL  a mainnet program differs from the 2026-12-01 dump (redeployed?) or a dump failed"
+      log "FAIL  a mainnet program differs from the 2026-12-03 dump (redeployed?) or a dump failed"
       exit 1
     fi
     ;;
@@ -113,7 +114,7 @@ case "$MODE" in
     trap 'rm -rf "$TMP_DIR"' EXIT
     dump_into "$TMP_DIR"
     if ! verify_dir "$TMP_DIR"; then
-      log "FAIL  a mainnet program differs from the 2026-12-01 dump (redeployed?) or a dump failed"
+      log "FAIL  a mainnet program differs from the 2026-12-03 dump (redeployed?) or a dump failed"
       log "      fixtures left untouched; see tests/fixtures/phoenix-mainnet/MANIFEST.md"
       exit 1
     fi

@@ -1,6 +1,8 @@
 //! The mainnet Phoenix program dumps the tests run against, and their guard.
 //!
-//! The hashes below are those of the 2026-12-01 dump. They are repeated in
+//! The hashes below are those of the 2026-12-03 dump: Phoenix redeployed Eternal
+//! and Flight after the first dump of 2026-12-01 (Ember, Hawkeye and Flicker are
+//! unchanged since). They are repeated in
 //! `tests/fixtures/phoenix-mainnet/MANIFEST.md` and in
 //! `scripts/fetch-mainnet-programs.sh`; the three must change together.
 
@@ -19,12 +21,12 @@ pub struct ProgramDump {
 }
 
 /// Dump date of the pinned binaries.
-pub const DUMP_DATE: &str = "2026-12-01";
+pub const DUMP_DATE: &str = "2026-12-03";
 
 pub const ETERNAL: ProgramDump = ProgramDump {
     file: "phoenix_eternal.so",
     program_id: phoenix_cpi::PHOENIX_PROGRAM_ID,
-    sha256: "302004ae6d89b08f905ecda265d3fca77ed43ab30475396c150b3b70b91162f4",
+    sha256: "de072ffb995179fc20629f9eed1537ae43e02521edc0cba3d4c724d2409f4698",
 };
 pub const EMBER: ProgramDump = ProgramDump {
     file: "phoenix_ember_program.so",
@@ -39,7 +41,7 @@ pub const HAWKEYE: ProgramDump = ProgramDump {
 pub const FLIGHT: ProgramDump = ProgramDump {
     file: "phoenix_flight.so",
     program_id: phoenix_cpi::FLIGHT_PROGRAM_ID,
-    sha256: "67a53143990b2af3f024c370e34b3faaa9f71ce7936d48574dc4a7881020e615",
+    sha256: "4346e812ddcd996c2d924a462099f73e27a61e0416ee181343b4621c47f27b08",
 };
 pub const FLICKER: ProgramDump = ProgramDump {
     file: "phoenix_flicker.so",

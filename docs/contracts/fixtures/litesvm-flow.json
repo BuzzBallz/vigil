@@ -329,7 +329,7 @@
       ],
       "return_data_base64": null,
       "step": "borrow",
-      "vigil_compute_units": 135849
+      "vigil_compute_units": 135856
     },
     {
       "args": {
@@ -917,7 +917,7 @@
       ],
       "return_data_base64": null,
       "step": "repay from the trading account",
-      "vigil_compute_units": 95499
+      "vigil_compute_units": 95029
     },
     {
       "args": {
@@ -1172,7 +1172,7 @@
       ],
       "return_data_base64": null,
       "step": "withdraw_from_trade",
-      "vigil_compute_units": 149947
+      "vigil_compute_units": 149477
     },
     {
       "args": {
@@ -1474,7 +1474,7 @@
       ],
       "return_data_base64": null,
       "step": "rebalance_hedge by a keeper (PRE window, Friday 19:50 ET)",
-      "vigil_compute_units": 331189
+      "vigil_compute_units": 328355
     },
     {
       "args": {},
@@ -1803,7 +1803,7 @@
       ],
       "return_data_base64": null,
       "step": "sweep step A: revoke the delegate",
-      "vigil_compute_units": 99142
+      "vigil_compute_units": 99143
     },
     {
       "args": {
@@ -2058,7 +2058,7 @@
       ],
       "return_data_base64": null,
       "step": "sweep step B on SOL: close the long reduce-only",
-      "vigil_compute_units": 140359
+      "vigil_compute_units": 135617
     },
     {
       "args": {
@@ -2313,7 +2313,7 @@
       ],
       "return_data_base64": null,
       "step": "sweep step C: the trading account's cash to the debt",
-      "vigil_compute_units": 110977
+      "vigil_compute_units": 110507
     },
     {
       "args": {
@@ -3333,7 +3333,7 @@
       ],
       "return_data_base64": null,
       "step": "withdraw_from_hedge (budget first)",
-      "vigil_compute_units": 125460
+      "vigil_compute_units": 124990
     }
   ],
   "encoding": "Instruction data in hex (Anchor discriminator first). Account data, return data and events in base64; events are Anchor's `Program data:` payloads (discriminator first).",
