@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import type { AccountClock } from "../../lib/chain.ts";
 import { formatUsd } from "../../lib/format.ts";
+import { tonightPower } from "./cards.ts";
 
 export interface Figure {
   readonly label: string;
@@ -12,8 +13,7 @@ export interface Figure {
 }
 
 export function accountFigures(account: AccountClock, night: Session | null): Figure[] {
-  const evening = account.EXTENDED.buyingPower;
-  const later = night === null ? null : account[night].buyingPower;
+  const tonight = tonightPower(account, night);
   return [
     {
       label: "Buying power now",
@@ -22,7 +22,7 @@ export function accountFigures(account: AccountClock, night: Session | null): Fi
     },
     {
       label: "Tonight",
-      value: later === null ? "not available" : formatUsd(later < evening ? later : evening),
+      value: tonight === null ? "not available" : formatUsd(tonight),
       note: night === null ? "not covered" : `the lower of EXTENDED and ${night}`,
     },
     { label: "This weekend", value: formatUsd(account.WEEKEND.buyingPower), note: "WEEKEND" },

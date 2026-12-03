@@ -1,29 +1,10 @@
-import { fromNewYork, sessionState, toNewYork } from "@vigil/client";
+import { fromNewYork, toNewYork } from "@vigil/client";
 import type { Calendar, Session } from "@vigil/client";
 import type { ReactNode } from "react";
 
 import { formatNewYork } from "../../lib/format.ts";
+import { segmentsOfDay } from "./segments.ts";
 import { SESSION_COPY } from "./session-copy.ts";
-
-interface Segment {
-  /** Null: the calendar does not cover this stretch. */
-  readonly session: Session | null;
-  readonly from: number;
-  readonly to: number;
-}
-
-function segmentsOfDay(calendar: Calendar, day: number): Segment[] {
-  const end = fromNewYork(day + 1, 0);
-  const segments: Segment[] = [];
-  let from = fromNewYork(day, 0);
-  while (from < end) {
-    const state = sessionState(calendar, from);
-    const to = state === null ? end : Math.min(state.nextBoundary, end);
-    segments.push({ session: state?.session ?? null, from, to });
-    from = to;
-  }
-  return segments;
-}
 
 const DAY_NAME = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
