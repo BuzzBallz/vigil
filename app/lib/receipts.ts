@@ -28,6 +28,10 @@ export interface Receipt {
 const plain = (text: string): string =>
   text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|`/g, "");
 
+/** A fragment as a sentence. One that opens on a code name keeps its case. */
+const sentence = (text: string): string =>
+  text.startsWith("`") ? plain(text) : plain(text.charAt(0).toUpperCase() + text.slice(1));
+
 export function unprovenItems(lines: readonly string[]): string[] {
   const start = lines.findIndex((line) => UNPROVEN_HEADING.test(line));
   if (start < 0) {
@@ -47,7 +51,7 @@ export function unprovenItems(lines: readonly string[]): string[] {
       items.push(`${items.pop() ?? ""}${rest}`);
     }
   }
-  return items.map(plain);
+  return items.map(sentence);
 }
 
 export function provenRows(lines: readonly string[]): string[] {
@@ -56,7 +60,7 @@ export function provenRows(lines: readonly string[]): string[] {
     const [, first, ...rest] = cells;
     const status = rest.findLast((cell) => cell !== "");
     return line.startsWith("|") && first !== undefined && status?.startsWith("[E]")
-      ? [plain(first)]
+      ? [sentence(first)]
       : [];
   });
 }
@@ -67,7 +71,7 @@ export async function readReceipts(): Promise<Receipt[]> {
   return Promise.all(
     RECEIPTS.map(async (name) => {
       const lines = (await readFile(path.join(docs, `${name}.md`), "utf8")).split("\n");
-      const title = plain((lines[0] ?? "").replace(/^#\s*/, ""));
+      const title = sentence((lines[0] ?? "").replace(/^#\s*|\s+slice\b|:\s*receipt\b/gi, ""));
       return {
         file: `docs/${name}.md`,
         title,
