@@ -275,6 +275,187 @@
       ]
     },
     {
+      "name": "begin_unwind",
+      "docs": [
+        "Owner: `withdraw_collateral` with its health check deferred to an",
+        "`end_unwind` for the same margin account later in the same",
+        "transaction (read from the instructions sysvar). Top-level only; no",
+        "top-level `sweep` anywhere in the transaction. Accounts as",
+        "`withdraw_collateral`; remaining account 0: the instructions sysvar."
+      ],
+      "discriminator": [
+        54,
+        6,
+        138,
+        131,
+        155,
+        42,
+        138,
+        109
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "asset.mint",
+                "account": "Asset"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  115,
+                  99,
+                  114,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "margin_account"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "phoenix",
+          "accounts": [
+            {
+              "name": "perp_asset_map"
+            },
+            {
+              "name": "phoenix_global_config",
+              "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+            },
+            {
+              "name": "phoenix_program",
+              "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+            }
+          ]
+        },
+        {
+          "name": "health",
+          "accounts": [
+            {
+              "name": "calendar"
+            },
+            {
+              "name": "hedge_trader"
+            },
+            {
+              "name": "hawkeye_program",
+              "address": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj"
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "borrow",
       "docs": [
         "Owner: borrow `amount` USDC into the trading account; the initial",
@@ -682,6 +863,110 @@
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "end_unwind",
+      "docs": [
+        "Anyone (no signer, read-only): with debt owed, `C_init + E >= D` now,",
+        "or the transaction fails. Remaining accounts (read with debt only):",
+        "`(asset, mint)` pairs of the non-empty positions, then GTI list then",
+        "ATB list."
+      ],
+      "discriminator": [
+        64,
+        189,
+        48,
+        76,
+        94,
+        111,
+        151,
+        86
+      ],
+      "accounts": [
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "phoenix",
+          "accounts": [
+            {
+              "name": "perp_asset_map"
+            },
+            {
+              "name": "phoenix_global_config",
+              "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+            },
+            {
+              "name": "phoenix_program",
+              "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+            }
+          ]
+        },
+        {
+          "name": "health",
+          "accounts": [
+            {
+              "name": "calendar"
+            },
+            {
+              "name": "hedge_trader"
+            },
+            {
+              "name": "hawkeye_program",
+              "address": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj"
+            }
+          ]
+        }
+      ],
+      "args": []
     },
     {
       "name": "init_calendar",
@@ -4345,6 +4630,278 @@
       ]
     },
     {
+      "name": "withdraw_from_hedge",
+      "docs": [
+        "Owner: the cash of a flat hedge account (no position, no order), as",
+        "much as Phoenix releases, to the debt first and the rest to the",
+        "owner's USDC account. Accounts as `rebalance_hedge` (the owner as",
+        "`caller`, the owner's USDC account as `caller_usdc`, any listed asset);",
+        "remaining accounts: GTI list then ATB list."
+      ],
+      "discriminator": [
+        56,
+        171,
+        11,
+        194,
+        208,
+        110,
+        130,
+        142
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "docs": [
+            "Anyone. Pays the rent of `hedge_phusd` when it is created, and is paid",
+            "the fee."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "margin_account",
+            "asset"
+          ]
+        },
+        {
+          "name": "margin_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  103,
+                  105,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "asset.mint",
+                "account": "Asset"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "hedge_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "margin_account.owner",
+                "account": "MarginAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "hedge_trader",
+          "writable": true
+        },
+        {
+          "name": "hedge_phusd",
+          "docs": [
+            "PhUSD account; created by the first call that moves margin."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101,
+                  95,
+                  112,
+                  104,
+                  117,
+                  115,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "margin_account"
+              }
+            ]
+          }
+        },
+        {
+          "name": "orderbook",
+          "writable": true
+        },
+        {
+          "name": "spline_collection",
+          "writable": true
+        },
+        {
+          "name": "caller_usdc",
+          "writable": true
+        },
+        {
+          "name": "cash",
+          "accounts": [
+            {
+              "name": "usdc_mint"
+            },
+            {
+              "name": "phusd_mint",
+              "writable": true
+            },
+            {
+              "name": "usdc_vault",
+              "writable": true
+            },
+            {
+              "name": "phusd_transit",
+              "writable": true
+            },
+            {
+              "name": "trade_phusd",
+              "writable": true
+            },
+            {
+              "name": "trade_trader",
+              "writable": true
+            },
+            {
+              "name": "ember_program",
+              "address": "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy"
+            },
+            {
+              "name": "ember_state",
+              "address": "6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz"
+            },
+            {
+              "name": "ember_vault",
+              "writable": true,
+              "address": "FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq"
+            },
+            {
+              "name": "phoenix_program",
+              "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+            },
+            {
+              "name": "phoenix_log_authority",
+              "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+            },
+            {
+              "name": "phoenix_global_config",
+              "writable": true,
+              "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+            },
+            {
+              "name": "phoenix_global_vault",
+              "writable": true
+            },
+            {
+              "name": "perp_asset_map",
+              "writable": true
+            },
+            {
+              "name": "withdraw_queue",
+              "writable": true
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
+        },
+        {
+          "name": "calendar"
+        },
+        {
+          "name": "hawkeye_program",
+          "address": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "withdraw_from_trade",
       "docs": [
         "Owner: cash from the trading account to the owner's USDC account; the",
@@ -4807,6 +5364,19 @@
         211,
         81,
         160
+      ]
+    },
+    {
+      "name": "HedgeCashWithdrawn",
+      "discriminator": [
+        22,
+        240,
+        3,
+        54,
+        119,
+        45,
+        230,
+        167
       ]
     },
     {
@@ -5678,6 +6248,36 @@
       "code": 6118,
       "name": "LiquidationLowersHealth",
       "msg": "Liquidation would lower health"
+    },
+    {
+      "code": 6119,
+      "name": "UnwindNotTopLevel",
+      "msg": "begin_unwind must be a top-level instruction"
+    },
+    {
+      "code": 6120,
+      "name": "UnwindEndMissing",
+      "msg": "begin_unwind needs the instructions sysvar and a later end_unwind for this account"
+    },
+    {
+      "code": 6121,
+      "name": "UnwindWithSweep",
+      "msg": "begin_unwind refuses a transaction that carries a sweep"
+    },
+    {
+      "code": 6122,
+      "name": "WriteOffNotTopLevel",
+      "msg": "The write-off must be a top-level instruction"
+    },
+    {
+      "code": 6123,
+      "name": "HedgeAccountNotFlat",
+      "msg": "Hedge account holds a position or an order"
+    },
+    {
+      "code": 6124,
+      "name": "NotMarginOwner",
+      "msg": "Signer is not the margin account's owner"
     }
   ],
   "types": [
@@ -6382,6 +6982,41 @@
           {
             "name": "count",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HedgeCashWithdrawn",
+      "docs": [
+        "`withdraw_from_hedge`: the cash of a flat hedge account came out;",
+        "`repaid` went to the debt, `to_owner` to the owner's USDC account."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "margin_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "withdrawn",
+            "docs": [
+              "USDC that arrived in the pool's vault from the hedge account."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "repaid",
+            "type": "u64"
+          },
+          {
+            "name": "to_owner",
+            "type": "u64"
+          },
+          {
+            "name": "debt_after",
+            "type": "u64"
           }
         ]
       }

@@ -99,6 +99,9 @@ const simulationResultSchema = z.looseObject({
     loadedAddresses: z
       .looseObject({ writable: z.array(z.string()), readonly: z.array(z.string()) })
       .nullish(),
+    returnData: z
+      .looseObject({ programId: addressSchema, data: z.tuple([z.string(), z.literal("base64")]) })
+      .nullish(),
   }),
 });
 
@@ -118,6 +121,8 @@ export interface SimulationResult {
   /** Programs invoked by CPI, as addresses or as indexes into the account list. */
   readonly innerPrograms: readonly (string | number)[] | undefined;
   readonly loadedAddressCount: number | undefined;
+  /** The return data of the last instruction that set it, when there is some. */
+  readonly returnData?: { readonly programId: Address; readonly data: Uint8Array } | undefined;
 }
 
 const signatureStatusesResultSchema = z.looseObject({
@@ -348,6 +353,13 @@ export function createSolanaRpc(options: SolanaRpcOptions): SolanaRpc {
           value.loadedAddresses == null
             ? undefined
             : value.loadedAddresses.writable.length + value.loadedAddresses.readonly.length,
+        returnData:
+          value.returnData == null
+            ? undefined
+            : {
+                programId: value.returnData.programId,
+                data: base64ToBytes(value.returnData.data[0]),
+              },
       };
     },
 

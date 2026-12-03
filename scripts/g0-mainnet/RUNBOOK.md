@@ -11,6 +11,8 @@ Labels: **[E]** executed while this tooling was written (2026-12-02), **[R]** re
 2. `pnpm run register --send` (section 8), and its variant with `--fee-payer` (section 10).
 
 Everything else reads, derives, simulates or creates a local file. No other command signs anything.
+Selling collateral to repay (`unwind`) and its lookup table (`lut`) have their own runbook:
+`RUNBOOK-UNWIND.md`.
 
 **What has and has not been run before you.** The dry run was executed against mainnet and against
 Phoenix's API with random public keys, which hold no SOL [E]. Its funded branch, the simulation and

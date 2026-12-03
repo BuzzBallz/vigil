@@ -377,6 +377,38 @@ fn committed_idl_matches_the_program() {
             client::restore_delegate(&world, &user, &[mint]),
             4,
         ),
+        // Atomic unwind (2026-12-03): begin_unwind takes withdraw_collateral's
+        // accounts and the instructions sysvar as remaining account 0.
+        (
+            "begin_unwind",
+            vigil::instruction::BeginUnwind::DISCRIMINATOR,
+            client::begin_unwind(&world, &user, &mint, &mint, &mint, 1),
+            1,
+        ),
+        (
+            "end_unwind",
+            vigil::instruction::EndUnwind::DISCRIMINATOR,
+            client::end_unwind(&world, &user, &[mint]),
+            4,
+        ),
+        // Hedge cash (2026-12-03): rebalance_hedge's accounts, the owner as
+        // caller, the two lists only.
+        (
+            "withdraw_from_hedge",
+            vigil::instruction::WithdrawFromHedge::DISCRIMINATOR,
+            vigil_ix::withdraw_from_hedge(
+                &world.network(),
+                &user,
+                &mint,
+                &mint,
+                &vigil::state::PerpLink {
+                    perp_asset_index: 0,
+                    orderbook: mint,
+                    spline_collection: mint,
+                },
+            ),
+            2,
+        ),
         (
             "liquidate",
             vigil::instruction::Liquidate::DISCRIMINATOR,
@@ -451,10 +483,7 @@ fn committed_idl_matches_the_program() {
     );
     assert_eq!(
         (last.name.as_str(), last.code),
-        (
-            "LiquidationLowersHealth",
-            error_code(VigilError::LiquidationLowersHealth)
-        )
+        ("NotMarginOwner", error_code(VigilError::NotMarginOwner))
     );
     for (i, error) in idl.errors.iter().enumerate() {
         assert_eq!(error.code, 6000 + i as u32, "{}: code", error.name);
@@ -538,6 +567,24 @@ fn committed_idl_matches_the_program() {
             "LiquidationAboveCap",
             error_code(VigilError::LiquidationAboveCap),
         ),
+        (
+            "LiquidationLowersHealth",
+            error_code(VigilError::LiquidationLowersHealth),
+        ),
+        (
+            "UnwindNotTopLevel",
+            error_code(VigilError::UnwindNotTopLevel),
+        ),
+        ("UnwindEndMissing", error_code(VigilError::UnwindEndMissing)),
+        ("UnwindWithSweep", error_code(VigilError::UnwindWithSweep)),
+        (
+            "WriteOffNotTopLevel",
+            error_code(VigilError::WriteOffNotTopLevel),
+        ),
+        (
+            "HedgeAccountNotFlat",
+            error_code(VigilError::HedgeAccountNotFlat),
+        ),
     ] {
         let error = idl
             .errors
@@ -566,6 +613,7 @@ fn committed_idl_matches_the_program() {
             "DelegateRestored",
             "EventWindowsPruned",
             "EventWindowsSet",
+            "HedgeCashWithdrawn",
             "HedgeFloorSet",
             "HedgeRebalanced",
             "LendingParamsSet",

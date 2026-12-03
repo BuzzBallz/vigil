@@ -14,6 +14,11 @@
 //!    trading account, then SOL gaps to $100: `sweep` step A (revoke),
 //!    step B on SOL (close the long), step C (cash to the debt), then
 //!    `liquidate` in `OPEN`.
+//! 3. **Unwind** (P15): TSLAx falls to $145; one transaction sells 20
+//!    TSLAx to a market stand-in and repays: `begin_unwind`, two token
+//!    transfers, `repay`, `end_unwind`.
+//! 4. **Hedge cash**: a keeper's hedge, a one-shot unwind, the orphaned
+//!    short released, then the owner's `withdraw_from_hedge`.
 //!
 //! Every call is recorded as sent: program id, instruction data, and each
 //! account meta with its signer and writable flags and a name. Names of the
@@ -601,6 +606,188 @@ fn recovery(rec: &mut Recorder) {
     rec.snapshot(flow, "after liquidate", &d, &core_accounts(&d, &tsla));
 }
 
+/// 3. **Unwind** (P15): at the limit, TSLAx falls to $145 (below initial,
+///    above maintenance); one transaction sells 20 TSLAx to a market
+///    stand-in (two plain token transfers) and repays the proceeds:
+///    budget, `begin_unwind`, the transfers, `repay`, `end_unwind`.
+fn unwind(rec: &mut Recorder) {
+    let flow = "unwind";
+    let mut d = Desk::new(100_000 * USDC);
+    d.set_deposit_cooldown(0);
+    let tsla = d.list_tslax();
+    d.deposit(&tsla, 100 * TSLA);
+    let held = [(tsla.address, "TSLAx")];
+    let mut names = remaining_names(&d, &held);
+    names.insert(
+        client::INSTRUCTIONS_SYSVAR_ID,
+        "instructions_sysvar".to_string(),
+    );
+    d.ok("borrow", d.borrow_ix(12_000 * USDC), SEEDS.user);
+    d.set_price("SOL", Some(145_000));
+    let v = d.health();
+    assert!(
+        v.healthy && !v.initial_ok,
+        "below initial, above maintenance"
+    );
+
+    let sell = 20 * TSLA;
+    let paid = 2_871 * USDC; // 20 TSLAx at $143.55
+    let swap = stand_in_swap(&mut d, &tsla, sell, paid);
+    let plan = client::UnwindPlan {
+        owner: d.user,
+        mint: tsla.address,
+        token_program: tsla.owner,
+        destination: d.user_token(&tsla),
+        amount: sell,
+        owner_usdc: d.user_usdc,
+        repay: paid,
+        held_after: &d.held,
+        compute_unit_limit: Some(1_400_000),
+    };
+    let ixs = client::unwind(&d.world, &plan, swap);
+    let named: Vec<(Instruction, Option<&str>)> = ixs
+        .into_iter()
+        .zip([
+            None,
+            Some("begin_unwind"),
+            None,
+            None,
+            Some("repay"),
+            Some("end_unwind"),
+        ])
+        .collect();
+    send(
+        rec,
+        &mut d,
+        flow,
+        "unwind: budget, begin_unwind, swap (two transfers), repay, end_unwind",
+        SEEDS.user,
+        json!({"begin_unwind.amount": sell, "repay.amount": paid, "repay.source": "Wallet"}),
+        named,
+        &names,
+    );
+    rec.snapshot(flow, "after the unwind", &d, &core_accounts(&d, &tsla));
+    let v = d.health();
+    assert!(v.initial_ok, "the unwind restores the initial condition");
+}
+
+/// The market stand-in of the unwind flows: a signer with a TSLAx account
+/// and USDC; the swap is two plain transfers (shares out, `paid` USDC in).
+fn stand_in_swap(d: &mut Desk, tsla: &MintFixture, sell: u64, paid: u64) -> Vec<Instruction> {
+    let market = d.world.add_signer("fixture-market", 10_000_000_000);
+    let market_tsla = d
+        .world
+        .forge_token_balance("fixture-market", &market, &market, tsla, 0);
+    let usdc_mint = d.world.usdc_mint;
+    d.world.send_ok(
+        "market USDC account",
+        vec![vigil_tests::harness::create_ata_idempotent(
+            &market, &market, &usdc_mint,
+        )],
+        "fixture-market",
+    );
+    let market_usdc = vigil_tests::harness::associated_token_address(&market, &usdc_mint);
+    d.world.mint_usdc(market_usdc, 100_000 * USDC);
+    let mut give = vec![12u8];
+    give.extend_from_slice(&sell.to_le_bytes());
+    give.push(8);
+    let mut pay = vec![3u8];
+    pay.extend_from_slice(&paid.to_le_bytes());
+    vec![
+        Instruction {
+            program_id: tsla.owner,
+            accounts: vec![
+                solana_instruction::AccountMeta::new(d.user_token(tsla), false),
+                solana_instruction::AccountMeta::new_readonly(tsla.address, false),
+                solana_instruction::AccountMeta::new(market_tsla, false),
+                solana_instruction::AccountMeta::new_readonly(d.user, true),
+            ],
+            data: give,
+        },
+        Instruction {
+            program_id: phoenix_cpi::SPL_TOKEN_PROGRAM_ID,
+            accounts: vec![
+                solana_instruction::AccountMeta::new(market_usdc, false),
+                solana_instruction::AccountMeta::new(d.user_usdc, false),
+                solana_instruction::AccountMeta::new_readonly(market, true),
+            ],
+            data: pay,
+        },
+    ]
+}
+
+/// 4. **Hedge cash** (3 Dec): a keeper's hedge during an earnings window,
+///    every share sold and the proceeds repaid in one unwind, the orphaned
+///    short released by a keeper; then the owner's `withdraw_from_hedge`
+///    takes the hedge account's cash (no debt left: all to the wallet).
+fn hedge_cash(rec: &mut Recorder) {
+    let flow = "hedge_cash";
+    let mut d = Desk::new(100_000 * USDC);
+    d.set_deposit_cooldown(0);
+    let tsla = d.list_tslax();
+    d.deposit(&tsla, 100 * TSLA);
+    let names = remaining_names(&d, &[]);
+    d.ok("borrow", d.borrow_ix(12_000 * USDC), SEEDS.user);
+    let start = d.now();
+    let admin = d.admin;
+    d.ok(
+        "set_event_windows",
+        client::set_event_windows(
+            &d.world,
+            &admin,
+            &tsla.address,
+            vec![vigil::state::TimeWindow {
+                start,
+                end: start + 3_600,
+            }],
+        ),
+        SEEDS.admin,
+    );
+    let ix = d.rebalance_ix(&tsla.address);
+    d.world.send_ok("keeper's hedge", vec![ix], SEEDS.keeper);
+    d.freshen_oracles();
+    let sell = 100 * TSLA;
+    let paid = 14_850 * USDC; // 100 TSLAx at $148.50
+    let swap = stand_in_swap(&mut d, &tsla, sell, paid);
+    let plan = client::UnwindPlan {
+        owner: d.user,
+        mint: tsla.address,
+        token_program: tsla.owner,
+        destination: d.user_token(&tsla),
+        amount: sell,
+        owner_usdc: d.user_usdc,
+        repay: paid,
+        held_after: &[],
+        compute_unit_limit: Some(1_400_000),
+    };
+    let ixs = client::unwind(&d.world, &plan, swap);
+    d.world.send_ok("one-shot unwind", ixs, SEEDS.user);
+    d.held.clear();
+    let ix = d.rebalance_ix(&tsla.address);
+    d.world
+        .send_ok("keeper releases the orphan", vec![ix], SEEDS.keeper);
+    d.freshen_oracles();
+    let mut accounts = core_accounts(&d, &tsla);
+    accounts.push(("hedge trader account (Phoenix)", d.keys.hedge_trader));
+    rec.snapshot(flow, "before withdraw_from_hedge", &d, &accounts);
+    let (user, wallet) = (d.user, d.user_usdc);
+    let ix = client::withdraw_from_hedge(&d.world, &user, &wallet, &tsla.address);
+    send(
+        rec,
+        &mut d,
+        flow,
+        "withdraw_from_hedge (budget first)",
+        SEEDS.user,
+        json!({}),
+        vec![
+            (compute_unit_limit(1_400_000), None),
+            (ix, Some("withdraw_from_hedge")),
+        ],
+        &names,
+    );
+    rec.snapshot(flow, "after withdraw_from_hedge", &d, &accounts);
+}
+
 // ---------------------------------------------------------------------------
 // Rendering and comparison
 // ---------------------------------------------------------------------------
@@ -649,6 +836,12 @@ fn render_markdown(rec: &Recorder) -> String {
            trader index lists.\n\
          - `borrow` does not read `owner_usdc`: any account fits there (the builders pass the owner).\n\
          - `view_collateral` takes the pairs only; `view_health` the pairs then both lists, read-only.\n\
+         - `begin_unwind` takes `withdraw_collateral`'s accounts then, as remaining account 0, the\n  \
+           instructions sysvar; `end_unwind` takes `view_health`'s accounts, pairs and lists, and must\n  \
+           come later in the same transaction, for the same margin account (its account 1); no\n  \
+           top-level `sweep` may sit anywhere in that transaction.\n\
+         - `withdraw_from_hedge` takes `rebalance_hedge`'s accounts (the owner as `caller`, the owner's\n  \
+           USDC account as `caller_usdc`, any listed asset), then only the two lists.\n\
          - Compute units below are LiteSVM's on the fixture. `rebalance_hedge` needs more than the\n  \
            default 200,000 per instruction: set a budget first. On mainnet each health read also pays\n  \
            Phoenix's margin view (7.5k units with no position in the hedge account, up to 110k with six;\n  \
@@ -711,6 +904,8 @@ fn contract_fixtures_match_the_program() {
     let mut rec = Recorder::new();
     borrower_and_hedge(&mut rec);
     recovery(&mut rec);
+    unwind(&mut rec);
+    hedge_cash(&mut rec);
     let files = [
         ("litesvm-flow.json", render_json(&rec)),
         ("account-lists.md", render_markdown(&rec)),

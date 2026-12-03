@@ -34,6 +34,16 @@
 //!
 //! Remaining accounts: one `(asset, mint)` pair per non-empty position in
 //! slot order, then Phoenix's GTI list then ATB list, writable.
+//!
+//! `withdraw_from_hedge` (the owner, 3 Dec; `rebalance_hedge`'s accounts,
+//! the owner as caller): the cash of a **flat** hedge
+//! account (no perp entry, no resting order) comes out, as much as Phoenix
+//! lets go (Hawkeye's `withdrawable_collateral`), through the hedge
+//! authority's PhUSD account, Ember and the pool's vault: first to the debt,
+//! the rest to the owner's USDC account. No health check: with no short and
+//! no order, the hedge account's equity is its cash, it backs nothing but
+//! the debt, and the debt is paid first. Remaining accounts: Phoenix's GTI
+//! list then ATB list, writable.
 
 use anchor_lang::prelude::*;
 use anchor_lang::AccountDeserialize;
@@ -48,9 +58,11 @@ use crate::constants::{
     ASSET_SEED, BPS, HEDGE_PHUSD_SEED, HEDGE_SEED, MARGIN_LAYOUT_VERSION, MARGIN_SEED, POOL_SEED,
 };
 use crate::error::VigilError;
-use crate::events::{HedgeFloorSet, HedgeRebalanced};
+use crate::events::{HedgeCashWithdrawn, HedgeFloorSet, HedgeRebalanced};
 use crate::health::HealthAccountInfos;
-use crate::health::{clock_inputs, evaluate, hedge_view, position_count, Focus, Health};
+use crate::health::{
+    clock_inputs, evaluate, hedge_view, position_count, view_margin_of, Focus, Health,
+};
 use crate::hedge::{
     cost_bps, floor_lots, hedge_configured, hedge_target, limit_ticks, lots_supported,
     margin_for_rows, margin_move, own_equity, rebalance_fee, release_all, required_margin,
@@ -836,6 +848,105 @@ pub fn handle_set_hedge_floor(ctx: Context<SetHedgeFloor>, floor_bps: u16) -> Re
         margin_account: margin_key,
         mint,
         floor_bps,
+    });
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// withdraw_from_hedge (3 Dec)
+// ---------------------------------------------------------------------------
+
+/// `withdraw_from_hedge()`: `rebalance_hedge`'s accounts, `caller` the
+/// margin account's owner and `caller_usdc` the owner's USDC account; the
+/// asset accounts are any listed asset of the pool (not read). Remaining
+/// accounts: GTI list then ATB list only.
+pub fn handle_withdraw_from_hedge<'info>(ctx: Context<'info, RebalanceHedge<'info>>) -> Result<()> {
+    let bump = ctx.bumps.hedge_phusd;
+    let accounts = &mut *ctx.accounts;
+    require_keys_eq!(
+        accounts.caller.key(),
+        accounts.margin_account.owner,
+        VigilError::NotMarginOwner
+    );
+    accounts
+        .cash
+        .check(&accounts.pool, &accounts.margin_account)?;
+    {
+        let data = accounts.caller_usdc.try_borrow_data()?;
+        let info =
+            parse_token_account(&data).map_err(|_| error!(VigilError::TokenAccountMismatch))?;
+        require!(
+            *accounts.caller_usdc.owner == token::ID
+                && info.mint == accounts.pool.usdc_mint
+                && info.owner == accounts.caller.key(),
+            VigilError::TokenAccountMismatch
+        );
+    }
+    {
+        let data = accounts.hedge_trader.try_borrow_data()?;
+        let (entries, _) =
+            trader_perp_activity(&data).map_err(|_| error!(VigilError::TraderDataInvalid))?;
+        let header =
+            decode_trader_header(&data).map_err(|_| error!(VigilError::TraderDataInvalid))?;
+        require!(
+            entries == 0 && header.capability_flags & phoenix_cpi::CAPABILITY_HOT == 0,
+            VigilError::HedgeAccountNotFlat
+        );
+    }
+    let now = Clock::get()?.unix_timestamp;
+    accounts.pool.accrue(now)?;
+    let index = TraderIndexAccounts::from_remaining(ctx.remaining_accounts, true)?;
+    let trader = accounts.hedge_trader.to_account_info();
+    let amount =
+        view_margin_of(&accounts.health_infos(&[]), &trader, &index)?.withdrawable_collateral;
+    require!(amount > 0, VigilError::NothingWithdrawn);
+
+    let signers = Signers::new(
+        accounts.pool.key(),
+        &accounts.pool,
+        &accounts.margin_account,
+    );
+    let side = accounts.hedge_side(&signers, bump)?;
+    let pool_info = accounts.pool.to_account_info();
+    let received = pull_from_phoenix(&accounts.cash, &pool_info, &signers, &side, &index, amount)?;
+    // The debt first, capped at what is owed; the rest is the owner's.
+    let repaid = accounts
+        .pool
+        .reduce_debt(&mut accounts.margin_account, received, now)?;
+    accounts.pool.usdc_defunded = accounts
+        .pool
+        .usdc_defunded
+        .checked_add(repaid)
+        .ok_or(VigilError::MathOverflow)?;
+    accounts.margin_account.usdc_defunded = accounts
+        .margin_account
+        .usdc_defunded
+        .checked_add(repaid)
+        .ok_or(VigilError::MathOverflow)?;
+    let to_owner = received
+        .checked_sub(repaid)
+        .ok_or(VigilError::MathOverflow)?;
+    if to_owner > 0 {
+        transfer(
+            &accounts.cash.token_program,
+            &accounts.cash.usdc_mint.to_account_info(),
+            &accounts.cash.usdc_vault.to_account_info(),
+            &accounts.caller_usdc.to_account_info(),
+            &pool_info,
+            &[&signers.pool()],
+            to_owner,
+        )?;
+    }
+    let debt = accounts
+        .pool
+        .ledger
+        .debt_of(accounts.margin_account.debt_shares)?;
+    emit!(HedgeCashWithdrawn {
+        margin_account: accounts.margin_account.key(),
+        withdrawn: received,
+        repaid,
+        to_owner,
+        debt_after: u64::try_from(debt).map_err(|_| error!(VigilError::MathOverflow))?,
     });
     Ok(())
 }

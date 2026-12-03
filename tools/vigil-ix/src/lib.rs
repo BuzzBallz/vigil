@@ -1011,6 +1011,125 @@ pub fn withdraw_collateral_with_health(
     ix
 }
 
+// ---------------------------------------------------------------------------
+// Atomic unwind (P15): sell escrowed shares and repay in one transaction.
+// ---------------------------------------------------------------------------
+
+/// The instructions sysvar: remaining account 0 of `begin_unwind`.
+pub use vigil::constants::INSTRUCTIONS_SYSVAR_ID;
+
+/// `begin_unwind(amount)`: `amount` raw units of `mint` from the escrow to
+/// `destination` (the owner's token account of `mint` under
+/// `token_program`), health deferred to a later `end_unwind`. The accounts
+/// of `withdraw_collateral`, then the instructions sysvar, read-only.
+pub fn begin_unwind(
+    net: &Network,
+    owner: &Pubkey,
+    mint: &Pubkey,
+    token_program: &Pubkey,
+    destination: &Pubkey,
+    amount: u64,
+) -> Instruction {
+    let mut ix = withdraw_collateral(net, owner, mint, token_program, destination, amount);
+    ix.data = anchor_lang::InstructionData::data(&vigil::instruction::BeginUnwind { amount });
+    ix.accounts
+        .push(AccountMeta::new_readonly(INSTRUCTIONS_SYSVAR_ID, false));
+    ix
+}
+
+/// `end_unwind()` for `owner`'s margin account, no signer, every account
+/// read-only: `held_after` are the margin account's non-empty positions at
+/// that point of the transaction, in slot order; the GTI and ATB lists
+/// follow their pairs.
+pub fn end_unwind(net: &Network, owner: &Pubkey, held_after: &[Pubkey]) -> Instruction {
+    let pool = pool_of(net);
+    let mut ix = instruction(
+        vigil::accounts::ViewHealth {
+            pool,
+            margin_account: MarginKeys::derive(&pool, owner).margin_account,
+            phoenix: phoenix_read(net),
+            health: health_accounts(net, owner),
+        },
+        vigil::instruction::EndUnwind {},
+    );
+    ix.accounts.extend(position_pairs(net, held_after));
+    ix.accounts.extend(index_readonly(&net.trader_index));
+    ix
+}
+
+/// What one unwind transaction does, for [`unwind`].
+#[derive(Clone, Debug)]
+pub struct UnwindPlan<'a> {
+    pub owner: Pubkey,
+    /// The collateral mint sold, its token program, and the owner's token
+    /// account of it (where `begin_unwind` sends the shares, and where the
+    /// swap takes them from).
+    pub mint: Pubkey,
+    pub token_program: Pubkey,
+    pub destination: Pubkey,
+    /// Raw units `begin_unwind` takes out of the escrow.
+    pub amount: u64,
+    /// The owner's USDC account (the swap's output, the repayment's source).
+    pub owner_usdc: Pubkey,
+    /// USDC atoms repaid from the wallet (`repay` caps it at the debt; 0:
+    /// no repayment instruction).
+    pub repay: u64,
+    /// The margin account's non-empty positions at the end of the
+    /// transaction, in slot order (for `end_unwind`; empty after a full exit).
+    pub held_after: &'a [Pubkey],
+    /// `SetComputeUnitLimit` placed first; `None` when the caller (or the
+    /// swap route) sets the budget itself.
+    pub compute_unit_limit: Option<u32>,
+}
+
+/// One unwind transaction's instructions, in order: the compute budget (if
+/// asked), `begin_unwind`, the caller's `swap` instructions as given,
+/// `repay(repay, Wallet)`, then `end_unwind`. If `end_unwind` fails, the
+/// whole transaction fails. The swap must not contain a top-level `sweep` of
+/// this program (`begin_unwind` refuses the transaction).
+pub fn unwind(net: &Network, plan: &UnwindPlan, swap: Vec<Instruction>) -> Vec<Instruction> {
+    let mut ixs = Vec::with_capacity(swap.len() + 5);
+    if let Some(units) = plan.compute_unit_limit {
+        ixs.push(compute_unit_limit(units));
+    }
+    ixs.push(begin_unwind(
+        net,
+        &plan.owner,
+        &plan.mint,
+        &plan.token_program,
+        &plan.destination,
+        plan.amount,
+    ));
+    ixs.extend(swap);
+    if plan.repay > 0 {
+        ixs.push(repay(
+            net,
+            &plan.owner,
+            &plan.owner_usdc,
+            plan.repay,
+            vigil::RepaySource::Wallet,
+        ));
+    }
+    ixs.push(end_unwind(net, &plan.owner, plan.held_after));
+    ixs
+}
+
+/// `withdraw_from_hedge()`: `rebalance_hedge`'s accounts with the owner as
+/// `caller` and `owner_usdc` as `caller_usdc`; `mint` and `perp` are any
+/// listed asset of the pool and its perp link (not read). Remaining
+/// accounts: the GTI and ATB lists only, writable.
+pub fn withdraw_from_hedge(
+    net: &Network,
+    owner: &Pubkey,
+    owner_usdc: &Pubkey,
+    mint: &Pubkey,
+    perp: &vigil::state::PerpLink,
+) -> Instruction {
+    let mut ix = rebalance_hedge_with(net, owner, owner_usdc, owner, mint, perp, &[]);
+    ix.data = anchor_lang::InstructionData::data(&vigil::instruction::WithdrawFromHedge {});
+    ix
+}
+
 pub fn migrate_margin_account(net: &Network, payer: &Pubkey, owner: &Pubkey) -> Instruction {
     let pool = pool_of(net);
     instruction(
@@ -1191,6 +1310,69 @@ mod tests {
         data[52] = 2;
         assert_eq!(header_num_arenas(&data), Some(2));
         assert_eq!(header_num_arenas(&data[..53]), None);
+    }
+
+    #[test]
+    fn the_unwind_is_composed_in_order_around_the_swap() {
+        let net = Network::mainnet();
+        let owner = Pubkey::new_from_array([1; 32]);
+        let mint = Pubkey::new_from_array([2; 32]);
+        let marker = Instruction {
+            program_id: Pubkey::new_from_array([7; 32]),
+            accounts: Vec::new(),
+            data: vec![42],
+        };
+        let held = [mint];
+        let mut plan = UnwindPlan {
+            owner,
+            mint,
+            token_program: TOKEN_2022_PROGRAM_ID,
+            destination: owner,
+            amount: 5,
+            owner_usdc: owner,
+            repay: 9,
+            held_after: &held,
+            compute_unit_limit: Some(600_000),
+        };
+        let ixs = unwind(&net, &plan, vec![marker.clone(), marker.clone()]);
+        assert_eq!(ixs.len(), 6);
+        assert_eq!(ixs[0].program_id, COMPUTE_BUDGET_PROGRAM_ID);
+        assert_eq!(
+            ixs[1],
+            begin_unwind(&net, &owner, &mint, &TOKEN_2022_PROGRAM_ID, &owner, 5)
+        );
+        assert_eq!(
+            (ixs[2].clone(), ixs[3].clone()),
+            (marker.clone(), marker.clone())
+        );
+        assert_eq!(
+            ixs[4],
+            repay(&net, &owner, &owner, 9, vigil::RepaySource::Wallet)
+        );
+        assert_eq!(ixs[5], end_unwind(&net, &owner, &held));
+        // begin_unwind: withdraw_collateral's 14 accounts then the sysvar.
+        let begin = &ixs[1];
+        assert_eq!(begin.accounts.len(), 15);
+        assert_eq!(
+            begin.accounts[14],
+            AccountMeta::new_readonly(INSTRUCTIONS_SYSVAR_ID, false)
+        );
+        // end_unwind: account 1 is the margin account (what begin_unwind
+        // looks for), no signer, nothing writable.
+        let end = &ixs[5];
+        let margin = MarginKeys::derive(&pool_of(&net), &owner).margin_account;
+        assert_eq!(end.accounts[1].pubkey, margin);
+        assert!(end.accounts.iter().all(|a| !a.is_signer && !a.is_writable));
+        assert_eq!(end.accounts.len(), 8 + 2 + 2);
+
+        // No budget, no repayment: begin, swap, end.
+        plan.repay = 0;
+        plan.compute_unit_limit = None;
+        plan.held_after = &[];
+        let ixs = unwind(&net, &plan, vec![marker.clone()]);
+        assert_eq!(ixs.len(), 3);
+        assert_eq!(ixs[1], marker);
+        assert_eq!(ixs[2], end_unwind(&net, &owner, &[]));
     }
 
     #[test]

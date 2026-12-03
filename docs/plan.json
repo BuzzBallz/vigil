@@ -198,6 +198,19 @@
     ]
   },
   {
+    "id": "P16",
+    "title": "sell collateral to repay (atomic unwind)",
+    "lane": "A",
+    "gate": "G5",
+    "built": [
+      {"file":"tests/unwind.rs"},
+      {"file":"docs/unwind.md"}
+    ],
+    "proven": [
+      {"manual":"executed on mainnet with a real swap route, receipt under docs/receipts","done":false}
+    ]
+  },
+  {
     "id": "R01",
     "title": "dataset",
     "lane": "A",

@@ -9,7 +9,9 @@ health check of `withdraw_collateral`, hedge margin booked as debt; then the hed
 `rebalance_hedge`, permissionless, with its margin by direct deposit, and the owner's carry floor
 `set_hedge_floor`, the admin's hedge scaffolding removed; then recovery: `sweep`, permissionless and
 called until done, the owner's `restore_delegate`, permissionless `liquidate`, the admin's
-`revoke_delegate` removed), for whoever writes the TypeScript client. Generated from
+`revoke_delegate` removed; then, 3 Dec, the atomic unwind: `begin_unwind`, `end_unwind`, the
+write-off at the top level only, and the owner's `withdraw_from_hedge`), for whoever writes the
+TypeScript client. Generated from
 `docs/contracts/vigil.idl.json` (account order, flags, PDA seeds, arguments, errors, events,
 discriminators), then completed by hand where the IDL is silent: who may call, remaining accounts,
 the derivations Anchor cannot express, compute units. `tests/idl.rs` rebuilds the IDL from the code
@@ -1211,7 +1213,7 @@ The step comes from the state and the argument:
 | `Sweeping` | `Some(i)` | **B** | both market accounts given and `orderbook` = entry `i`'s market account, owned by Phoenix (6107; also an index past the map); the trading account has an entry for that perp or is HOT (6105); when closing, a price that is not stale by the entry's own rules (6108) | `CancelAll` on the market, then a reduce-only IOC of `|base lots|`, the opposite side, limit = the entry's price (index; internal regime `min(mark, last index)`) moved `pool.lending.sweep_slippage_bps` against the account (`hedge::limit_ticks`), both signed by the trade authority. A partial fill is accepted |
 | `Sweeping` | `None` | **C** | trading account flat: no perp entry and HOT clear (6106) | Hawkeye `ViewMargin` of the trading account; `requested = min(withdrawable_collateral, D)`; when above 0, Phoenix withdraw, Ember, the pool's USDC account; the debt falls by what arrived; the rest stays in the trading account; state `Swept` |
 | `Swept` | `None` | **C again** | as C, when `requested ≥ 1 USDC` | as C |
-| `Swept` | `None` | **write-off** | otherwise: debt above 0 (6109); no collateral position (6110); the hedge account (recorded, 6004) holds no open position and less than 1 USDC withdrawable (6110) | `Pool::write_off_debt`: every debt share removed, the insurance reserve absorbs first, the lenders' assets fall by the rest (the share price) |
+| `Swept` | `None` | **write-off** | otherwise: debt above 0 (6109); **a top-level instruction** (6122, 3 Dec); no collateral position (6110); the hedge account (recorded, 6004) holds no open position and less than 1 USDC withdrawable (6110) | `Pool::write_off_debt`: every debt share removed, the insurance reserve absorbs first, the lenders' assets fall by the rest (the share price) |
 | `Swept` | `Some(_)` | | 6109 | |
 
 Other errors: the cash path and lists (6003, 6004, 6026 to 6029, 6072), health accounts (as
@@ -1301,6 +1303,121 @@ position's credit). A `liquidate` and a `rebalance_hedge` in one transaction (th
 position) add the rebalance's 323,472 CU: about 680k on the fixture; with eight positions about
 1.0M on the fixture, and mainnet costs more (see "Hedging": Hawkeye's view and Phoenix's order are
 not measured there). Send them in separate transactions when the sum does not fit 1.4M.
+
+## Atomic unwind (2026-12-03): `begin_unwind`, `end_unwind`
+
+An owner with a debt and no USDC sells escrowed shares and repays with the proceeds in **one
+transaction**. The program does not swap: `begin_unwind` lets the shares leave the escrow without
+the health check, the client swaps them on any venue with ordinary top-level instructions, the
+existing `repay(amount, Wallet)` returns the USDC, and `end_unwind` makes the check
+`withdraw_collateral` makes with debt (`C_init + E >= D`, the borrowing measure). If `end_unwind`
+fails, the transaction fails and nothing happened. Nothing is stored: `begin_unwind` reads the
+instructions sysvar to find its `end_unwind`. Rules and measured cases: `docs/unwind.md`; tests:
+`tests/unwind.rs`; byte-exact transactions: flows `unwind` and `hedge_cash` of
+`fixtures/litesvm-flow.json`.
+
+**Invariant: no debt is written off in a transaction that unwinds.** It is held at its two ends:
+`begin_unwind` refuses a transaction that carries a top-level `sweep` of this program anywhere in
+it (6121), and the write-off of `sweep` refuses to run below the top level (6122). The write-off
+is the only path that lowers a debt without USDC arriving.
+
+### The transaction a client builds
+
+```text
+0  ComputeBudget SetComputeUnitLimit      first, always (end_unwind's health read needs it)
+1  vigil begin_unwind(amount)             one or several, each for this margin account
+2… the swap route (any program)           shares out of the owner's token account, USDC in
+k  vigil repay(amount, Wallet)            capped at the debt; the rest stays in the wallet
+n  vigil end_unwind()                     after every begin_unwind, same margin account
+```
+
+A full exit is `begin_unwind` of every share, the swap, `repay` of the whole debt, `end_unwind`
+(with no position left, `end_unwind` takes no pair). `vigil_ix::unwind(net, &UnwindPlan, swap)`
+returns exactly this list (`tools/vigil-ix`).
+
+Rules a client must respect:
+
+- `begin_unwind` must be a **top-level** instruction (6119 when reached by CPI).
+- A later top-level instruction of the **same transaction** must be this program's `end_unwind`
+  whose account 1 (`margin_account`) is the same margin account (6120 otherwise; also 6120 when
+  remaining account 0 is not the instructions sysvar). An `end_unwind` placed only before, one for
+  another margin account, or the same bytes sent to another program do not count. Several
+  `begin_unwind` may share one `end_unwind`.
+- **No top-level `sweep` of this program anywhere in the transaction** (6121), before or after.
+  A `sweep` reached by CPI runs its steps A, B and C, but its write-off refuses (6122).
+- Every guard of `withdraw_collateral` applies to `begin_unwind` except two: no health check (it
+  is deferred) and **no recovery-state check** (a swept account may sell to repay). With debt
+  owed, a corporate-action window on the asset refuses it (6091), as for a withdrawal.
+- Instructions placed between the two keep their own checks (`borrow`, `withdraw_collateral`,
+  `withdraw_from_trade`, `restore_delegate`, `liquidate`, ...): each is judged on the state at its
+  own position in the transaction, and `end_unwind` judges the end.
+
+### `begin_unwind(amount: u64)` — the margin account's owner
+
+Accounts: exactly those of `withdraw_collateral` (0 to 13, same flags and derivations, table
+above); `phoenix.*` and `health.*` are not read here (they are the accounts `end_unwind` reads).
+Remaining account 0: the instructions sysvar `Sysvar1nstructions1111111111111111111111111`,
+read-only. No other remaining account. Discriminator `36068a839b2a8a6d`.
+
+Checks, in order: top level (6119); the instructions sysvar at remaining 0, no top-level `sweep`
+of this program in the transaction (6121), a later `end_unwind` for this margin account (6120);
+then `withdraw_collateral`'s checks: `amount > 0` (6000), layout version 5 (6047), a position
+holding at least `amount` (6044), destination (6046), escrow valid (6041) and not frozen (6040),
+the transfer (a paused Token-2022 mint fails in the token program); then, with debt owed, no
+corporate-action window (6091). Event: `CollateralWithdrawn` (the same as a withdrawal).
+
+### `end_unwind()` — anyone (no signer, no writable account)
+
+Accounts: exactly those of `view_health` (8 accounts, read-only), then the remaining accounts of
+`view_health`: one `(asset, mint)` pair per non-empty position **at that point of the
+transaction**, in slot order, then the GTI list then the ATB list, read-only (read with debt
+only). Discriminator `40bd304c5e6f9756`. No arguments, no event, no return data.
+
+With no debt it succeeds. With debt it evaluates health now (Anchor loads the accounts as the
+earlier instructions left them) and requires `C_init + E >= D` (6089, and every error of "Health
+accounts"). Sent alone it is an assertion; it never writes.
+
+### `withdraw_from_hedge()` — the margin account's owner
+
+The cash of a **flat** hedge account (no perp entry, no resting order: 6123 otherwise) comes out,
+as much as Phoenix releases (Hawkeye's `withdrawable_collateral`; 6021 when that is 0), through
+the hedge authority's PhUSD account, Ember and the pool's vault: **first to the debt** (capped at
+what is owed), **the rest to the owner's USDC account**. No health check: with no short and no
+order the hedge account's equity is its cash, and the debt is paid first. Works with or without
+debt, in any recovery state. Discriminator `38ab0bc2d06e828e`. Event `HedgeCashWithdrawn`
+(`margin_account`, `withdrawn`, `repaid`, `to_owner`, `debt_after`).
+
+Accounts: exactly those of `rebalance_hedge` (30, same flags and derivations), with `caller` =
+the margin account's owner (signer; 6124 otherwise) and `caller_usdc` = the owner's USDC token
+account (mint and owner checked, 6046). `asset`, `mint`, `orderbook`, `spline_collection` are any
+listed asset of the pool and its perp link (constrained as in `rebalance_hedge`, not read);
+`calendar` and `system_program` are not read. Remaining accounts: the GTI list then the ATB list,
+writable (no position pair). The account list is `rebalance_hedge`'s for size: a struct of its own
+cost 7,136 bytes more (`docs/unwind.md`).
+
+### Accounts and compute (fixture exchange, one position)
+
+| | Value |
+|---|---|
+| `begin_unwind` accounts | 15 (14 named + the sysvar) |
+| `end_unwind` accounts | 12 (8 named + 1 pair + GTI header + ATB header); 10 after a full exit |
+| `withdraw_from_hedge` accounts | 32 (30 named + the two list headers) |
+| Distinct accounts of the Vigil part of an unwind (fee payer, budget, `begin_unwind`, `repay`, `end_unwind`) | 35 |
+| Per-transaction account-lock limit, legacy and v0 transactions | 64 (Agave `DEFAULT_TX_ACCOUNT_LOCKS`, read 3 Dec 2026 [R]) |
+| Left for a swap route's accounts not already in the transaction | 29 |
+| Whole transaction, smallest sale, no hedge (2 transfers as the swap) | 162,542 CU (Vigil: `begin_unwind` 49,672, `repay` 39,493, `end_unwind` 69,358) |
+| Whole transaction, sale of everything, a keeper's hedge open | 148,874 CU (`end_unwind` 55,687) |
+| Full exit, no hedge | 108,162 CU |
+| `withdraw_from_hedge` (budget first, with a debt) | 126,218 CU, 34 distinct accounts |
+| Hedged full exit in **one** transaction (sale, `repay`, `rebalance_hedge`, `withdraw_from_hedge`, `end_unwind`) | 516,156 CU, 43 distinct accounts with the stand-in swap (40 without its 3 accounts) |
+
+A single-pool route measured on the public quote service for TSLAx to USDC carries 18 to 20
+distinct accounts including its program, of which the owner, the owner's two token accounts, both
+mints and both token programs are already in the transaction [coordinator, 3 Dec]: about 11 to 13
+new, which fits the 29 left (and the 24 left by the one-transaction hedged exit) [I]. `repay` from
+the wallet carries the whole `OwnerCash` list although it reads only the vault and the mint (13 of
+the 35). v1 transactions may have a higher lock limit (Agave raises it to 96 then 128 behind two
+feature gates); not checked on mainnet. Address lookup tables shrink bytes, not locks.
 
 ## Errors
 
@@ -1427,6 +1544,12 @@ Anchor custom errors, `6000 + index`, appended only (never reordered).
 | 6116 | `LiquidationNotSwept` | Liquidation refused: not swept (no longer raised since the decision of 2 Dec; code reserved) |
 | 6117 | `LiquidationAboveCap` | Repay above the liquidation cap (in the logs) |
 | 6118 | `LiquidationLowersHealth` | Liquidation would lower health |
+| 6119 | `UnwindNotTopLevel` | begin_unwind must be a top-level instruction |
+| 6120 | `UnwindEndMissing` | begin_unwind needs the instructions sysvar and a later end_unwind for this account |
+| 6121 | `UnwindWithSweep` | begin_unwind refuses a transaction that carries a sweep |
+| 6122 | `WriteOffNotTopLevel` | The write-off must be a top-level instruction |
+| 6123 | `HedgeAccountNotFlat` | Hedge account holds a position or an order |
+| 6124 | `NotMarginOwner` | Signer is not the margin account's owner |
 
 6023 `InvalidOrder` is no longer raised (its only raiser, `hedge_order`, is removed); the code
 stays reserved. 6067 is not raised by an instruction: `view_collateral` reports an uncovered instant as the

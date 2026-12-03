@@ -115,3 +115,7 @@ path = "contract_fixtures.rs"
 [[test]]
 name = "borrowing_measure"
 path = "borrowing_measure.rs"
+
+[[test]]
+name = "unwind"
+path = "unwind.rs"

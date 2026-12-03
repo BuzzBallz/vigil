@@ -60,7 +60,7 @@ Single-asset book, max borrower, 1% keeper miss, 2016-01-04 to 2026-11-30.
    - The max borrower holds a short at 49.1% of closes (10,767 of 21,936), against 50.0%.
 
    The rule removes the borrowing, not the hedges (00.4 explains why).
-3. **No longer distinguishable from A.** With A back at 84.65%: -0.413% [-1.022, +0.011] (97.0% of resamples
+3. **No longer distinguishable from A.** With A back at 84.65%: -0.413% [-1.021, +0.011] (97.0% of resamples
    below zero). Against A_relief, section 0 found -0.754% [-1.527, -0.179].
 4. **Sigma republished monthly:** 0.125% a year (10 events, worst $1,663), against 0.041% for the superseded run
    (B: 0.144%).
@@ -175,7 +175,7 @@ permanent hedge.
 
 | pair | difference | 95% interval | resamples below zero | distinguishable |
 |---|---|---|---|---|
-| C_prog - A (= A_table) | -0.413% | [-1.022, +0.011] | 97.0% | **no** |
+| C_prog - A (= A_table) | -0.413% | [-1.021, +0.011] | 97.0% | **no** |
 | C_prog - A_asset | -0.408% | [-1.022, +0.011] | 96.5% | **no** |
 | C_prog - B | -0.090% | [-0.160, -0.034] | 100% | yes |
 | C_prog - C_maint | -0.106% | [-0.170, -0.056] | 100% | yes |

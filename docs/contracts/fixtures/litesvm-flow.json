@@ -74,7 +74,7 @@
       ],
       "return_data_base64": "AQEAAAABAABwMhBrAAAAAMgAAAAAAAAAANYRfgMAAAAA1hF+AwAAAAB4QcsCAAAAgI/19wIAAAAH6DWCQR/qFILwmUuAqlEql8lPJd8oO+xaZ6OB/IYrSgDkC1QCAAAAABCl1OgAAACA0fAIAAAAAIDR8AgAAAAAANYRfgMAAAAA1hF+AwAAAAB4QcsCAAAAgI/19wIAAAAAAAAAAAAAAA==",
       "step": "view_collateral (budget first, view last)",
-      "vigil_compute_units": 50398
+      "vigil_compute_units": 50479
     },
     {
       "args": {
@@ -329,7 +329,7 @@
       ],
       "return_data_base64": null,
       "step": "borrow",
-      "vigil_compute_units": 135766
+      "vigil_compute_units": 135849
     },
     {
       "args": {
@@ -453,7 +453,7 @@
       ],
       "return_data_base64": "AQEAAAAB/wdwMhBrAAAAAMgAAAAAAAAAAHhBywIAAACAj/X3AgAAAAAAAAAAAAAAABN0rQIAAAAAZc0dAAAAAAfoNYJBH+oUgvCZS4CqUSqXyU8l3yg77Fpno4H8hitKAOQLVAIAAAAAEKXU6AAAAIDR8AgAAAAAgNHwCAAAAAAA1hF+AwAAAADWEX4DAAAAAHhBywIAAACAj/X3AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
       "step": "view_health (budget first, view last)",
-      "vigil_compute_units": 71926
+      "vigil_compute_units": 72006
     },
     {
       "args": {
@@ -677,7 +677,7 @@
       ],
       "return_data_base64": null,
       "step": "repay from the wallet",
-      "vigil_compute_units": 39410
+      "vigil_compute_units": 39490
     },
     {
       "args": {
@@ -917,7 +917,7 @@
       ],
       "return_data_base64": null,
       "step": "repay from the trading account",
-      "vigil_compute_units": 95419
+      "vigil_compute_units": 95499
     },
     {
       "args": {
@@ -1172,7 +1172,7 @@
       ],
       "return_data_base64": null,
       "step": "withdraw_from_trade",
-      "vigil_compute_units": 149867
+      "vigil_compute_units": 149947
     },
     {
       "args": {
@@ -1474,7 +1474,7 @@
       ],
       "return_data_base64": null,
       "step": "rebalance_hedge by a keeper (PRE window, Friday 19:50 ET)",
-      "vigil_compute_units": 331109
+      "vigil_compute_units": 331189
     },
     {
       "args": {},
@@ -1548,7 +1548,7 @@
       ],
       "return_data_base64": "AQEAAgEDAAC4XxNrAAAAANIAAAAAAAAAANYRfgMAAAAA1hF+AwAAAADrCL8BAAAAgAK96wEAAAAH6DWCQR/qFILwmUuAqlEql8lPJd8oO+xaZ6OB/IYrSgDkC1QCAAAAABCl1OgAAACA0fAIAAAAAIDR8AgAAAAAANYRfgMAAAAA1hF+AwAAAADrCL8BAAAAgAK96wEAAAAAAgAAAAAAAA==",
       "step": "view_collateral after the hedge",
-      "vigil_compute_units": 51079
+      "vigil_compute_units": 51160
     },
     {
       "args": {
@@ -1803,7 +1803,7 @@
       ],
       "return_data_base64": null,
       "step": "sweep step A: revoke the delegate",
-      "vigil_compute_units": 99022
+      "vigil_compute_units": 99142
     },
     {
       "args": {
@@ -2058,7 +2058,7 @@
       ],
       "return_data_base64": null,
       "step": "sweep step B on SOL: close the long reduce-only",
-      "vigil_compute_units": 140239
+      "vigil_compute_units": 140359
     },
     {
       "args": {
@@ -2313,7 +2313,7 @@
       ],
       "return_data_base64": null,
       "step": "sweep step C: the trading account's cash to the debt",
-      "vigil_compute_units": 110857
+      "vigil_compute_units": 110977
     },
     {
       "args": {
@@ -2512,7 +2512,828 @@
       ],
       "return_data_base64": null,
       "step": "liquidate (OPEN), 1,000 USDC repaid",
-      "vigil_compute_units": 139976
+      "vigil_compute_units": 140096
+    },
+    {
+      "args": {
+        "begin_unwind.amount": 2000000000,
+        "repay.amount": 2871000000,
+        "repay.source": "Wallet"
+      },
+      "events_base64": [
+        "M+CFakqtSFJPfWKsg+VEI8n4H+CQ/LZ4fKLvVD9tbTC+Qp/H5Ds1qwfoNYJBH+oUgvCZS4CqUSqXyU8l3yg77Fpno4H8hitKAJQ1dwAAAAAAUNbcAQAAAA==",
+        "JvjnB5akrBdPfWKsg+VEI8n4H+CQ/LZ4fKLvVD9tbTC+Qp/H5Ds1qwDA+x+rAAAAAMD7H6sAAAAAwPsfqwAAAABAfCEgAgAAAA=="
+      ],
+      "fee_payer_and_signer": "desk-user",
+      "flow": "unwind",
+      "instructions": [
+        {
+          "accounts": [],
+          "data_hex": "02c05c1500",
+          "declared_count": 0,
+          "instruction": "",
+          "program_id": "ComputeBudget111111111111111111111111111111"
+        },
+        {
+          "accounts": [
+            {
+              "index": 0,
+              "kind": "declared",
+              "name": "owner",
+              "pubkey": "QAVYN2415NgTEaZUmTeWi7HyvuBKdXVfR5dbQteWV9q",
+              "signer": true,
+              "writable": false
+            },
+            {
+              "index": 1,
+              "kind": "declared",
+              "name": "pool",
+              "pubkey": "D8HJ2CsgQAtewfSSn4VkzyYrGGpZgJbjWfK72wLN3qwB",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 2,
+              "kind": "declared",
+              "name": "margin_account",
+              "pubkey": "6MJ6nDAx1HZ29y5mdtyBvi4Letir8vuky9XAnpkobiGr",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 3,
+              "kind": "declared",
+              "name": "asset",
+              "pubkey": "6jeCRpCQ4P8rA6FfZ98mMgdcgMJ7pmqtEcW3hAcPkTDN",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 4,
+              "kind": "declared",
+              "name": "mint",
+              "pubkey": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 5,
+              "kind": "declared",
+              "name": "destination",
+              "pubkey": "BM1AhP3Z8xrRTGhQfFfypGQNM9MrszXmrCB35aFW49ZB",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 6,
+              "kind": "declared",
+              "name": "escrow",
+              "pubkey": "BEuemxWQQrGHSqwkoNi1hop7rYh6rJLJ3vwqV5u7LGek",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 7,
+              "kind": "declared",
+              "name": "token_program",
+              "pubkey": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 8,
+              "kind": "declared",
+              "name": "phoenix.perp_asset_map",
+              "pubkey": "2yLiFHyZiTj6339LJfn8PJfZPNpxdtDsq6iXi8A7Xt67",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 9,
+              "kind": "declared",
+              "name": "phoenix.phoenix_global_config",
+              "pubkey": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 10,
+              "kind": "declared",
+              "name": "phoenix.phoenix_program",
+              "pubkey": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 11,
+              "kind": "declared",
+              "name": "health.calendar",
+              "pubkey": "HQL4xBWNTW64nqmBBVZp9aLzqtjnJgvJiNz7Um1gPcXx",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 12,
+              "kind": "declared",
+              "name": "health.hedge_trader",
+              "pubkey": "8NHbiSNUXRXyf87p1GivDCjKKfWBevvLHMkp2NMNsqvw",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 13,
+              "kind": "declared",
+              "name": "health.hawkeye_program",
+              "pubkey": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 14,
+              "kind": "remaining",
+              "name": "instructions_sysvar",
+              "pubkey": "Sysvar1nstructions1111111111111111111111111",
+              "signer": false,
+              "writable": false
+            }
+          ],
+          "data_hex": "36068a839b2a8a6d0094357700000000",
+          "declared_count": 14,
+          "instruction": "begin_unwind",
+          "program_id": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "accounts": [
+            {
+              "index": 0,
+              "kind": "external",
+              "name": "",
+              "pubkey": "BM1AhP3Z8xrRTGhQfFfypGQNM9MrszXmrCB35aFW49ZB",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 1,
+              "kind": "external",
+              "name": "",
+              "pubkey": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 2,
+              "kind": "external",
+              "name": "",
+              "pubkey": "3tDRMkxJoeFSFnkrMr32opUgtUoLACMTBnUysK1zYcfK",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 3,
+              "kind": "external",
+              "name": "",
+              "pubkey": "QAVYN2415NgTEaZUmTeWi7HyvuBKdXVfR5dbQteWV9q",
+              "signer": true,
+              "writable": false
+            }
+          ],
+          "data_hex": "0c009435770000000008",
+          "declared_count": 0,
+          "instruction": "",
+          "program_id": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+        },
+        {
+          "accounts": [
+            {
+              "index": 0,
+              "kind": "external",
+              "name": "",
+              "pubkey": "5rrJgu5VXnAgKEnamPD4waaZrS5dEydVUhqPHSqNdU7j",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 1,
+              "kind": "external",
+              "name": "",
+              "pubkey": "53ow53VfnFfg74MtCZMtWYc7B3dQmvAmVRkKWJjX2eeq",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 2,
+              "kind": "external",
+              "name": "",
+              "pubkey": "Dx1YTuu3D3vtKtVaBnf6uGLJ3zkKFCxD7HCLo87Vgdg",
+              "signer": true,
+              "writable": false
+            }
+          ],
+          "data_hex": "03c0fb1fab00000000",
+          "declared_count": 0,
+          "instruction": "",
+          "program_id": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "accounts": [
+            {
+              "index": 0,
+              "kind": "declared",
+              "name": "owner",
+              "pubkey": "QAVYN2415NgTEaZUmTeWi7HyvuBKdXVfR5dbQteWV9q",
+              "signer": true,
+              "writable": false
+            },
+            {
+              "index": 1,
+              "kind": "declared",
+              "name": "pool",
+              "pubkey": "D8HJ2CsgQAtewfSSn4VkzyYrGGpZgJbjWfK72wLN3qwB",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 2,
+              "kind": "declared",
+              "name": "margin_account",
+              "pubkey": "6MJ6nDAx1HZ29y5mdtyBvi4Letir8vuky9XAnpkobiGr",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 3,
+              "kind": "declared",
+              "name": "allowed",
+              "pubkey": "AbmSxjKhYRZK8AnQMMJB2KTMR16j8zkWnP4yXK1kfSNf",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 4,
+              "kind": "declared",
+              "name": "trade_authority",
+              "pubkey": "5px2WgVSB9oPnub2fKxdbftCMGR6JG2PjotR3LNhSB3q",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 5,
+              "kind": "declared",
+              "name": "owner_usdc",
+              "pubkey": "53ow53VfnFfg74MtCZMtWYc7B3dQmvAmVRkKWJjX2eeq",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 6,
+              "kind": "declared",
+              "name": "cash.usdc_mint",
+              "pubkey": "CN3tY5cGA7CwgEZsgdTW7FaLXkK9NkdtDbb9ix6U11vT",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 7,
+              "kind": "declared",
+              "name": "cash.phusd_mint",
+              "pubkey": "3Jht9GbHnD4q4jdMuLs9Z4dBBwCkLjugrEBVh8SE2Bfz",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 8,
+              "kind": "declared",
+              "name": "cash.usdc_vault",
+              "pubkey": "B7GsRvAwwsEoDzQN1aSCpuXba722gSwz7JNYKzopqwvC",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 9,
+              "kind": "declared",
+              "name": "cash.phusd_transit",
+              "pubkey": "8rELSB7k4oMJdMSPUWbAkziew9a18cHk82XcZU63CGE6",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 10,
+              "kind": "declared",
+              "name": "cash.trade_phusd",
+              "pubkey": "4nkqdSN1wFBfXNmUwDwq7ewPQAiJtmwvihwBJMugpcFb",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 11,
+              "kind": "declared",
+              "name": "cash.trade_trader",
+              "pubkey": "9g4vgs4CtntXY7VhkU7EGQBPsu5XkhPDfspsh9G7XzAp",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 12,
+              "kind": "declared",
+              "name": "cash.ember_program",
+              "pubkey": "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 13,
+              "kind": "declared",
+              "name": "cash.ember_state",
+              "pubkey": "6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 14,
+              "kind": "declared",
+              "name": "cash.ember_vault",
+              "pubkey": "FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 15,
+              "kind": "declared",
+              "name": "cash.phoenix_program",
+              "pubkey": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 16,
+              "kind": "declared",
+              "name": "cash.phoenix_log_authority",
+              "pubkey": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 17,
+              "kind": "declared",
+              "name": "cash.phoenix_global_config",
+              "pubkey": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 18,
+              "kind": "declared",
+              "name": "cash.phoenix_global_vault",
+              "pubkey": "99DGXmqavGrSBB67bnHySiAoU8u4aQWxCCFGp45XwRnz",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 19,
+              "kind": "declared",
+              "name": "cash.perp_asset_map",
+              "pubkey": "2yLiFHyZiTj6339LJfn8PJfZPNpxdtDsq6iXi8A7Xt67",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 20,
+              "kind": "declared",
+              "name": "cash.withdraw_queue",
+              "pubkey": "E2PdNFupWRyfTersboFbTKroQ7hLvcZtgzNQ81buCDbT",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 21,
+              "kind": "declared",
+              "name": "cash.token_program",
+              "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 22,
+              "kind": "declared",
+              "name": "health.calendar",
+              "pubkey": "HQL4xBWNTW64nqmBBVZp9aLzqtjnJgvJiNz7Um1gPcXx",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 23,
+              "kind": "declared",
+              "name": "health.hedge_trader",
+              "pubkey": "8NHbiSNUXRXyf87p1GivDCjKKfWBevvLHMkp2NMNsqvw",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 24,
+              "kind": "declared",
+              "name": "health.hawkeye_program",
+              "pubkey": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj",
+              "signer": false,
+              "writable": false
+            }
+          ],
+          "data_hex": "ea674352d0eadba6c0fb1fab0000000000",
+          "declared_count": 25,
+          "instruction": "repay",
+          "program_id": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "accounts": [
+            {
+              "index": 0,
+              "kind": "declared",
+              "name": "pool",
+              "pubkey": "D8HJ2CsgQAtewfSSn4VkzyYrGGpZgJbjWfK72wLN3qwB",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 1,
+              "kind": "declared",
+              "name": "margin_account",
+              "pubkey": "6MJ6nDAx1HZ29y5mdtyBvi4Letir8vuky9XAnpkobiGr",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 2,
+              "kind": "declared",
+              "name": "phoenix.perp_asset_map",
+              "pubkey": "2yLiFHyZiTj6339LJfn8PJfZPNpxdtDsq6iXi8A7Xt67",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 3,
+              "kind": "declared",
+              "name": "phoenix.phoenix_global_config",
+              "pubkey": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 4,
+              "kind": "declared",
+              "name": "phoenix.phoenix_program",
+              "pubkey": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 5,
+              "kind": "declared",
+              "name": "health.calendar",
+              "pubkey": "HQL4xBWNTW64nqmBBVZp9aLzqtjnJgvJiNz7Um1gPcXx",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 6,
+              "kind": "declared",
+              "name": "health.hedge_trader",
+              "pubkey": "8NHbiSNUXRXyf87p1GivDCjKKfWBevvLHMkp2NMNsqvw",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 7,
+              "kind": "declared",
+              "name": "health.hawkeye_program",
+              "pubkey": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 8,
+              "kind": "remaining",
+              "name": "position[0].asset (TSLAx)",
+              "pubkey": "6jeCRpCQ4P8rA6FfZ98mMgdcgMJ7pmqtEcW3hAcPkTDN",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 9,
+              "kind": "remaining",
+              "name": "position[0].mint (TSLAx)",
+              "pubkey": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 10,
+              "kind": "remaining",
+              "name": "global_trader_index[0]",
+              "pubkey": "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 11,
+              "kind": "remaining",
+              "name": "active_trader_buffer[0]",
+              "pubkey": "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok",
+              "signer": false,
+              "writable": false
+            }
+          ],
+          "data_hex": "40bd304c5e6f9756",
+          "declared_count": 8,
+          "instruction": "end_unwind",
+          "program_id": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        }
+      ],
+      "return_data_base64": null,
+      "step": "unwind: budget, begin_unwind, swap (two transfers), repay, end_unwind",
+      "vigil_compute_units": 69359
+    },
+    {
+      "args": {},
+      "events_base64": [
+        "FvADNnct5qdPfWKsg+VEI8n4H+CQ/LZ4fKLvVD9tbTC+Qp/H5Ds1q/T48aIAAAAAAAAAAAAAAAD0+PGiAAAAAAAAAAAAAAAA"
+      ],
+      "fee_payer_and_signer": "desk-user",
+      "flow": "hedge_cash",
+      "instructions": [
+        {
+          "accounts": [],
+          "data_hex": "02c05c1500",
+          "declared_count": 0,
+          "instruction": "",
+          "program_id": "ComputeBudget111111111111111111111111111111"
+        },
+        {
+          "accounts": [
+            {
+              "index": 0,
+              "kind": "declared",
+              "name": "caller",
+              "pubkey": "QAVYN2415NgTEaZUmTeWi7HyvuBKdXVfR5dbQteWV9q",
+              "signer": true,
+              "writable": true
+            },
+            {
+              "index": 1,
+              "kind": "declared",
+              "name": "pool",
+              "pubkey": "D8HJ2CsgQAtewfSSn4VkzyYrGGpZgJbjWfK72wLN3qwB",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 2,
+              "kind": "declared",
+              "name": "margin_account",
+              "pubkey": "6MJ6nDAx1HZ29y5mdtyBvi4Letir8vuky9XAnpkobiGr",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 3,
+              "kind": "declared",
+              "name": "asset",
+              "pubkey": "6jeCRpCQ4P8rA6FfZ98mMgdcgMJ7pmqtEcW3hAcPkTDN",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 4,
+              "kind": "declared",
+              "name": "mint",
+              "pubkey": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 5,
+              "kind": "declared",
+              "name": "hedge_authority",
+              "pubkey": "6emC3cGXtYZfCduLnGedvmGzh6PhuQXP4csKzUGQbJ5n",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 6,
+              "kind": "declared",
+              "name": "hedge_trader",
+              "pubkey": "8NHbiSNUXRXyf87p1GivDCjKKfWBevvLHMkp2NMNsqvw",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 7,
+              "kind": "declared",
+              "name": "hedge_phusd",
+              "pubkey": "8ECXBjoV3n4UEHFremS2mDWrfb5TeSx39NNier9MCrYA",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 8,
+              "kind": "declared",
+              "name": "orderbook",
+              "pubkey": "CByKdU5zCv8Z6Wf99nv7AbfXiLk1fCptyhAkq7cTJgAD",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 9,
+              "kind": "declared",
+              "name": "spline_collection",
+              "pubkey": "4NQqRHeBdLx9rcyNUoAfHkFmpk28JDNcAEmdMiTviYsn",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 10,
+              "kind": "declared",
+              "name": "caller_usdc",
+              "pubkey": "53ow53VfnFfg74MtCZMtWYc7B3dQmvAmVRkKWJjX2eeq",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 11,
+              "kind": "declared",
+              "name": "cash.usdc_mint",
+              "pubkey": "CN3tY5cGA7CwgEZsgdTW7FaLXkK9NkdtDbb9ix6U11vT",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 12,
+              "kind": "declared",
+              "name": "cash.phusd_mint",
+              "pubkey": "3Jht9GbHnD4q4jdMuLs9Z4dBBwCkLjugrEBVh8SE2Bfz",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 13,
+              "kind": "declared",
+              "name": "cash.usdc_vault",
+              "pubkey": "B7GsRvAwwsEoDzQN1aSCpuXba722gSwz7JNYKzopqwvC",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 14,
+              "kind": "declared",
+              "name": "cash.phusd_transit",
+              "pubkey": "8rELSB7k4oMJdMSPUWbAkziew9a18cHk82XcZU63CGE6",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 15,
+              "kind": "declared",
+              "name": "cash.trade_phusd",
+              "pubkey": "4nkqdSN1wFBfXNmUwDwq7ewPQAiJtmwvihwBJMugpcFb",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 16,
+              "kind": "declared",
+              "name": "cash.trade_trader",
+              "pubkey": "9g4vgs4CtntXY7VhkU7EGQBPsu5XkhPDfspsh9G7XzAp",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 17,
+              "kind": "declared",
+              "name": "cash.ember_program",
+              "pubkey": "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 18,
+              "kind": "declared",
+              "name": "cash.ember_state",
+              "pubkey": "6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 19,
+              "kind": "declared",
+              "name": "cash.ember_vault",
+              "pubkey": "FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 20,
+              "kind": "declared",
+              "name": "cash.phoenix_program",
+              "pubkey": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 21,
+              "kind": "declared",
+              "name": "cash.phoenix_log_authority",
+              "pubkey": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 22,
+              "kind": "declared",
+              "name": "cash.phoenix_global_config",
+              "pubkey": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 23,
+              "kind": "declared",
+              "name": "cash.phoenix_global_vault",
+              "pubkey": "99DGXmqavGrSBB67bnHySiAoU8u4aQWxCCFGp45XwRnz",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 24,
+              "kind": "declared",
+              "name": "cash.perp_asset_map",
+              "pubkey": "2yLiFHyZiTj6339LJfn8PJfZPNpxdtDsq6iXi8A7Xt67",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 25,
+              "kind": "declared",
+              "name": "cash.withdraw_queue",
+              "pubkey": "E2PdNFupWRyfTersboFbTKroQ7hLvcZtgzNQ81buCDbT",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 26,
+              "kind": "declared",
+              "name": "cash.token_program",
+              "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 27,
+              "kind": "declared",
+              "name": "calendar",
+              "pubkey": "HQL4xBWNTW64nqmBBVZp9aLzqtjnJgvJiNz7Um1gPcXx",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 28,
+              "kind": "declared",
+              "name": "hawkeye_program",
+              "pubkey": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 29,
+              "kind": "declared",
+              "name": "system_program",
+              "pubkey": "11111111111111111111111111111111",
+              "signer": false,
+              "writable": false
+            },
+            {
+              "index": 30,
+              "kind": "remaining",
+              "name": "global_trader_index[0]",
+              "pubkey": "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK",
+              "signer": false,
+              "writable": true
+            },
+            {
+              "index": 31,
+              "kind": "remaining",
+              "name": "active_trader_buffer[0]",
+              "pubkey": "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok",
+              "signer": false,
+              "writable": true
+            }
+          ],
+          "data_hex": "38ab0bc2d06e828e",
+          "declared_count": 30,
+          "instruction": "withdraw_from_hedge",
+          "program_id": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        }
+      ],
+      "return_data_base64": null,
+      "step": "withdraw_from_hedge (budget first)",
+      "vigil_compute_units": 125460
     }
   ],
   "encoding": "Instruction data in hex (Anchor discriminator first). Account data, return data and events in base64; events are Anchor's `Program data:` payloads (discriminator first).",
@@ -2758,6 +3579,139 @@
       ],
       "flow": "recovery",
       "step": "after liquidate",
+      "unix_timestamp": 1796223600
+    },
+    {
+      "accounts": [
+        {
+          "address": "D8HJ2CsgQAtewfSSn4VkzyYrGGpZgJbjWfK72wLN3qwB",
+          "data_base64": "8ZptBBGxbbxGzD3WuiR5ZSCIDEO9UfxDyMVjBlHuMPI+ifuetwIeTqjVBO8aZw0OHm2ZujSsSD9EzckuKLlraymJduDcsrMsIkB5B3Hl1SrxErNaDyinV/3hht5zuzl862zgW2gliJWWMEw8EKa/7BGaNYePYkRDXmKU6IYEWf2q1UBZXRsIFXSeWJyqBaxtdTwZlmc83X1Gq3XLuSOg7cOt7iDBRkHLePgDWhdA6tl2NslQdAJiEjQwIe8y03UPTLQdaQxGl9sdSn/sLerr289DPZMHY7ckCDTADrmQGoqVj3tUcLm3RMGDGGUMtGwVUyrBs+52YNtAunq/RBR16lFSew3sDdo2AHhBywIAAAAAAAAAAAAAAP/+/gEAAAEAAAADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAyADoA0AfcBfoAwAQpdToAAAAABCl1OgAAAAAEKXU6AAAAIgTZADAa1UoFQAAAABAehDzWgAAAAAAAAAAAABAfCEgAgAAAAAAAAAAAAAAAABkp7O24A0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwMhBrAAAAAA==",
+          "data_len": 472,
+          "lamports": 4176000,
+          "name": "pool",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "address": "6MJ6nDAx1HZ29y5mdtyBvi4Letir8vuky9XAnpkobiGr",
+          "data_base64": "hdyt1bPTK+60Kbta4Yqsg3yRwdK46NGd2rgZjl5Tia1jK0fJA8A6hgXvF2IHpPb0LXYajtK05loLJYeeq7SxCsWS2a7w/utoOEvD9CoKImpFWcNQzrSqYNAr548SstTbQQyYLRiD7AKA35XwqOXJGq26Im5MGJEXNZD2piTyg0XS5C7lW6QYrW11xgM8MaFNa3S3gfKH/y0RIUjJ6tNnn29mzgBeGvxYAHhBywIAAAAAAAAAAAAAAAH//P7+BQfoNYJBH+oUgvCZS4CqUSqXyU8l3yg77Fpno4H8hitKAFDW3AEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQHwhIAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "data_len": 543,
+          "lamports": 4670160,
+          "name": "margin_account",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "address": "6jeCRpCQ4P8rA6FfZ98mMgdcgMJ7pmqtEcW3hAcPkTDN",
+          "data_base64": "6rTx/IvgoAi0Kbta4Yqsg3yRwdK46NGd2rgZjl5Tia1jK0fJA8A6hgfoNYJBH+oUgvCZS4CqUSqXyU8l3yg77Fpno4H8hitKBt324e51j94YQl285GzN2rYa/E2DuQ0n/r35KNihi/wIAAEAAAIAAAACAAAApkAL/jbWsQVwmVzBx7ybm7SPp0u0gZhbOqoD3WjVajoyDzU3AOp6luQTjfOLd34LgnPMJQrCk1zl/3odcEeUFQAAAP//////////AFDW3AEAAAABAAAAAOh2SBcAAAAAEKXU6AAAAEAfNCFMHUAfWBtMHRwlSCZYG0wdZBlYG3AXZBkcJUgmcBdkGXwVcBeIE3wVHCVIJogTfBWUEYgToA+UERwlSCagD5QRrA2gD7gLrA0cJUgmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP4AEKXU6AAAAAAAAAAAAAAAAAAAAAAAAABkADIAZADcBegD3AXoA9wF6APQB2wHuAvECWQAAACWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "data_len": 534,
+          "lamports": 4607520,
+          "name": "asset (TSLAx)",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "address": "ANarFzQd9DLfxpohkVCKumWdd17yPW94PoyhUf3rYuq8",
+          "data_base64": "pWL0zNGeWBO0Kbta4Yqsg3yRwdK46NGd2rgZjl5Tia1jK0fJA8A6hsV7zzg5sTc9U48PD9gT3T4U8hM+Jky+1wntnMIJUrkLAEB6EPNaAAAAAAAAAAAAAP8=",
+          "data_len": 89,
+          "lamports": 1510320,
+          "name": "lender_position (desk lender)",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        }
+      ],
+      "flow": "unwind",
+      "step": "after the unwind",
+      "unix_timestamp": 1796223600
+    },
+    {
+      "accounts": [
+        {
+          "address": "D8HJ2CsgQAtewfSSn4VkzyYrGGpZgJbjWfK72wLN3qwB",
+          "data_base64": "8ZptBBGxbbxGzD3WuiR5ZSCIDEO9UfxDyMVjBlHuMPI+ifuetwIeTqjVBO8aZw0OHm2ZujSsSD9EzckuKLlraymJduDcsrMsIkB5B3Hl1SrxErNaDyinV/3hht5zuzl862zgW2gliJWWMEw8EKa/7BGaNYePYkRDXmKU6IYEWf2q1UBZXRsIFXSeWJyqBaxtdTwZlmc83X1Gq3XLuSOg7cOt7iDBRkHLePgDWhdA6tl2NslQdAJiEjQwIe8y03UPTLQdaQxGl9sdSn/sLerr289DPZMHY7ckCDTADrmQGoqVj3tUcLm3RMGDGGUMtGwVUyrBs+52YNtAunq/RBR16lFSew3sDdo2YExUkgMAAADgRzMdAAAAAP/+/gEAAAEAAAADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAyADoA0AfcBfoAwAQpdToAAAAABCl1OgAAAAAEKXU6AAAAIgTZAAA6HZIFwAAAABAehDzWgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABkp7O24A0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwMhBrAAAAAA==",
+          "data_len": 472,
+          "lamports": 4176000,
+          "name": "pool",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "address": "6MJ6nDAx1HZ29y5mdtyBvi4Letir8vuky9XAnpkobiGr",
+          "data_base64": "hdyt1bPTK+60Kbta4Yqsg3yRwdK46NGd2rgZjl5Tia1jK0fJA8A6hgXvF2IHpPb0LXYajtK05loLJYeeq7SxCsWS2a7w/utoOEvD9CoKImpFWcNQzrSqYNAr548SstTbQQyYLRiD7AKA35XwqOXJGq26Im5MGJEXNZD2piTyg0XS5C7lW6QYrW11xgM8MaFNa3S3gfKH/y0RIUjJ6tNnn29mzgBeGvxYYExUkgMAAADgRzMdAAAAAAH//P7+BQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "data_len": 543,
+          "lamports": 4670160,
+          "name": "margin_account",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "address": "6jeCRpCQ4P8rA6FfZ98mMgdcgMJ7pmqtEcW3hAcPkTDN",
+          "data_base64": "6rTx/IvgoAi0Kbta4Yqsg3yRwdK46NGd2rgZjl5Tia1jK0fJA8A6hgfoNYJBH+oUgvCZS4CqUSqXyU8l3yg77Fpno4H8hitKBt324e51j94YQl285GzN2rYa/E2DuQ0n/r35KNihi/wIAAEAAAIAAAACAAAApkAL/jbWsQVwmVzBx7ybm7SPp0u0gZhbOqoD3WjVajoyDzU3AOp6luQTjfOLd34LgnPMJQrCk1zl/3odcEeUFQAAAP//////////AAAAAAAAAAABAAAAAOh2SBcAAAAAEKXU6AAAAEAfNCFMHUAfWBtMHRwlSCZYG0wdZBlYG3AXZBkcJUgmcBdkGXwVcBeIE3wVHCVIJogTfBWUEYgToA+UERwlSCagD5QRrA2gD7gLrA0cJUgmcDIQawAAAACAQBBrAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAP4AEKXU6AAAAAAAAAAAAAAAAAAAAAAAAABkADIAZADcBegD3AXoA9wF6APQB2wHuAvECWQAAACWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "data_len": 534,
+          "lamports": 4607520,
+          "name": "asset (TSLAx)",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "address": "ANarFzQd9DLfxpohkVCKumWdd17yPW94PoyhUf3rYuq8",
+          "data_base64": "pWL0zNGeWBO0Kbta4Yqsg3yRwdK46NGd2rgZjl5Tia1jK0fJA8A6hsV7zzg5sTc9U48PD9gT3T4U8hM+Jky+1wntnMIJUrkLAEB6EPNaAAAAAAAAAAAAAP8=",
+          "data_len": 89,
+          "lamports": 1510320,
+          "name": "lender_position (desk lender)",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "address": "8NHbiSNUXRXyf87p1GivDCjKKfWBevvLHMkp2NMNsqvw",
+          "data_base64": "KWFJaW7WcAkDAAAAAAAAAMgAAAAAAAAAbXXGAzwxoU1rdLeB8of/LREhSMnq02efb2bOAF4a/FhT9uQOhQ8mRwWQkJY3JybEpMiecvz0WoZevkRg7Qez2fT48aIAAAAAPgAAAAACAAAAAAAAAAAAAIAAAAACAAAAU/bkDoUPJkcFkJCWNycmxKTInnL89FqGXr5EYO0Hs9kAAAAASq4is5aEAnecaGRgYapcLMeytgaxMv4JRDHXHqKNCCAAAAAAyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "data_len": 5360,
+          "lamports": 38196480,
+          "name": "hedge trader account (Phoenix)",
+          "owner": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+        }
+      ],
+      "flow": "hedge_cash",
+      "step": "before withdraw_from_hedge",
+      "unix_timestamp": 1796223600
+    },
+    {
+      "accounts": [
+        {
+          "address": "D8HJ2CsgQAtewfSSn4VkzyYrGGpZgJbjWfK72wLN3qwB",
+          "data_base64": "8ZptBBGxbbxGzD3WuiR5ZSCIDEO9UfxDyMVjBlHuMPI+ifuetwIeTqjVBO8aZw0OHm2ZujSsSD9EzckuKLlraymJduDcsrMsIkB5B3Hl1SrxErNaDyinV/3hht5zuzl862zgW2gliJWWMEw8EKa/7BGaNYePYkRDXmKU6IYEWf2q1UBZXRsIFXSeWJyqBaxtdTwZlmc83X1Gq3XLuSOg7cOt7iDBRkHLePgDWhdA6tl2NslQdAJiEjQwIe8y03UPTLQdaQxGl9sdSn/sLerr289DPZMHY7ckCDTADrmQGoqVj3tUcLm3RMGDGGUMtGwVUyrBs+52YNtAunq/RBR16lFSew3sDdo2YExUkgMAAADgRzMdAAAAAP/+/gEAAAEAAAADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAyADoA0AfcBfoAwAQpdToAAAAABCl1OgAAAAAEKXU6AAAAIgTZAAA6HZIFwAAAABAehDzWgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABkp7O24A0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwMhBrAAAAAA==",
+          "data_len": 472,
+          "lamports": 4176000,
+          "name": "pool",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "address": "6MJ6nDAx1HZ29y5mdtyBvi4Letir8vuky9XAnpkobiGr",
+          "data_base64": "hdyt1bPTK+60Kbta4Yqsg3yRwdK46NGd2rgZjl5Tia1jK0fJA8A6hgXvF2IHpPb0LXYajtK05loLJYeeq7SxCsWS2a7w/utoOEvD9CoKImpFWcNQzrSqYNAr548SstTbQQyYLRiD7AKA35XwqOXJGq26Im5MGJEXNZD2piTyg0XS5C7lW6QYrW11xgM8MaFNa3S3gfKH/y0RIUjJ6tNnn29mzgBeGvxYYExUkgMAAADgRzMdAAAAAAH//P7+BQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "data_len": 543,
+          "lamports": 4670160,
+          "name": "margin_account",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "address": "6jeCRpCQ4P8rA6FfZ98mMgdcgMJ7pmqtEcW3hAcPkTDN",
+          "data_base64": "6rTx/IvgoAi0Kbta4Yqsg3yRwdK46NGd2rgZjl5Tia1jK0fJA8A6hgfoNYJBH+oUgvCZS4CqUSqXyU8l3yg77Fpno4H8hitKBt324e51j94YQl285GzN2rYa/E2DuQ0n/r35KNihi/wIAAEAAAIAAAACAAAApkAL/jbWsQVwmVzBx7ybm7SPp0u0gZhbOqoD3WjVajoyDzU3AOp6luQTjfOLd34LgnPMJQrCk1zl/3odcEeUFQAAAP//////////AAAAAAAAAAABAAAAAOh2SBcAAAAAEKXU6AAAAEAfNCFMHUAfWBtMHRwlSCZYG0wdZBlYG3AXZBkcJUgmcBdkGXwVcBeIE3wVHCVIJogTfBWUEYgToA+UERwlSCagD5QRrA2gD7gLrA0cJUgmcDIQawAAAACAQBBrAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAP4AEKXU6AAAAAAAAAAAAAAAAAAAAAAAAABkADIAZADcBegD3AXoA9wF6APQB2wHuAvECWQAAACWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "data_len": 534,
+          "lamports": 4607520,
+          "name": "asset (TSLAx)",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "address": "ANarFzQd9DLfxpohkVCKumWdd17yPW94PoyhUf3rYuq8",
+          "data_base64": "pWL0zNGeWBO0Kbta4Yqsg3yRwdK46NGd2rgZjl5Tia1jK0fJA8A6hsV7zzg5sTc9U48PD9gT3T4U8hM+Jky+1wntnMIJUrkLAEB6EPNaAAAAAAAAAAAAAP8=",
+          "data_len": 89,
+          "lamports": 1510320,
+          "name": "lender_position (desk lender)",
+          "owner": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+        },
+        {
+          "address": "8NHbiSNUXRXyf87p1GivDCjKKfWBevvLHMkp2NMNsqvw",
+          "data_base64": "KWFJaW7WcAkEAAAAAAAAAMgAAAAAAAAAbXXGAzwxoU1rdLeB8of/LREhSMnq02efb2bOAF4a/FhT9uQOhQ8mRwWQkJY3JybEpMiecvz0WoZevkRg7Qez2QAAAAAAAAAAPgAAAAACAAAAAAAAAAAAAIAAAAACAAAAU/bkDoUPJkcFkJCWNycmxKTInnL89FqGXr5EYO0Hs9kAAAAASq4is5aEAnecaGRgYapcLMeytgaxMv4JRDHXHqKNCCAAAAAAyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "data_len": 5360,
+          "lamports": 38196480,
+          "name": "hedge trader account (Phoenix)",
+          "owner": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+        }
+      ],
+      "flow": "hedge_cash",
+      "step": "after withdraw_from_hedge",
       "unix_timestamp": 1796223600
     }
   ]

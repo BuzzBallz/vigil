@@ -15,8 +15,10 @@ export const INSTRUCTION_DISCRIMINATORS = {
   accrue: Uint8Array.of(23, 76, 128, 149, 229, 247, 72, 228),
   allow_owner: Uint8Array.of(139, 245, 245, 51, 210, 14, 144, 251),
   append_calendar: Uint8Array.of(9, 228, 74, 134, 86, 177, 118, 18),
+  begin_unwind: Uint8Array.of(54, 6, 138, 131, 155, 42, 138, 109),
   borrow: Uint8Array.of(228, 253, 131, 202, 207, 116, 89, 18),
   deposit_collateral: Uint8Array.of(156, 131, 142, 116, 146, 247, 162, 120),
+  end_unwind: Uint8Array.of(64, 189, 48, 76, 94, 111, 151, 86),
   init_calendar: Uint8Array.of(178, 150, 90, 163, 154, 72, 222, 102),
   init_pool: Uint8Array.of(116, 233, 199, 204, 115, 159, 171, 36),
   lend: Uint8Array.of(89, 34, 75, 168, 122, 47, 185, 45),
@@ -46,6 +48,7 @@ export const INSTRUCTION_DISCRIMINATORS = {
   view_collateral: Uint8Array.of(124, 188, 148, 201, 44, 58, 178, 109),
   view_health: Uint8Array.of(43, 94, 47, 222, 85, 165, 226, 176),
   withdraw_collateral: Uint8Array.of(115, 135, 168, 106, 139, 214, 138, 150),
+  withdraw_from_hedge: Uint8Array.of(56, 171, 11, 194, 208, 110, 130, 142),
   withdraw_from_trade: Uint8Array.of(2, 123, 155, 215, 30, 246, 18, 136),
 } as const;
 
@@ -169,4 +172,10 @@ export const PROGRAM_ERRORS: Readonly<Record<number, string>> = {
   6116: "LiquidationNotSwept",
   6117: "LiquidationAboveCap",
   6118: "LiquidationLowersHealth",
+  6119: "UnwindNotTopLevel",
+  6120: "UnwindEndMissing",
+  6121: "UnwindWithSweep",
+  6122: "WriteOffNotTopLevel",
+  6123: "HedgeAccountNotFlat",
+  6124: "NotMarginOwner",
 };
