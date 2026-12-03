@@ -14,15 +14,16 @@ Everything else reads the chain, builds locally or prints.
 
 ## 1. What the deploy costs and what it locks
 
-The program binary is `target/deploy/vigil.so`, **695,416 bytes** at opt-level "z" [E, the build of
-2026-12-02].
+The program binary is `target/deploy/vigil.so`, **699,008 bytes** at opt-level "z" [E, the build of
+2026-12-03, commit `0c98e4a`]. Every figure of this section is for that size: if the program changes
+again, recompute them (section 4 reads the live rent) before asking for a go-ahead.
 
 ### Accounts a first deploy creates [R]
 
 | Account            | Data size                    | Source                                                               |
 | ------------------ | ---------------------------- | -------------------------------------------------------------------- |
-| Buffer (temporary) | program + 37 bytes = 695,453 | `size_of_buffer_metadata()` = 37, `loader-v3-interface/src/state.rs` |
-| ProgramData        | program + 45 bytes = 695,461 | `size_of_programdata_metadata()` = 45, same file                     |
+| Buffer (temporary) | program + 37 bytes = 699,045 | `size_of_buffer_metadata()` = 37, `loader-v3-interface/src/state.rs` |
+| ProgramData        | program + 45 bytes = 699,053 | `size_of_programdata_metadata()` = 45, same file                     |
 | Program            | 36 bytes                     | `size_of_program()` = 36, same file                                  |
 
 ProgramData is sized to the program exactly: with no `--max-len`, `process_program_deploy` in
@@ -52,26 +53,26 @@ the lamport.
 ### Rent: two rates
 
 The spec (8.1) and the brief give rent as `(bytes + 128) × 6,960` lamports, written for this program
-as `(bytes + 173) × 6,960` (45 bytes of ProgramData metadata included). **Mainnet answered a lower
-rate on 2026-12-02** [E: read-only `getMinimumBalanceForRentExemption` on
-`https://api.mainnet-beta.solana.com`]: 650,240 lamports for 0 bytes, 27,879,040 for 5,360 bytes
-(the G0 runbook's trader account), 3,533,592,120 for 695,461 bytes, 833,120 for 36 bytes, i.e.
-`(bytes + 128) × 5,080`. Both are shown; re-read the live figure just before deploying (section 4).
+as `(bytes + 173) × 6,960` (45 bytes of ProgramData metadata included). **Mainnet answers a lower
+rate** [E: read-only `getMinimumBalanceForRentExemption` on
+`https://api.mainnet-beta.solana.com`, 2026-12-02 and again 2026-12-03]: 650,240 lamports for 0
+bytes, 27,879,040 for 5,360 bytes (the G0 runbook's trader account), 3,551,839,480 for 699,053
+bytes, 833,120 for 36 bytes, i.e. `(bytes + 128) × 5,080`. Both are shown; re-read the live figure just before deploying (section 4).
 
-| Item                                                                                    | At 6,960 lamports per byte (spec) | At 5,080 (mainnet, 2026-12-02)  |
+| Item                                                                                    | At 6,960 lamports per byte (spec) | At 5,080 (mainnet, 2026-12-03)  |
 | --------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------- |
-| ProgramData rent, 695,461 bytes (locked while deployed)                                 | 4,841,299,440 (4.841299440 SOL)   | 3,533,592,120 (3.533592120 SOL) |
+| ProgramData rent, 699,053 bytes (locked while deployed)                                 | 4,866,299,760 (4.866299760 SOL)   | 3,551,839,480 (3.551839480 SOL) |
 | Program account rent, 36 bytes (never recoverable, see section 8)                       | 1,141,440                         | 833,120                         |
-| Buffer rent, 695,453 bytes (temporary, recycled)                                        | 4,841,243,760                     | 3,533,551,480                   |
-| Fees, 692 transactions at 5,000 lamports per signature [I]                              | 3,460,000                         | 3,460,000                       |
+| Buffer rent, 699,045 bytes (temporary, recycled)                                        | 4,866,244,080                     | 3,551,798,840                   |
+| Fees, 695 signatures at 5,000 lamports each [I]                                         | 3,475,000                         | 3,475,000                       |
 | A system account must stay rent-exempt after a transaction: keep the 0-byte minimum [I] | 890,880                           | 650,240                         |
-| **Must be in the wallet when the deploy starts**                                        | **4,846,791,760 (4.85 SOL)**      | **3,538,535,480 (3.54 SOL)**    |
-| Spent for good after the deploy                                                         | 1,141,440 + 3,460,000             | 833,120 + 3,460,000             |
-| Locked while deployed, recoverable by closing ProgramData                               | 4,841,299,440                     | 3,533,592,120                   |
+| **Must be in the wallet when the deploy starts**                                        | **4,871,807,080 (4.87 SOL)**      | **3,556,797,840 (3.56 SOL)**    |
+| Spent for good after the deploy                                                         | 1,141,440 + 3,475,000             | 833,120 + 3,475,000             |
+| Locked while deployed, recoverable by closing ProgramData                               | 4,866,299,760                     | 3,551,839,480                   |
 
 The fee line is inferred: a write transaction carries at most 1,012 bytes of program when the
 authority is the payer (1,232-byte packet less the message's own 219 bytes and one byte of
-length; the CLI's `calculate_max_chunk_size`), so 688 writes, plus the buffer's creation and the
+length; the CLI's `calculate_max_chunk_size`), so 691 writes, plus the buffer's creation and the
 final deploy with two signatures each. The CLI adds **no priority fee** unless
 `--with-compute-unit-price` is given (`cli/src/compute_budget.rs`, v4.4.2) [R]. With a priority fee,
 or a separate upgrade-authority signer, the count and the fee rise.
@@ -132,7 +133,7 @@ cargo build-sbf --manifest-path programs/vigil/Cargo.toml
 ls -l target/deploy/vigil.so
 ```
 
-Expected: 695,416 bytes for the tree of 2026-12-02. Any other size means another tree: find out why
+Expected: 699,008 bytes for the tree of 2026-12-03 (commit `0c98e4a`). Any other size means another tree: find out why
 before going further.
 
 ```bash
@@ -145,8 +146,8 @@ Every test must pass; they run against this exact `.so` and refuse a stale one.
 shasum -a 256 target/deploy/vigil.so
 ```
 
-Write the hash down: the dump of section 6 must give the same. On 2026-12-02 it was
-`20cd39ecb815f019005a31bcb1d317279541ba383710c5afc8919e82d02007ce` [E]; the value of your build is
+Write the hash down: the dump of section 6 must give the same. On 2026-12-03 it was
+`e80f7be16afb4eb6a6dac62d61d85d95a8ff30035917af4b87d513395caade90` [E]; the value of your build is
 the one that counts.
 
 ```bash
@@ -156,15 +157,15 @@ cargo run -p vigil-cli -- program-hash target/deploy/vigil.so
 This is the SHA-256 of the binary with its trailing zero bytes removed, the hash the operator tool
 compares with the chain before every command (ProgramData holds the ELF followed by zero padding up
 to its allocated length, and an ELF may itself end in zeros, so both sides are trimmed the same
-way). Put it in `VIGIL_PROGRAM_SHA256` of `tools/vigil-cli/.env`. On 2026-12-02:
-`698fe32f8a59740ee04884c46fe8b67747936a3292ae94982bdfa9db3671617c` [E].
+way). Put it in `VIGIL_PROGRAM_SHA256` of `tools/vigil-cli/.env`. On 2026-12-03:
+`6ee4a99e84669cc270cdb29861fd9c1e0e7c19571b565ea30f70a682facb0b89` [E].
 
 ---
 
 ## 4. Read the live rent and the wallet's balance
 
 ```bash
-solana rent 695461 --url https://api.mainnet-beta.solana.com
+solana rent 699053 --url https://api.mainnet-beta.solana.com
 ```
 
 ```bash
@@ -172,7 +173,7 @@ solana rent 36 --url https://api.mainnet-beta.solana.com
 ```
 
 Add the two, plus 0.0035 SOL of fees and 0.0007 SOL of margin: that is what the wallet must hold
-(section 1's last column on 2026-12-02).
+(section 1's last column on 2026-12-03).
 
 ```bash
 solana balance "$(solana-keygen pubkey "$HOME/.config/solana/vigil/g0-wallet-keypair.json")" --url https://api.mainnet-beta.solana.com
@@ -182,7 +183,7 @@ solana balance "$(solana-keygen pubkey "$HOME/.config/solana/vigil/g0-wallet-key
 
 ## 5. Deploy
 
-**MOVES REAL FUNDS**: about 3.54 SOL at the 2026-12-02 rate (4.85 SOL at the spec's), of which the
+**MOVES REAL FUNDS**: about 3.56 SOL at the 2026-12-03 rate (4.87 SOL at the spec's), of which the
 ProgramData rent stays locked in the program until it is closed.
 
 ```bash
@@ -208,7 +209,7 @@ The CLI prints `Program Id: <the declare_id! address>` and a signature at the en
 solana program show BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY --url https://api.mainnet-beta.solana.com
 ```
 
-Expected: `Authority` = the wallet; `Data Length: 695416`; `Balance` = the ProgramData rent of
+Expected: `Authority` = the wallet; `Data Length: 699008`; `Balance` = the ProgramData rent of
 section 4.
 
 ```bash

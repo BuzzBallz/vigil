@@ -24,9 +24,9 @@
 > 39% for the same. While a hedge lives no margin can be returned at this scale (the 1 USDC band is
 > larger than the margin); only the release returns it, in full. The 50% borrowing ceiling cannot
 > bind under 11 USDC debt caps (it needs a cap above 12.5). Rent locked for good: 0.020645120 SOL.
-> `DEPLOY.md`'s deploy table is for the 695,416-byte binary; the binary is now 697,592 bytes (+2,176:
-> +0.011054080 SOL of ProgramData rent at 5,080, and as much more for the temporary buffer); not
-> changed here. From the repository root: `cargo fmt --all -- --check` exit 0; `cargo build-sbf`
+> `DEPLOY.md`'s deploy table was then still for the 695,416-byte binary while the binary was
+> 697,592 bytes; it was recomputed on 2026-12-03 for the 699,008-byte binary of commit `0c98e4a`
+> (3.551839480 SOL of ProgramData rent at 5,080). From the repository root: `cargo fmt --all -- --check` exit 0; `cargo build-sbf`
 > exit 0, the same `vigil.so` (697,592 B, sha256 `1448b626...6080`); `cargo test --workspace` exit
 > 0, 296 passed, 0 failed, 0 ignored over 37 binaries (3 new: the two tests of `minimal_launch.rs`
 > and `plan::tests::the_plan_carries_the_launch_amounts`); `cargo clippy --workspace --all-targets`
