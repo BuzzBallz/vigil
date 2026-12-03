@@ -8,6 +8,10 @@ Before writing anything it re-derives the published weight table from the publis
 the paper states (section "Model"), cell by cell and layer by layer, and stops on the first difference. So a
 formula in the paper that drifts from the calibration code fails this script, not a reader.
 
+It also stops when a statement the paper makes in words about the backtest (which differences are distinguishable,
+when the hedge triggers, that the program's rule draws no hedge relief while its hedges stay on, the comparisons of
+the limits) no longer holds on the backtest outputs (`require`).
+
 Usage (stdlib only, any Python 3.11+):
     python3 paper/scripts/make_tables.py            # write paper/generated/
     python3 paper/scripts/make_tables.py --check    # exit 1 if paper/generated/ is not what the inputs give
@@ -563,174 +567,489 @@ def data_outputs(m: Macros) -> dict[str, str]:
     return {"tab_tails.tex": tails, "tab_exit_perp.tex": exits}
 
 
-def backtest_outputs(m: Macros) -> dict[str, str]:
-    head = by_key(read_csv(BT / "headline.csv"), "label")
-    boot = by_key(read_csv(BT / "bootstrap.csv"), "label")
-    diffs = by_key(read_csv(BT / "bootstrap_differences.csv"), "pair")
-    keeper = read_csv(BT / "sensitivity_keeper.csv")
-    kappa = read_csv(BT / "sensitivity_kappa.csv")
-    other = by_key(read_csv(BT / "sensitivity_other.csv"), "label")
-    episodes = read_csv(BT / "episodes.csv")
-    meta = read_json(BT / "inputs.json")
+def rate(x: float) -> str:
+    """A rate in percent with three significant figures (0.453, 0.0398, 1.57); zero is "0"."""
+    v = x * 100
+    if v == 0:
+        return "0"
+    digits = max(0, 2 - math.floor(math.log10(abs(v))))
+    return f"{v:.{digits}f}"
+
+
+def signed_rate(x: float) -> str:
+    """A difference in percent with a sign: three decimals, or two significant figures below 0.01."""
+    v = x * 100
+    if v == 0:
+        return "0"
+    digits = 3 if abs(v) >= 0.01 else 1 - math.floor(math.log10(abs(v)))
+    return f"{v:+.{digits}f}"
+
+
+def require(condition: bool, claim: str) -> None:
+    """Stop when a statement the paper makes in words no longer holds on the inputs."""
+    if not condition:
+        raise GenerationError(f"the paper says {claim!r}, the backtest outputs no longer do")
+
+
+def rally_threshold(w: float, w_hedged: float) -> float:
+    """Hedge ratio H / V above which a rally lowers the restoring excess (paper, section 6).
+
+    Over a move x the excess changes by x (w V - H) + x H (w_hedged - w) = x (w V - H (1 + w - w_hedged)),
+    which is negative for x > 0 exactly when H / V > w / (w + 1 - w_hedged).
+    """
+    if not (0 <= w <= 1 and 0 <= w_hedged <= 1):
+        raise GenerationError(f"weights out of range: {w}, {w_hedged}")
+    return w / (w + 1 - w_hedged)
+
+
+# Regimes of the backtest outputs (`risk/out/backtest/`), the name the paper gives them, and the macro key.
+# C is `C_prog`, the program's rule of 3 December (no borrowing power from a keeper's hedge).
+REGIMES = (
+    ("A", "A, flat, matched to C", "A"),
+    ("A_asset", "A, flat per asset", "Aasset"),
+    ("B", "B, sessions, no hedge", "B"),
+    ("C_maint", "C\\textsubscript{maint}, hedge to maintenance", "Cmaint"),
+    ("C_prog", "\\textbf{C, the rule that ships}", "C"),
+    ("C_prog_p0", "C, keeper never misses", "Czero"),
+    ("C_prog_relief", "C\\textsubscript{relief}, superseded", "Crelief"),
+    ("A_relief", "A\\textsubscript{relief}, flat, matched to C\\textsubscript{relief}", "Arelief"),
+    ("C_prog_floor50", "C\\textsubscript{floor}, owner's 50\\% floor", "Cfloor"),
+)
+REGIME_GROUPS = [3, 6]
+
+# Pairs of section 00.7 of docs/backtest.md, in its order.
+PAIRS = (
+    ("C_prog|max - A|max", "C $-$ A", "DiffCA"),
+    ("C_prog|max - A_asset|max", "C $-$ A per asset", "DiffCAasset"),
+    ("C_prog|max - B|max", "C $-$ B", "DiffCB"),
+    ("C_prog|max - C_maint|max", "C $-$ C\\textsubscript{maint}", "DiffCCmaint"),
+    ("C_prog|max - C_prog_relief|max", "C $-$ C\\textsubscript{relief}", "DiffCCrelief"),
+    ("C_prog_p0|max - B|max", "C $-$ B, no keeper miss", "DiffCzeroB"),
+    ("C_prog_p0|max - C_maint_p0|max", "C $-$ C\\textsubscript{maint}, no keeper miss", "DiffCzeroCmaintzero"),
+    ("C_prog_p0|max - C_prog_relief_p0|max", "C $-$ C\\textsubscript{relief}, no keeper miss",
+     "DiffCzeroCreliefzero"),
+    ("C_prog_relief|max - A_relief|max", "C\\textsubscript{relief} $-$ A\\textsubscript{relief}",
+     "DiffCreliefArelief"),
+    ("C_prog_relief|max - A_table|max", "C\\textsubscript{relief} $-$ A", "DiffCreliefA"),
+    ("C_prog_floor50|max - C_prog|max", "C\\textsubscript{floor} $-$ C", "DiffCfloorC"),
+    ("B|max - A|max", "B $-$ A", "DiffBA"),
+    ("C_maint|max - A|max", "C\\textsubscript{maint} $-$ A", "DiffCmaintA"),
+)
+
+# Expected verdicts of the pairs the text states in words: True distinguishable, False not.
+PAIR_VERDICTS = {
+    "C_prog|max - A|max": False,
+    "C_prog|max - B|max": True,
+    "C_prog|max - C_maint|max": True,
+    "C_prog|max - C_prog_relief|max": True,
+    "C_prog_relief|max - A_relief|max": True,
+    "C_prog_floor50|max - C_prog|max": False,
+    "B|max - A|max": False,
+}
+
+EPISODE_NAMES = {
+    "weekend 2020-03-13 to 16": "weekend of 13--16 Mar 2020",
+    "largest earnings down gap: META 2022-10-27": "META earnings, 27 Oct 2022",
+    "largest earnings up gap: NVDA 2023-05-25": "NVDA earnings, 25 May 2023",
+    "largest single-name weekend/holiday down gap: TSLA 2020-09-08": "TSLA Labor Day, 8 Sep 2020",
+    "largest Friday-to-Monday down gap: NVDA 2024-08-05": "NVDA weekend, 5 Aug 2024",
+    "NVDA +33% open of 2026-11-23": "NVDA weekend, 23 Nov 2026",
+    "synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16": "synthetic, 1.5\\texttimes{} worst gap",
+}
+EPISODE_REGIMES = ("A", "B", "C_maint", "C_prog", "C_prog_keeper_missed")
+EPISODE_META = "largest earnings down gap: META 2022-10-27"
+EPISODE_SYNTHETIC = "synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16"
+
+
+def load_backtest() -> dict[str, Any]:
+    """Every backtest output the paper reads, keyed so that a test can alter one and regenerate."""
+    return {
+        "head": by_key(read_csv(BT / "headline.csv"), "label"),
+        "boot": by_key(read_csv(BT / "bootstrap.csv"), "label"),
+        "diffs": by_key(read_csv(BT / "bootstrap_differences.csv"), "pair"),
+        "keeper": read_csv(BT / "sensitivity_keeper.csv"),
+        "kappa": read_csv(BT / "sensitivity_kappa.csv"),
+        "other": by_key(read_csv(BT / "sensitivity_other.csv"), "label"),
+        "episodes": read_csv(BT / "episodes.csv"),
+        "pool": read_csv(BT / "pool.csv"),
+        "weekend": read_csv(BT / "weekend_question.csv"),
+        "by_asset": read_csv(BT / "by_asset.csv"),
+        "capacity": read_csv(BT / "capacity.csv"),
+        "nights": read_csv(BT / "intraday_nights.csv"),
+        "intraday": read_csv(BT / "intraday_summary.csv"),
+        "meta": read_json(BT / "inputs.json"),
+    }
+
+
+def class_weights(per_token: dict[str, float], etfs: Iterable[str]) -> tuple[float, float]:
+    """(single names, ETFs) of a flat weight given per token; each class must have one value."""
+    etf_set = set(etfs)
+    singles = {v for k, v in per_token.items() if k not in etf_set}
+    funds = {v for k, v in per_token.items() if k in etf_set}
+    if len(singles) != 1 or len(funds) != 1:
+        raise GenerationError(f"flat weight is not one per class: {per_token}")
+    return singles.pop(), funds.pop()
+
+
+def backtest_outputs(m: Macros, params: dict[str, Any], data: dict[str, Any] | None = None) -> dict[str, str]:
+    d = load_backtest() if data is None else data
+    head, boot, diffs, other, meta = d["head"], d["boot"], d["diffs"], d["other"], d["meta"]
 
     cap = meta["capacity"]
     m["OosFirst"], m["OosLast"] = cap["oos_first"], cap["oos_last"]
     m["BurnFirst"], m["BurnLast"] = meta["burn_in"]
     m["FlatSingle"] = pct(math.floor(cap["capacity_single"] * 10_000) / 10_000, 2)
     m["FlatEtf"] = pct(math.floor(cap["capacity_etf"] * 10_000) / 10_000, 2)
+    etfs = ("SPYx", "QQQx")
+    table_single, table_etf = class_weights(meta["flat_table_class"], etfs)
+    relief_single, relief_etf = class_weights(meta["flat_relief_class"], etfs)
+    class_single, class_etf = class_weights(meta["flat_class"], etfs)
+    require((class_single, class_etf) == (table_single, table_etf), "A is the flat weight matched to the table")
+    m["FlatReliefSingle"] = pct(relief_single, 2)
+    m["FlatReliefEtf"] = pct(relief_etf, 2)
     m["NSeeds"] = meta["n_seeds"]
     m["Seed"] = meta["seed"]
+    m["AccountUsd"] = usd(meta["v0_usd"])
+    m["FlatSpreadPoints"] = f"{meta['flat_spread'] * 100:g}"
+    m["PMissHeadline"] = f"{meta['p_miss_headline'] * 100:g}\\%"
+    m["LoanRate"] = f"{meta['rate'] * 100:g}\\%"
+    m["PoolMult"] = f"{meta['pool_mult']:g}"
+    m["PoolCeiling"] = f"{meta['pool_ceiling'] * 100:g}\\%"
+    m["FloorExperiment"] = f"{meta['carry_floor_experiment'] * 100:g}\\%"
+    require(all(v == 0 for v in meta["c_prog_hedge_relief"].values()), "C draws on no hedge relief")
+    years = {int(r["years"]) for r in boot.values()}
+    if len(years) != 1:
+        raise GenerationError(f"bootstrap years differ: {years}")
+    m["NYears"] = years.pop()
+    tokens = [r["token"] for r in d["capacity"]]
+    m["NBookTokens"] = len(tokens)
 
-    labels = (("A_class", "A, flat by class", "Aclass"), ("A_asset", "A, flat by asset", "Aasset"),
-              ("B", "B, sessions, no hedge", "B"), ("C", "C, the product", "C"),
-              ("C_p0", "C, keeper never misses", "Czero"))
+    # Closes of the single-asset book: every pool of single-asset accounts has the same number of closes.
+    closes = {int(r["closes"]) for r in d["pool"] if r["pool"] == "singles"}
+    if len(closes) != 1:
+        raise GenerationError(f"closes differ across pools: {sorted(closes)}")
+    book_closes = closes.pop() * len(tokens)
+    m["NBookCloses"] = thousands(book_closes)
+
+    def single_accounts(label: str) -> list[dict[str, str]]:
+        rows = [r for r in d["by_asset"] if r["label"] == label and "+" not in r["account"]]
+        if sorted(r["account"] for r in rows) != sorted(tokens):
+            raise GenerationError(f"{label}: single-asset accounts are not the book's tokens")
+        return rows
+
+    def hedged_share(label: str) -> float:
+        h = f(head[label], "hedged_closes")
+        by = sum(f(r, "hedged_closes") for r in single_accounts(label))
+        if h != by:
+            raise GenerationError(f"{label}: headline hedged closes {h} are not the single-asset book's {by}")
+        return h / book_closes
+
     rows = []
-    for label, name, key in labels:
+    for label, name, key in REGIMES:
         h, b = head[f"{label}|max"], boot[f"{label}|max"]
+        share = hedged_share(f"{label}|max")
         rows.append([name, thousands(f(h, "bad_debt_events")),
-                     f"{pct_plain(f(b, 'bad_debt_per_loan_year'), 3)} [{pct_plain(f(b, 'ci95_lo'), 3)}, "
-                     f"{pct_plain(f(b, 'ci95_hi'), 3)}]",
+                     f"{rate(f(b, 'bad_debt_per_loan_year'))} [{rate(f(b, 'ci95_lo'))}, {rate(f(b, 'ci95_hi'))}]",
                      pct_plain(f(h, "utilisation")),
                      f"{thousands(f(h, 'liquidations'))} ({thousands(f(h, 'pre_dark_sales'))})",
                      usd(f(h, "seized_usd_per_year")),
                      thousands(f(h, "hedges")),
+                     pct_plain(share),
                      pct_plain(f(h, "hedge_cost_per_loan_year"), 2),
                      pct_plain(f(h, "lender_net_return"), 2)])
-        m[f"Bad{key}"] = pct(f(b, "bad_debt_per_loan_year"))
-        m[f"Bad{key}Lo"] = pct(f(b, "ci95_lo"))
-        m[f"Bad{key}Hi"] = pct(f(b, "ci95_hi"))
+        m[f"Bad{key}"] = f"{rate(f(b, 'bad_debt_per_loan_year'))}\\%"
+        m[f"Bad{key}Lo"] = rate(f(b, "ci95_lo"))
+        m[f"Bad{key}Hi"] = rate(f(b, "ci95_hi"))
         m[f"Liq{key}"] = thousands(f(h, "liquidations"))
         m[f"PreDark{key}"] = thousands(f(h, "pre_dark_sales"))
         m[f"Seized{key}"] = usd(f(h, "seized_usd_per_year"))
         m[f"Util{key}"] = pct(f(h, "utilisation"), 1)
         m[f"Events{key}"] = thousands(f(h, "bad_debt_events"))
+        m[f"BadUsd{key}"] = usd(f(h, "bad_debt_usd"))
+        m[f"Worst{key}"] = usd(f(h, "worst_usd"))
         m[f"HedgeCost{key}"] = pct(f(h, "hedge_cost_per_loan_year"), 2)
+        m[f"HedgeCostEx{key}"] = pct(f(h, "hedge_cost_ex_settle_per_loan_year"), 2)
         m[f"LenderNet{key}"] = pct(f(h, "lender_net_return"), 2)
-    m["AccountUsd"] = usd(meta["v0_usd"])
-    m["FlatSpreadPoints"] = f"{meta['flat_spread'] * 100:g}"
-    m["PMissHeadline"] = f"{meta['p_miss_headline'] * 100:g}\\%"
-    m["LoanRate"] = f"{meta['rate'] * 100:g}\\%"
-    years = {int(r["years"]) for r in boot.values()}
-    if len(years) != 1:
-        raise GenerationError(f"bootstrap years differ: {years}")
-    m["NYears"] = years.pop()
-    c_max = head["C|max"]
-    m["LegsC"] = usd(f(c_max, "hedge_open_cost") + f(c_max, "hedge_close_cost"))
-    m["MarginInterestC"] = usd(f(c_max, "margin_interest_usd"))
-    ratio = f(boot["A_class|max"], "bad_debt_per_loan_year") / f(boot["C|max"], "bad_debt_per_loan_year")
-    m["RatioAC"] = f"{ratio:.1f}"
-    m["MarginPeakC"] = pct(f(head["C|max"], "margin_over_loans_peak"), 1)
-    m["MarginAvgC"] = pct(f(head["C|max"], "margin_over_loans_avg_time"), 2)
-    m["HedgesC"] = thousands(f(head["C|max"], "hedges"))
-    m["HedgeCostCfrac"] = pct(f(head["C|frac80"], "hedge_cost_per_loan_year"), 2)
-    m["LiqCfrac"] = thousands(f(head["C|frac80"], "liquidations"))
+        m[f"HedgedShare{key}"] = pct(share, 1)
+        m[f"Hedges{key}"] = thousands(f(h, "hedges"))
+        m[f"Shrinks{key}"] = thousands(f(h, "hedge_shrinks"))
+        m[f"ShortsLiq{key}"] = thousands(f(h, "shorts_liquidated"))
+        m[f"Capped{key}"] = thousands(f(h, "borrows_capped"))
+        m[f"MarginPeak{key}"] = pct(f(h, "margin_over_loans_peak"), 1)
+        m[f"MarginAvg{key}"] = pct(f(h, "margin_over_loans_avg_time"), 2)
+        relief = f(h, "hedge_relief_per_dollar") * 100
+        m[f"ReliefPoints{key}"] = "0" if relief == 0 else f"{relief:.1f}"
+    for key in ("bad_debt_events", "bad_debt_usd", "liquidations", "utilisation", "seized_usd"):
+        if head["A|max"][key] != head["A_table|max"][key]:
+            raise GenerationError(f"A and A_table are no longer the same run ({key})")
+    headline = table("lrrrrrrrrr", ["regime", "events", "bad debt, \\% a year [95\\%]", "util., \\%",
+                                    "sales (pre-dark)", "seized a year", "hedges", "closes hedged, \\%",
+                                    "hedge cost, \\%", "lender net, \\%"], rows, REGIME_GROUPS)
+
+    c, cr = head["C_prog|max"], head["C_prog_relief|max"]
+    m["LegsC"] = usd(f(c, "hedge_open_cost") + f(c, "hedge_close_cost"))
+    m["MarginInterestC"] = usd(f(c, "margin_interest_usd"))
+    m["RatioAC"] = f"{f(boot['A|max'], 'bad_debt_per_loan_year') / f(boot['C_prog|max'], 'bad_debt_per_loan_year'):.0f}"
+    # The expectation that failed: the borrowing went, the hedges stayed.
+    require(f(c, "hedge_relief_per_dollar") == 0 < f(cr, "hedge_relief_per_dollar"),
+            "the rule stops the borrowing against the keeper's hedge")
+    require(abs(hedged_share("C_prog|max") - hedged_share("C_prog_relief|max")) < 0.02,
+            "the hedges stay on as often")
+    require(f(c, "hedge_cost_per_loan_year") >= f(cr, "hedge_cost_per_loan_year"), "the hedge is no cheaper")
+    frac = head["C_prog|frac80"]
+    require(f(frac, "bad_debt_events") == 0, "a borrower at 80% of the limit has no bad debt")
+    m["HedgeCostCfrac"] = pct(f(frac, "hedge_cost_per_loan_year"), 2)
+    m["LiqCfrac"] = thousands(f(frac, "liquidations"))
     m["LiqBfrac"] = thousands(f(head["B|frac80"], "liquidations"))
-    headline = table("lrrrrrrrr", ["regime", "events", "bad debt, \\% a year [95\\%]", "util., \\%",
-                                   "sales (pre-dark)", "seized a year", "hedges", "hedge cost, \\%",
-                                   "lender net, \\%"], rows)
+    m["LiqCfracWord"] = {1: "once", 2: "twice"}.get(int(f(frac, "liquidations")),
+                                                    f"{thousands(f(frac, 'liquidations'))} times")
 
-    pairs = (("C|max - A_class|max", "C $-$ A (flat by class)", "DiffCA"),
-             ("C|max - A_asset|max", "C $-$ A (flat by asset)", "DiffCAasset"),
-             ("B|max - A_class|max", "B $-$ A (flat by class)", "DiffBA"),
-             ("C|max - B|max", "C $-$ B", "DiffCB"),
-             ("C_p0|max - B|max", "C, no miss, $-$ B", "DiffCzeroB"))
+    # Weekend and earnings: the static check at the weekday limit, and what the runs carried.
+    weekend = [r for r in d["weekend"] if r["kind"] == "weekend/holiday"]
+    earnings = [r for r in d["weekend"] if r["kind"] == "earnings"]
+    require(len(weekend) + len(earnings) == len(d["weekend"]), "closes are weekend/holiday or earnings")
+    n_weekend = sum(int(r["checks"]) for r in weekend)
+    n_earn = sum(int(r["checks"]) for r in earnings)
+    require(all(f(r, "share_hedged_at_limit") == 0 for r in weekend),
+            "the hedge never triggers before an ordinary weekend at the weekday limit")
+    require(all(f(r, "share_hedged_at_limit") == 1 for r in earnings),
+            "the hedge triggers before every earnings night at the weekday limit")
+    m["NWeekendCloses"] = thousands(n_weekend)
+    m["NEarningsNights"] = thousands(n_earn)
+    m["NFullNotEnough"] = thousands(sum(int(r["full_not_enough"]) for r in earnings))
+    headroom = [f(r, "headroom_over_v_median") * 100 for r in weekend]
+    cushion = [f(r, "cushion_to_bad_debt_median") * 100 for r in weekend]
+    m["HeadroomLo"], m["HeadroomHi"] = f"{min(headroom):.1f}", f"{max(headroom):.1f}"
+    m["CushionLo"], m["CushionHi"] = f"{min(cushion):.1f}", f"{max(cushion):.1f}"
+    m["GapsBeyondCushion"] = thousands(sum(int(r["gaps_beyond_cushion"]) for r in weekend))
+    m["GapsBeyondMaint"] = thousands(sum(int(r["gaps_beyond_next_maint"]) for r in weekend))
+
+    def carried(rows_: list[dict[str, str]], run: str, when: str) -> tuple[int, int]:
+        n = sum(int(r[f"{run}_closes"]) for r in rows_)
+        k = sum(round(f(r, f"{run}_share_hedged_{when}") * int(r[f"{run}_closes"])) for r in rows_)
+        return k, n
+
+    for run, key in (("C_prog", "C"), ("C_prog_relief", "Crelief")):
+        k, n = carried(weekend, run, "before")
+        m[f"WeekendHedgedBefore{key}"] = thousands(k)
+        m[f"WeekendHedgedBeforeShare{key}"] = pct(k / n, 1)
+        k, n = carried(weekend, run, "after")
+        m[f"WeekendHedgedAfterShare{key}"] = pct(k / n, 1)
+        k, n = carried(earnings, run, "before")
+        m[f"EarnHedgedBefore{key}"] = thousands(k)
+        k, n = carried(earnings, run, "after")
+        m[f"EarnHedgedAfterShare{key}"] = pct(k / n, 1)
+    earn_frac = [f(r, "C_prog_hedged_frac_before") for r in earnings]
+    m["EarnHedgeFracLo"], m["EarnHedgeFracHi"] = pct(min(earn_frac), 1), pct(max(earn_frac), 1)
+
+    weekend_rows = []
+    for r in sorted(d["weekend"], key=lambda r: (r["kind"] != "weekend/holiday", r["token"])):
+        is_weekend = r["kind"] == "weekend/holiday"
+        weekend_rows.append([
+            tok(r["token"]), "weekend, holiday" if is_weekend else "earnings", thousands(int(r["checks"])),
+            pct_plain(f(r, "share_hedged_at_limit"), 0),
+            "--" if is_weekend else pct_plain(f(r, "hedged_frac_mean_when_hedged")),
+            f"{f(r, 'headroom_over_v_median') * 100:+.1f}",
+            pct_plain(f(r, "C_prog_share_hedged_before"), 0),
+            pct_plain(f(r, "C_prog_share_hedged_after"), 0)])
+    weekend_tab = table("llrrrrrr", ["token", "interval", "closes", "trigger at the limit, \\%",
+                                     "target, \\% of position", "headroom, points", "C hedged before, \\%",
+                                     "after, \\%"], weekend_rows, [len(weekend)])
+
+    # The threshold of the rally argument, at the published tier-0 weekday weights of the book's tokens.
+    assets = {a["token"]: a for a in params["hashed"]["assets"]}
+    thresholds = []
+    for name in tokens:
+        rows_ = published_rows(assets[name]["weight_table"])
+        w = rows_["OPEN"]["tiers"][0]["initial"] / BPS
+        wh = rows_["OPEN"]["hedged"]["initial"] / BPS
+        thresholds.append(rally_threshold(w, wh))
+    m["RallyThresholdLo"], m["RallyThresholdHi"] = pct(min(thresholds), 1), pct(max(thresholds), 1)
+    require(min(earn_frac) > max(thresholds), "the hedge before an earnings night sits above the threshold")
+
+    relief_rows = [
+        ["borrowing relief drawn, points of capacity", f"{f(c, 'hedge_relief_per_dollar') * 100:.1f}",
+         f"{f(cr, 'hedge_relief_per_dollar') * 100:.1f}"],
+        ["flat weight A matched to it, single names / ETFs", f"{pct_plain(table_single, 2)} / "
+         f"{pct_plain(table_etf, 2)}", f"{pct_plain(relief_single, 2)} / {pct_plain(relief_etf, 2)}"],
+        ["closes with a short, \\%", pct_plain(hedged_share("C_prog|max")),
+         pct_plain(hedged_share("C_prog_relief|max"))],
+        ["closes before a weekend or holiday with a short, \\%",
+         pct_plain(carried(weekend, "C_prog", "before")[0] / n_weekend),
+         pct_plain(carried(weekend, "C_prog_relief", "before")[0] / n_weekend)],
+        ["hedges grown (shrunk)", f"{thousands(f(c, 'hedges'))} ({thousands(f(c, 'hedge_shrinks'))})",
+         f"{thousands(f(cr, 'hedges'))} ({thousands(f(cr, 'hedge_shrinks'))})"],
+        ["hedge cost, \\% of the loan a year (without cohort-end legs)",
+         f"{pct_plain(f(c, 'hedge_cost_per_loan_year'), 2)} ({pct_plain(f(c, 'hedge_cost_ex_settle_per_loan_year'), 2)})",
+         f"{pct_plain(f(cr, 'hedge_cost_per_loan_year'), 2)} "
+         f"({pct_plain(f(cr, 'hedge_cost_ex_settle_per_loan_year'), 2)})"],
+        ["shorts liquidated by Phoenix", thousands(f(c, "shorts_liquidated")), thousands(f(cr, "shorts_liquidated"))],
+        ["borrows capped by the pool's ceiling", thousands(f(c, "borrows_capped")),
+         thousands(f(cr, "borrows_capped"))],
+        ["pool margin / loans, peak and mean, \\%",
+         f"{pct_plain(f(c, 'margin_over_loans_peak'))}, {pct_plain(f(c, 'margin_over_loans_avg_time'), 2)}",
+         f"{pct_plain(f(cr, 'margin_over_loans_peak'))}, {pct_plain(f(cr, 'margin_over_loans_avg_time'), 2)}"],
+        ["bad debt, \\% a year", rate(f(boot["C_prog|max"], "bad_debt_per_loan_year")),
+         rate(f(boot["C_prog_relief|max"], "bad_debt_per_loan_year"))],
+        ["bad-debt events, total", f"{thousands(f(c, 'bad_debt_events'))}, {usd(f(c, 'bad_debt_usd'))}",
+         f"{thousands(f(cr, 'bad_debt_events'))}, {usd(f(cr, 'bad_debt_usd'))}"],
+        ["liquidations (before a dark period)", f"{thousands(f(c, 'liquidations'))} "
+         f"({thousands(f(c, 'pre_dark_sales'))})",
+         f"{thousands(f(cr, 'liquidations'))} ({thousands(f(cr, 'pre_dark_sales'))})"],
+    ]
+    relief_tab = table("lrr", ["max borrower", "C", "C\\textsubscript{relief}"], relief_rows)
+
     rows = []
-    for pair, name, macro in pairs:
-        d = diffs[pair]
-        dist = d["distinguishable"].lower()
+    for pair, name, macro in PAIRS:
+        dd = diffs[pair]
+        dist = dd["distinguishable"].lower()
         if dist not in ("true", "false"):
-            raise GenerationError(f"{pair}: distinguishable is {d['distinguishable']!r}")
-        rows.append([name, f"{f(d, 'difference') * 100:+.3f}", f"[{f(d, 'ci95_lo') * 100:+.3f}, "
-                     f"{f(d, 'ci95_hi') * 100:+.3f}]", f"{f(d, 'share_of_resamples_below_zero') * 100:.0f}\\%",
-                     "yes" if dist == "true" else "no"])
-        m[macro] = f"{f(d, 'difference') * 100:+.3f}\\%"
-        m[f"{macro}Lo"] = f"{f(d, 'ci95_lo') * 100:+.3f}"
-        m[f"{macro}Hi"] = f"{f(d, 'ci95_hi') * 100:+.3f}"
-        m[f"{macro}Below"] = f"{f(d, 'share_of_resamples_below_zero') * 100:.0f}\\%"
-    n_dist = sum(diffs[p]["distinguishable"].lower() == "true" for p, _, _ in pairs)
-    m["NDistinguishable"] = n_dist
-    words = ("None", "One", "Two", "Three", "Four", "Five")
-    m["NDistinguishableWord"] = words[n_dist]
-    differences = table("lrrrl", ["pair", "difference, \\% a year", "95\\% interval", "resamples $<0$",
-                                  "distinguishable"], rows)
+            raise GenerationError(f"{pair}: distinguishable is {dd['distinguishable']!r}")
+        if pair in PAIR_VERDICTS:
+            require((dist == "true") == PAIR_VERDICTS[pair],
+                    f"{pair} is {'' if PAIR_VERDICTS[pair] else 'not '}distinguishable")
+        diff = f(dd, "difference")
+        verdict = "no" if dist == "false" else "yes, worse" if diff > 0 else "yes"
+        lo, hi = signed_rate(f(dd, "ci95_lo")), signed_rate(f(dd, "ci95_hi"))
+        below = math.floor(f(dd, "share_of_resamples_below_zero") * 1000 + 0.5) / 10  # one decimal, half up
+        below_text = f"{below:.0f}\\%" if below == round(below) else f"{below:.1f}\\%"
+        rows.append([name, signed_rate(diff), f"[{lo}, {hi}]", below_text, verdict])
+        m[macro] = f"{signed_rate(diff)}\\%"
+        m[f"{macro}Lo"] = lo
+        m[f"{macro}Hi"] = hi
+        m[f"{macro}Below"] = below_text
+    if diffs["C_prog|max - A_table|max"]["difference"] != diffs["C_prog|max - A|max"]["difference"]:
+        raise GenerationError("C - A and C - A_table differ: A is no longer the table match")
+    differences = table("lrrrl", ["pair", "difference, \\%", "95\\% interval", "resamples $<0$",
+                                  "distinguishable"], rows, [5, 8, 11])
 
     rows = []
-    for r in keeper:
+    for r in d["keeper"]:
         p = f(r, "p_miss")
-        rows.append([f"{p * 100:g}\\%", r["seeds"], pct_plain(f(r, "bad_debt_per_loan_year_mean"), 3),
-                     f"{pct_plain(f(r, 'p05'), 3)} to {pct_plain(f(r, 'p95'), 3)}", usd(f(r, "worst_usd_max"))])
+        spread = "--" if r["seeds"] == "1" else f"{rate(f(r, 'p05'))} to {rate(f(r, 'p95'))}"
+        rows.append([f"{p * 100:g}\\%", r["seeds"], rate(f(r, "bad_debt_per_loan_year_mean")), spread,
+                     f"{f(r, 'bad_debt_events_mean'):g}", usd(f(r, "worst_usd_max"))])
         if p == 0.01:
-            m["KeeperOneMean"] = pct(f(r, "bad_debt_per_loan_year_mean"))
-            m["KeeperOneLo"] = pct(f(r, "p05"))
-            m["KeeperOneHi"] = pct(f(r, "p95"))
-            headline_c = f(head["C|max"], "bad_debt_per_loan_year")
+            m["KeeperOneMean"] = f"{rate(f(r, 'bad_debt_per_loan_year_mean'))}\\%"
+            m["KeeperOneLo"] = f"{rate(f(r, 'p05'))}\\%"
+            m["KeeperOneHi"] = f"{rate(f(r, 'p95'))}\\%"
+            m["KeeperOneWorst"] = usd(f(r, "worst_usd_max"))
+            headline_c = f(head["C_prog|max"], "bad_debt_per_loan_year")
             m["HeadlineSeedPosition"] = ("above the 95th percentile" if headline_c > f(r, "p95") else
                                          "below the 5th percentile" if headline_c < f(r, "p05") else
                                          "inside the 5th to 95th percentile range")
+            require(f(r, "bad_debt_per_loan_year_mean") > f(r, "p95"),
+                    "the mean over seeds lies above their 5 to 95 range")
         if p == 1.0:
-            m["KeeperNever"] = pct(f(r, "bad_debt_per_loan_year_mean"), 2)
+            never = f(r, "bad_debt_per_loan_year_mean")
+            m["KeeperNever"] = f"{rate(never)}\\%"
+            m["KeeperNeverEvents"] = f"{f(r, 'bad_debt_events_mean'):g}"
+            require(never > f(boot["A|max"], "bad_debt_per_loan_year") and
+                    never > f(boot["B|max"], "bad_debt_per_loan_year"),
+                    "without its keeper C is worse than A and B")
         if p == 0.05:
-            m["KeeperFive"] = pct(f(r, "bad_debt_per_loan_year_mean"))
+            m["KeeperFive"] = f"{rate(f(r, 'bad_debt_per_loan_year_mean'))}\\%"
         if p == 0.25:
-            m["KeeperQuarter"] = pct(f(r, "bad_debt_per_loan_year_mean"))
-    keeper_tab = table("rrrrr", ["miss rate", "seeds", "bad debt, \\% a year", "5\\% to 95\\% over seeds",
-                                 "worst event"], rows)
+            m["KeeperQuarter"] = f"{rate(f(r, 'bad_debt_per_loan_year_mean'))}\\%"
+    keeper_tab = table("rrrrrr", ["miss rate", "seeds", "bad debt, \\% a year", "5\\% to 95\\% over seeds",
+                                  "events", "worst event"], rows)
 
     by_mult: dict[float, dict[str, dict[str, str]]] = {}
-    for r in kappa:
+    for r in d["kappa"]:
         by_mult.setdefault(f(r, "kappa_mult"), {})[r["regime"]] = r
     rows = []
     for mult in sorted(by_mult):
         regs = by_mult[mult]
-        rows.append([f"{mult:g}", pct_plain(f(regs["A"], "capacity_single")),
-                     pct_plain(f(regs["A"], "bad_debt_per_loan_year"), 3),
-                     pct_plain(f(regs["B"], "bad_debt_per_loan_year"), 3),
-                     pct_plain(f(regs["C"], "bad_debt_per_loan_year"), 3)])
-        if mult == 1.5:
-            m["KappaOneHalfB"] = pct(f(regs["B"], "bad_debt_per_loan_year"))
-            m["KappaOneHalfC"] = pct(f(regs["C"], "bad_debt_per_loan_year"))
-    kappa_tab = table("rrrrr", ["$\\kappa$ multiple", "capacity, \\%", "A, \\%", "B, \\%",
-                                "C, no miss, \\%"], rows)
+        rows.append([f"{mult:g}", pct_plain(f(regs["A"], "capacity_single"), 2)]
+                    + [rate(f(regs[reg], "bad_debt_per_loan_year")) for reg in ("A", "B", "C_maint", "C_prog")])
+    two = by_mult[2.0]
+    require(f(two["C_prog"], "bad_debt_per_loan_year") >= f(two["C_maint"], "bad_debt_per_loan_year"),
+            "at twice the policy kappa C is not below C_maint")
+    m["KappaTwoC"] = f"{rate(f(two['C_prog'], 'bad_debt_per_loan_year'))}\\%"
+    m["KappaTwoCmaint"] = f"{rate(f(two['C_maint'], 'bad_debt_per_loan_year'))}\\%"
+    m["KappaZeroC"] = f"{rate(f(by_mult[0.0]['C_prog'], 'bad_debt_per_loan_year'))}\\%"
+    kappa_tab = table("rrrrrr", ["$\\kappa$ multiple", "A's weight, \\%", "A, \\%", "B, \\%",
+                                 "C\\textsubscript{maint}, \\%", "C, \\%"], rows)
 
-    nights = read_csv(BT / "intraday_nights.csv")
-    summary = read_csv(BT / "intraday_summary.csv")
+    # The weight table republished monthly instead of daily (sigma frozen for a month).
+    rows = []
+    for reg, sens, name, key in (("A", "sigma_monthly_A", "A", "A"), ("B", "sigma_monthly_B", "B", "B"),
+                                 ("C_maint", "sigma_monthly_C", "C\\textsubscript{maint}", "Cmaint"),
+                                 ("C_prog", "sigma_monthly_P", "C", "C")):
+        h, s = head[f"{reg}|max"], other[f"{sens}|max"]
+        rows.append([name, f"{rate(f(h, 'bad_debt_per_loan_year'))} ({thousands(f(h, 'bad_debt_events'))})",
+                     f"{rate(f(s, 'bad_debt_per_loan_year'))} ({thousands(f(s, 'bad_debt_events'))})",
+                     usd(f(s, "worst_usd"))])
+        m[f"SigmaMonthly{key}"] = f"{rate(f(s, 'bad_debt_per_loan_year'))}\\%"
+        m[f"SigmaMonthlyEvents{key}"] = thousands(f(s, "bad_debt_events"))
+        m[f"SigmaMonthlyWorst{key}"] = usd(f(s, "worst_usd"))
+    require(f(other["sigma_monthly_P|max"], "bad_debt_per_loan_year") > f(head["C_prog|max"], "bad_debt_per_loan_year"),
+            "a weight table republished monthly loses more")
+    sigma_tab = table("lrrr", ["regime", "daily table, \\% (events)", "monthly table, \\% (events)",
+                               "worst event"], rows)
+
+    # The pool: deposits as a multiple of the book's collateral, and the borrowing ceiling.
+    pool_rows = by_key([r for r in d["pool"] if r["pool"] == "singles"], "label")
+    rows = []
+    for mult, ceiling in [(meta["pool_mult"], meta["pool_ceiling"])] + [tuple(g) for g in meta["pool_grid"]]:
+        is_head = (mult, ceiling) == (meta["pool_mult"], meta["pool_ceiling"])
+        if is_head:
+            label = "C_prog|max"
+            s = head[label]
+        else:
+            label = ("pool_unlimited_P|max" if mult is None else f"pool_m{mult:.1f}_c{ceiling:.1f}_P|max")
+            s = other[label]
+        name = "unlimited" if mult is None else f"{mult:g}"
+        rows.append([name + (" (headline)" if is_head else ""), f"{ceiling * 100:g}",
+                     f"{rate(f(s, 'bad_debt_per_loan_year'))} ({thousands(f(s, 'bad_debt_events'))})",
+                     pct_plain(f(s, "utilisation")), thousands(f(s, "borrows_capped")),
+                     f"{thousands(f(s, 'hedges_margin_limited'))} / {thousands(f(s, 'hedges_refused'))}",
+                     pct_plain(f(pool_rows[label], "margin_over_trading_peak")) if label in pool_rows else "--",
+                     pct_plain(f(s, "hedge_cost_per_loan_year"), 2)])
+    for mult, ceiling in meta["pool_grid"]:
+        if mult is not None and mult < meta["pool_mult"]:
+            s = other[f"pool_m{mult:.1f}_c{ceiling:.1f}_P|max"]
+            require(f(s, "bad_debt_per_loan_year") >= f(head["C_prog|max"], "bad_debt_per_loan_year"),
+                    "with a smaller pool than the headline assumes C loses more")
+    small = other["pool_m1.0_c0.9_P|max"]
+    m["PoolSmallBad"] = f"{rate(f(small, 'bad_debt_per_loan_year'))}\\%"
+    m["PoolSmallLimited"] = thousands(f(small, "hedges_margin_limited"))
+    m["PoolSmallRefused"] = thousands(f(small, "hedges_refused"))
+    require(f(small, "bad_debt_per_loan_year") > f(head["C_prog|max"], "bad_debt_per_loan_year"),
+            "a pool the size of the collateral with a 90% ceiling loses more")
+    pool_tab = table("lrrrrrrr", ["deposits / collateral", "ceiling, \\%", "bad debt, \\% (events)",
+                                  "util., \\%", "borrows capped", "hedges cut / refused", "margin peak, \\%",
+                                  "hedge cost, \\%"], rows)
+
+    first = other["liquidator_first_P|max"]
+    m["LiqFirstBad"] = f"{rate(f(first, 'bad_debt_per_loan_year'))}\\%"
+    m["LiqFirstLiq"] = thousands(f(first, "liquidations"))
+    pay, recv = other["funding_pay20_P|max"], other["funding_recv16_P|max"]
+    m["FundingPayCost"] = pct(f(pay, "hedge_cost_per_loan_year"), 1)
+    m["FundingRecvCost"] = pct(f(recv, "hedge_cost_per_loan_year"), 2)
+    down = other["keeper_down_bad_weeks_P|max"]
+    m["KeeperDownBad"] = f"{rate(f(down, 'bad_debt_per_loan_year'))}\\%"
+    m["KeeperDownWorst"] = usd(f(down, "worst_usd"))
+    reopen = other["shrink_at_reopenings_P|max"]
+    m["ReopenBad"] = f"{rate(f(reopen, 'bad_debt_per_loan_year'))}\\%"
+    m["ReopenHedgedShare"] = pct(f(reopen, "hedged_closes") / book_closes, 1)
+    m["NBadWeeks"] = len(meta["bad_weeks"])
+
+    nights, summary = d["nights"], d["intraday"]
     m["NIntradayNights"] = thousands(len(nights))
     m["IntradayDailyLosses"] = thousands(sum(f(r, "daily_grid_losses") for r in summary))
     m["IntradayPathLosses"] = thousands(sum(f(r, "path_losses") for r in summary))
     if sum(f(r, "nights") for r in summary) != len(nights):
         raise GenerationError("intraday summary and nights disagree")
-    m["NBadWeeks"] = len(meta["bad_weeks"])
-
-    hti = other["hedge_to_init_C|max"]
-    m["HedgeInitBad"] = pct(f(hti, "bad_debt_per_loan_year"))
-    m["HedgeInitCost"] = pct(f(hti, "hedge_cost_per_loan_year"), 2)
-    m["HedgeInitPreDark"] = thousands(f(hti, "pre_dark_sales"))
-    pay = other["funding_pay20_C|max"]
-    recv = other["funding_recv16_C|max"]
-    m["FundingPayCost"] = pct(f(pay, "hedge_cost_per_loan_year"), 2)
-    m["FundingRecvCost"] = pct(f(recv, "hedge_cost_per_loan_year"), 2)
-    down = other["keeper_down_bad_weeks_C|max"]
-    m["KeeperDownBad"] = pct(f(down, "bad_debt_per_loan_year"), 2)
-    m["KeeperDownWorst"] = usd(f(down, "worst_usd"))
 
     # Episodes: bad debt and collateral kept per regime, summed over the accounts of an episode.
-    short_names = {
-        "weekend 2020-03-13 to 16": "weekend of 13--16 Mar 2020",
-        "largest earnings down gap: META 2022-10-27": "META earnings, 27 Oct 2022",
-        "largest earnings up gap: NVDA 2023-05-25": "NVDA earnings, 25 May 2023",
-        "largest single-name weekend/holiday down gap: TSLA 2020-09-08": "TSLA Labor Day, 8 Sep 2020",
-        "largest Friday-to-Monday down gap: NVDA 2024-08-05": "NVDA weekend, 5 Aug 2024",
-        "NVDA +33% open of 2026-11-23": "NVDA weekend, 23 Nov 2026",
-        "synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16": "synthetic, 1.5\\texttimes{} worst gap",
-    }
-    regimes = ("A_class", "B", "C", "C_keeper_missed")
     order: list[str] = []
     agg: dict[tuple[str, str], list[float]] = {}
-    for r in episodes:
-        if r["label"] not in regimes:
-            continue  # the counterfactual carry short is discussed in the text, not tabulated
+    for r in d["episodes"]:
+        if r["label"] not in EPISODE_REGIMES + ("C_prog_relief",):
+            continue  # the counterfactual carry short is discussed in docs/backtest.md, not here
         episode = r["episode"]
-        if episode not in short_names:
+        if episode not in EPISODE_NAMES:
             raise GenerationError(f"unknown episode {episode!r}")
         if episode not in order:
             order.append(episode)
@@ -738,28 +1057,36 @@ def backtest_outputs(m: Macros) -> dict[str, str]:
         cur[0] += f(r, "bad_debt_usd")
         cur[1] += f(r, "collateral_after_open_close_usd")
         cur[2] += 1
+    for episode in order:
+        same = all(math.isclose(a, b, rel_tol=0, abs_tol=1e-6)
+                   for a, b in zip(agg[(episode, "C_prog")], agg[(episode, "C_prog_relief")]))
+        require(same, f"C and C_relief are identical in every named episode ({episode})")
     rows = []
     for episode in order:
-        n = int(agg[(episode, "C")][2])
-        line = [short_names[episode] + (f" ({n} accounts)" if n > 1 else "")]
-        for reg in regimes:
+        n = int(agg[(episode, "C_prog")][2])
+        line = [EPISODE_NAMES[episode] + (f" ({n} accounts)" if n > 1 else "")]
+        for reg in EPISODE_REGIMES:
             bad, kept, _ = agg[(episode, reg)]
             line.append(f"{usd(bad)} / {usd(kept)}")
         rows.append(line)
-    episodes_tab = table("lrrrr", ["episode", "A, flat", "B", "C", "C, keeper missed"], rows)
-    gaps = {(r["episode"], r["account"]): f(r, "gap") for r in episodes}
-    m["MetaGap"] = f"{gaps[('largest earnings down gap: META 2022-10-27', 'METAx')] * 100:+.1f}\\%"
+    episodes_tab = table("lrrrrr", ["episode", "A, flat", "B", "C\\textsubscript{maint}", "C",
+                                    "C, keeper missed"], rows)
+    gaps = {(r["episode"], r["account"]): f(r, "gap") for r in d["episodes"]}
+    m["MetaGap"] = f"{gaps[(EPISODE_META, 'METAx')] * 100:+.1f}\\%"
     m["NvdaGap"] = f"{gaps[('NVDA +33% open of 2026-11-23', 'NVDAx')] * 100:+.0f}\\%"
-    meta = "largest earnings down gap: META 2022-10-27"
-    m["MetaKeptC"] = usd(agg[(meta, "C")][1])
-    m["MetaKeptB"] = usd(agg[(meta, "B")][1])
-    m["MetaBadA"] = usd(agg[(meta, "A_class")][0])
-    synthetic = "synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16"
-    m["SynthBadA"] = usd(agg[(synthetic, "A_class")][0])
-    m["SynthBadB"] = usd(agg[(synthetic, "B")][0])
-    m["SynthBadC"] = usd(agg[(synthetic, "C")][0])
+    m["MetaKeptC"] = usd(agg[(EPISODE_META, "C_prog")][1])
+    m["MetaKeptB"] = usd(agg[(EPISODE_META, "B")][1])
+    m["MetaBadA"] = usd(agg[(EPISODE_META, "A")][0])
+    require(agg[(EPISODE_META, "C_prog")][0] == 0, "on META's earnings night C has no bad debt")
+    m["SynthBadA"] = usd(agg[(EPISODE_SYNTHETIC, "A")][0])
+    m["SynthBadB"] = usd(agg[(EPISODE_SYNTHETIC, "B")][0])
+    m["SynthBadC"] = usd(agg[(EPISODE_SYNTHETIC, "C_prog")][0])
+    require(agg[(EPISODE_SYNTHETIC, "C_prog")][0] > max(agg[(EPISODE_SYNTHETIC, "A")][0],
+                                                        agg[(EPISODE_SYNTHETIC, "B")][0]),
+            "on the synthetic weekend C loses more than A and B")
     return {"tab_backtest.tex": headline, "tab_differences.tex": differences, "tab_keeper.tex": keeper_tab,
-            "tab_kappa.tex": kappa_tab, "tab_episodes.tex": episodes_tab}
+            "tab_kappa.tex": kappa_tab, "tab_episodes.tex": episodes_tab, "tab_relief.tex": relief_tab,
+            "tab_weekend.tex": weekend_tab, "tab_sigma.tex": sigma_tab, "tab_pool.tex": pool_tab}
 
 
 def input_manifest() -> str:
@@ -781,7 +1108,7 @@ def generate() -> dict[str, str]:
     files: dict[str, str] = {}
     files.update(calibration_outputs(params, derived, m))
     files.update(data_outputs(m))
-    files.update(backtest_outputs(m))
+    files.update(backtest_outputs(m, params))
     files["numbers.tex"] = m.render()
     files["inputs.sha256"] = input_manifest()
     return files
