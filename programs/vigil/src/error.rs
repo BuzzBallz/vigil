@@ -254,6 +254,19 @@ pub enum VigilError {
     LiquidationAboveCap,
     #[msg("Liquidation would lower health")]
     LiquidationLowersHealth,
+    // Added with the atomic unwind (P15), 2026-12-03. Append only.
+    #[msg("begin_unwind must be a top-level instruction")]
+    UnwindNotTopLevel,
+    #[msg("begin_unwind needs the instructions sysvar and a later end_unwind for this account")]
+    UnwindEndMissing,
+    #[msg("begin_unwind refuses a transaction that carries a sweep")]
+    UnwindWithSweep,
+    #[msg("The write-off must be a top-level instruction")]
+    WriteOffNotTopLevel,
+    #[msg("Hedge account holds a position or an order")]
+    HedgeAccountNotFlat,
+    #[msg("Signer is not the margin account's owner")]
+    NotMarginOwner,
 }
 
 impl From<crate::sessions::SessionError> for VigilError {

@@ -21,6 +21,12 @@ Rules the tables show:
   trader index lists.
 - `borrow` does not read `owner_usdc`: any account fits there (the builders pass the owner).
 - `view_collateral` takes the pairs only; `view_health` the pairs then both lists, read-only.
+- `begin_unwind` takes `withdraw_collateral`'s accounts then, as remaining account 0, the
+  instructions sysvar; `end_unwind` takes `view_health`'s accounts, pairs and lists, and must
+  come later in the same transaction, for the same margin account (its account 1); no
+  top-level `sweep` may sit anywhere in that transaction.
+- `withdraw_from_hedge` takes `rebalance_hedge`'s accounts (the owner as `caller`, the owner's
+  USDC account as `caller_usdc`, any listed asset), then only the two lists.
 - Compute units below are LiteSVM's on the fixture. `rebalance_hedge` needs more than the
   default 200,000 per instruction: set a budget first. On mainnet each health read also pays
   Phoenix's margin view (7.5k units with no position in the hedge account, up to 110k with six;
@@ -28,7 +34,7 @@ Rules the tables show:
 
 ## borrower_and_weekend_hedge — view_collateral (budget first, view last)
 
-Signer and fee payer: `desk-user`. Vigil compute units: 50398. Args: `{}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 50479. Args: `{}`.
 
 Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `02801a0600`.
 
@@ -45,7 +51,7 @@ Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `
 
 ## borrower_and_weekend_hedge — borrow
 
-Signer and fee payer: `desk-user`. Vigil compute units: 135766. Args: `{"amount":11500000000}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 135849. Args: `{"amount":11500000000}`.
 
 `borrow`, data `e4fd83cacf745912001374ad02000000`
 
@@ -83,7 +89,7 @@ Signer and fee payer: `desk-user`. Vigil compute units: 135766. Args: `{"amount"
 
 ## borrower_and_weekend_hedge — view_health (budget first, view last)
 
-Signer and fee payer: `desk-user`. Vigil compute units: 71926. Args: `{"session_override":null}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 72006. Args: `{"session_override":null}`.
 
 Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `02c05c1500`.
 
@@ -106,7 +112,7 @@ Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `
 
 ## borrower_and_weekend_hedge — repay from the wallet
 
-Signer and fee payer: `desk-user`. Vigil compute units: 39410. Args: `{"amount":100000000,"source":"Wallet"}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 39490. Args: `{"amount":100000000,"source":"Wallet"}`.
 
 `repay`, data `ea674352d0eadba600e1f5050000000000`
 
@@ -140,7 +146,7 @@ Signer and fee payer: `desk-user`. Vigil compute units: 39410. Args: `{"amount":
 
 ## borrower_and_weekend_hedge — repay from the trading account
 
-Signer and fee payer: `desk-user`. Vigil compute units: 95419. Args: `{"amount":50000000,"source":"TradeAccount"}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 95499. Args: `{"amount":50000000,"source":"TradeAccount"}`.
 
 `repay`, data `ea674352d0eadba680f0fa020000000001`
 
@@ -176,7 +182,7 @@ Signer and fee payer: `desk-user`. Vigil compute units: 95419. Args: `{"amount":
 
 ## borrower_and_weekend_hedge — withdraw_from_trade
 
-Signer and fee payer: `desk-user`. Vigil compute units: 149867. Args: `{"amount":100000000}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 149947. Args: `{"amount":100000000}`.
 
 `withdraw_from_trade`, data `027b9bd71ef6128800e1f50500000000`
 
@@ -214,7 +220,7 @@ Signer and fee payer: `desk-user`. Vigil compute units: 149867. Args: `{"amount"
 
 ## borrower_and_weekend_hedge — rebalance_hedge by a keeper (PRE window, Friday 19:50 ET)
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 331109. Args: `{"caller":"3yFRoDuMNLCinEv3cS87ZkhcBWNp5CVPSwwDiCmFXVzz"}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 331189. Args: `{"caller":"3yFRoDuMNLCinEv3cS87ZkhcBWNp5CVPSwwDiCmFXVzz"}`.
 
 Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `02c0270900`.
 
@@ -259,7 +265,7 @@ Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `
 
 ## borrower_and_weekend_hedge — view_collateral after the hedge
 
-Signer and fee payer: `desk-user`. Vigil compute units: 51079. Args: `{}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 51160. Args: `{}`.
 
 Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `02801a0600`.
 
@@ -276,7 +282,7 @@ Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `
 
 ## recovery — sweep step A: revoke the delegate
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 99022. Args: `{"market":null}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 99142. Args: `{"market":null}`.
 
 `sweep`, data `2817eaaf0e3d9ab100`
 
@@ -314,7 +320,7 @@ Signer and fee payer: `desk-keeper`. Vigil compute units: 99022. Args: `{"market
 
 ## recovery — sweep step B on SOL: close the long reduce-only
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 140239. Args: `{"market":2}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 140359. Args: `{"market":2}`.
 
 `sweep`, data `2817eaaf0e3d9ab10102000000`
 
@@ -352,7 +358,7 @@ Signer and fee payer: `desk-keeper`. Vigil compute units: 140239. Args: `{"marke
 
 ## recovery — sweep step C: the trading account's cash to the debt
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 110857. Args: `{"market":null}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 110977. Args: `{"market":null}`.
 
 `sweep`, data `2817eaaf0e3d9ab100`
 
@@ -390,7 +396,7 @@ Signer and fee payer: `desk-keeper`. Vigil compute units: 110857. Args: `{"marke
 
 ## recovery — liquidate (OPEN), 1,000 USDC repaid
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 139976. Args: `{"repay_amount":1000000000}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 140096. Args: `{"repay_amount":1000000000}`.
 
 `liquidate`, data `dfb3e27d302e274a00ca9a3b00000000`
 
@@ -418,4 +424,124 @@ Signer and fee payer: `desk-keeper`. Vigil compute units: 139976. Args: `{"repay
 | 19 | `position[0].mint (TSLAx)` | remaining |  |  | `XsDo…HzoB` |
 | 20 | `global_trader_index[0]` | remaining |  |  | `HCrP…T3HK` |
 | 21 | `active_trader_buffer[0]` | remaining |  |  | `2U32…YJok` |
+
+## unwind — unwind: budget, begin_unwind, swap (two transfers), repay, end_unwind
+
+Signer and fee payer: `desk-user`. Vigil compute units: 69359. Args: `{"begin_unwind.amount":2000000000,"repay.amount":2871000000,"repay.source":"Wallet"}`.
+
+Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `02c05c1500`.
+
+`begin_unwind`, data `36068a839b2a8a6d0094357700000000`
+
+| # | account | kind | signer | writable | address |
+|---|---|---|---|---|---|
+| 0 | `owner` | declared | yes |  | `QAVY…WV9q` |
+| 1 | `pool` | declared |  |  | `D8HJ…3qwB` |
+| 2 | `margin_account` | declared |  | yes | `6MJ6…biGr` |
+| 3 | `asset` | declared |  | yes | `6jeC…kTDN` |
+| 4 | `mint` | declared |  |  | `XsDo…HzoB` |
+| 5 | `destination` | declared |  | yes | `BM1A…49ZB` |
+| 6 | `escrow` | declared |  | yes | `BEue…LGek` |
+| 7 | `token_program` | declared |  |  | `Toke…xuEb` |
+| 8 | `phoenix.perp_asset_map` | declared |  |  | `2yLi…Xt67` |
+| 9 | `phoenix.phoenix_global_config` | declared |  |  | `2zsk…qtUZ` |
+| 10 | `phoenix.phoenix_program` | declared |  |  | `Etrn…jWih` |
+| 11 | `health.calendar` | declared |  |  | `HQL4…PcXx` |
+| 12 | `health.hedge_trader` | declared |  |  | `8NHb…sqvw` |
+| 13 | `health.hawkeye_program` | declared |  |  | `RiSe…pgQj` |
+| 14 | `instructions_sysvar` | remaining |  |  | `Sysv…1111` |
+
+Instruction to `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb` (not Vigil), data `0c009435770000000008`.
+
+Instruction to `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` (not Vigil), data `03c0fb1fab00000000`.
+
+`repay`, data `ea674352d0eadba6c0fb1fab0000000000`
+
+| # | account | kind | signer | writable | address |
+|---|---|---|---|---|---|
+| 0 | `owner` | declared | yes |  | `QAVY…WV9q` |
+| 1 | `pool` | declared |  | yes | `D8HJ…3qwB` |
+| 2 | `margin_account` | declared |  | yes | `6MJ6…biGr` |
+| 3 | `allowed` | declared |  |  | `AbmS…fSNf` |
+| 4 | `trade_authority` | declared |  |  | `5px2…SB3q` |
+| 5 | `owner_usdc` | declared |  | yes | `53ow…2eeq` |
+| 6 | `cash.usdc_mint` | declared |  |  | `CN3t…11vT` |
+| 7 | `cash.phusd_mint` | declared |  | yes | `3Jht…2Bfz` |
+| 8 | `cash.usdc_vault` | declared |  | yes | `B7Gs…qwvC` |
+| 9 | `cash.phusd_transit` | declared |  | yes | `8rEL…CGE6` |
+| 10 | `cash.trade_phusd` | declared |  | yes | `4nkq…pcFb` |
+| 11 | `cash.trade_trader` | declared |  | yes | `9g4v…XzAp` |
+| 12 | `cash.ember_program` | declared |  |  | `EMBE…M5qy` |
+| 13 | `cash.ember_state` | declared |  |  | `6ur7…zbRz` |
+| 14 | `cash.ember_vault` | declared |  | yes | `FKcE…LUkq` |
+| 15 | `cash.phoenix_program` | declared |  |  | `Etrn…jWih` |
+| 16 | `cash.phoenix_log_authority` | declared |  |  | `Gdxf…WShS` |
+| 17 | `cash.phoenix_global_config` | declared |  | yes | `2zsk…qtUZ` |
+| 18 | `cash.phoenix_global_vault` | declared |  | yes | `99DG…wRnz` |
+| 19 | `cash.perp_asset_map` | declared |  | yes | `2yLi…Xt67` |
+| 20 | `cash.withdraw_queue` | declared |  | yes | `E2Pd…CDbT` |
+| 21 | `cash.token_program` | declared |  |  | `Toke…Q5DA` |
+| 22 | `health.calendar` | declared |  |  | `HQL4…PcXx` |
+| 23 | `health.hedge_trader` | declared |  |  | `8NHb…sqvw` |
+| 24 | `health.hawkeye_program` | declared |  |  | `RiSe…pgQj` |
+
+`end_unwind`, data `40bd304c5e6f9756`
+
+| # | account | kind | signer | writable | address |
+|---|---|---|---|---|---|
+| 0 | `pool` | declared |  |  | `D8HJ…3qwB` |
+| 1 | `margin_account` | declared |  |  | `6MJ6…biGr` |
+| 2 | `phoenix.perp_asset_map` | declared |  |  | `2yLi…Xt67` |
+| 3 | `phoenix.phoenix_global_config` | declared |  |  | `2zsk…qtUZ` |
+| 4 | `phoenix.phoenix_program` | declared |  |  | `Etrn…jWih` |
+| 5 | `health.calendar` | declared |  |  | `HQL4…PcXx` |
+| 6 | `health.hedge_trader` | declared |  |  | `8NHb…sqvw` |
+| 7 | `health.hawkeye_program` | declared |  |  | `RiSe…pgQj` |
+| 8 | `position[0].asset (TSLAx)` | remaining |  |  | `6jeC…kTDN` |
+| 9 | `position[0].mint (TSLAx)` | remaining |  |  | `XsDo…HzoB` |
+| 10 | `global_trader_index[0]` | remaining |  |  | `HCrP…T3HK` |
+| 11 | `active_trader_buffer[0]` | remaining |  |  | `2U32…YJok` |
+
+## hedge_cash — withdraw_from_hedge (budget first)
+
+Signer and fee payer: `desk-user`. Vigil compute units: 125460. Args: `{}`.
+
+Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `02c05c1500`.
+
+`withdraw_from_hedge`, data `38ab0bc2d06e828e`
+
+| # | account | kind | signer | writable | address |
+|---|---|---|---|---|---|
+| 0 | `caller` | declared | yes | yes | `QAVY…WV9q` |
+| 1 | `pool` | declared |  | yes | `D8HJ…3qwB` |
+| 2 | `margin_account` | declared |  | yes | `6MJ6…biGr` |
+| 3 | `asset` | declared |  |  | `6jeC…kTDN` |
+| 4 | `mint` | declared |  |  | `XsDo…HzoB` |
+| 5 | `hedge_authority` | declared |  |  | `6emC…bJ5n` |
+| 6 | `hedge_trader` | declared |  | yes | `8NHb…sqvw` |
+| 7 | `hedge_phusd` | declared |  | yes | `8ECX…CrYA` |
+| 8 | `orderbook` | declared |  | yes | `CByK…JgAD` |
+| 9 | `spline_collection` | declared |  | yes | `4NQq…iYsn` |
+| 10 | `caller_usdc` | declared |  | yes | `53ow…2eeq` |
+| 11 | `cash.usdc_mint` | declared |  |  | `CN3t…11vT` |
+| 12 | `cash.phusd_mint` | declared |  | yes | `3Jht…2Bfz` |
+| 13 | `cash.usdc_vault` | declared |  | yes | `B7Gs…qwvC` |
+| 14 | `cash.phusd_transit` | declared |  | yes | `8rEL…CGE6` |
+| 15 | `cash.trade_phusd` | declared |  | yes | `4nkq…pcFb` |
+| 16 | `cash.trade_trader` | declared |  | yes | `9g4v…XzAp` |
+| 17 | `cash.ember_program` | declared |  |  | `EMBE…M5qy` |
+| 18 | `cash.ember_state` | declared |  |  | `6ur7…zbRz` |
+| 19 | `cash.ember_vault` | declared |  | yes | `FKcE…LUkq` |
+| 20 | `cash.phoenix_program` | declared |  |  | `Etrn…jWih` |
+| 21 | `cash.phoenix_log_authority` | declared |  |  | `Gdxf…WShS` |
+| 22 | `cash.phoenix_global_config` | declared |  | yes | `2zsk…qtUZ` |
+| 23 | `cash.phoenix_global_vault` | declared |  | yes | `99DG…wRnz` |
+| 24 | `cash.perp_asset_map` | declared |  | yes | `2yLi…Xt67` |
+| 25 | `cash.withdraw_queue` | declared |  | yes | `E2Pd…CDbT` |
+| 26 | `cash.token_program` | declared |  |  | `Toke…Q5DA` |
+| 27 | `calendar` | declared |  |  | `HQL4…PcXx` |
+| 28 | `hawkeye_program` | declared |  |  | `RiSe…pgQj` |
+| 29 | `system_program` | declared |  |  | `1111…1111` |
+| 30 | `global_trader_index[0]` | remaining |  | yes | `HCrP…T3HK` |
+| 31 | `active_trader_buffer[0]` | remaining |  | yes | `2U32…YJok` |
 

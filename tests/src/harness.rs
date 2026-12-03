@@ -841,3 +841,33 @@ pub fn program_compute_units(logs: &[String], program_id: &Pubkey) -> u64 {
 pub fn logs_contain(logs: &[String], needle: &str) -> bool {
     logs.iter().any(|line| line.contains(needle))
 }
+
+/// How to build the test-only CPI forwarder (`tests/cpi-forwarder`).
+pub const CPI_FORWARDER_BUILD: &str =
+    "scripts/build-programs.sh (or: cargo build-sbf --manifest-path tests/cpi-forwarder/Cargo.toml)";
+
+/// `target/deploy/vigil_cpi_forwarder.so`, the artifact `tests/unwind.rs` loads.
+pub fn cpi_forwarder_path() -> PathBuf {
+    repo_root().join("target/deploy/vigil_cpi_forwarder.so")
+}
+
+/// `Ok` when the forwarder at `path` exists and is newer than its sources;
+/// otherwise the reason and the command that fixes it.
+pub fn check_cpi_forwarder(path: &Path) -> Result<(), String> {
+    let built = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .map_err(|error| {
+            format!(
+                "CPI forwarder not found at {} ({error}). Build it: {CPI_FORWARDER_BUILD}",
+                path.display()
+            )
+        })?;
+    match source_newer_than(built, &[repo_root().join("tests/cpi-forwarder/src")]) {
+        Some(newer) => Err(format!(
+            "{} is older than {}. Rebuild it: {CPI_FORWARDER_BUILD}",
+            path.display(),
+            newer.display()
+        )),
+        None => Ok(()),
+    }
+}

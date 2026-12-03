@@ -223,6 +223,28 @@ pub mod vigil {
         instructions::collateral::handle_withdraw_collateral(ctx, amount)
     }
 
+    // -- Atomic unwind (P15) ------------------------------------------------------
+
+    /// Owner: `withdraw_collateral` with its health check deferred to an
+    /// `end_unwind` for the same margin account later in the same
+    /// transaction (read from the instructions sysvar). Top-level only; no
+    /// top-level `sweep` anywhere in the transaction. Accounts as
+    /// `withdraw_collateral`; remaining account 0: the instructions sysvar.
+    pub fn begin_unwind<'info>(
+        ctx: Context<'info, WithdrawCollateral<'info>>,
+        amount: u64,
+    ) -> Result<()> {
+        instructions::collateral::handle_begin_unwind(ctx, amount)
+    }
+
+    /// Anyone (no signer, read-only): with debt owed, `C_init + E >= D` now,
+    /// or the transaction fails. Remaining accounts (read with debt only):
+    /// `(asset, mint)` pairs of the non-empty positions, then GTI list then
+    /// ATB list.
+    pub fn end_unwind<'info>(ctx: Context<'info, ViewHealth<'info>>) -> Result<()> {
+        instructions::collateral::handle_end_unwind(ctx)
+    }
+
     // -- Valuation ----------------------------------------------------------
 
     /// Admin: an asset's valuation guards (mark-to-index deviation limit, band
@@ -347,6 +369,15 @@ pub mod vigil {
     /// Owner: the carry floor of the position of `asset`, bps of its value.
     pub fn set_hedge_floor(ctx: Context<SetHedgeFloor>, floor_bps: u16) -> Result<()> {
         instructions::rebalance_hedge::handle_set_hedge_floor(ctx, floor_bps)
+    }
+
+    /// Owner: the cash of a flat hedge account (no position, no order), as
+    /// much as Phoenix releases, to the debt first and the rest to the
+    /// owner's USDC account. Accounts as `rebalance_hedge` (the owner as
+    /// `caller`, the owner's USDC account as `caller_usdc`, any listed asset);
+    /// remaining accounts: GTI list then ATB list.
+    pub fn withdraw_from_hedge<'info>(ctx: Context<'info, RebalanceHedge<'info>>) -> Result<()> {
+        instructions::rebalance_hedge::handle_withdraw_from_hedge(ctx)
     }
 
     // -- Recovery (P09, P11) ------------------------------------------------------

@@ -400,3 +400,15 @@ pub struct Liquidated {
     pub initial_excess_before: i64,
     pub initial_excess_after: i64,
 }
+
+/// `withdraw_from_hedge`: the cash of a flat hedge account came out;
+/// `repaid` went to the debt, `to_owner` to the owner's USDC account.
+#[event]
+pub struct HedgeCashWithdrawn {
+    pub margin_account: Pubkey,
+    /// USDC that arrived in the pool's vault from the hedge account.
+    pub withdrawn: u64,
+    pub repaid: u64,
+    pub to_owner: u64,
+    pub debt_after: u64,
+}

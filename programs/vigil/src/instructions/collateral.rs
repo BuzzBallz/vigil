@@ -10,14 +10,29 @@
 //! The token CPIs are built by hand (`TransferChecked` = 12,
 //! `InitializeAccount3` = 18, `GetAccountDataSize` = 21): the instruction
 //! layouts are the same in both programs and no token crate is linked for them.
+//!
+//! Atomic unwind (P15): `begin_unwind(amount)` and `end_unwind()`, so that an
+//! owner with a debt and no USDC can sell escrowed shares and repay with the
+//! proceeds in one transaction. `begin_unwind` is `withdraw_collateral`
+//! (same accounts, same guards, same code) without the health check, with
+//! the instructions sysvar as remaining account 0; the check is deferred to `end_unwind`, which
+//! must come later in the same transaction for the same margin account and
+//! applies the check `withdraw_collateral` applies with debt. A transaction
+//! that unwinds may carry no top-level `sweep`, and the write-off refuses to
+//! run below the top level: no debt is written off where an unwind runs. The swap in
+//! between is the client's, on any venue. Nothing is stored: the pairing is
+//! read from the instructions sysvar. See `docs/unwind.md`.
 
 use anchor_lang::prelude::*;
-use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
+use anchor_lang::solana_program::instruction::{
+    get_stack_height, AccountMeta, Instruction, TRANSACTION_LEVEL_STACK_HEIGHT,
+};
 use anchor_lang::solana_program::program::{get_return_data, invoke, invoke_signed};
 use anchor_lang::system_program::{self, Allocate, Assign, CreateAccount, Transfer};
 
 use crate::constants::{
-    ALLOWED_SEED, ASSET_SEED, ESCROW_SEED, MARGIN_LAYOUT_VERSION, MARGIN_SEED, POOL_SEED,
+    ALLOWED_SEED, ASSET_SEED, ESCROW_SEED, INSTRUCTIONS_SYSVAR_ID, MARGIN_LAYOUT_VERSION,
+    MARGIN_SEED, POOL_SEED,
 };
 use crate::error::VigilError;
 use crate::events::{CollateralDeposited, CollateralWithdrawn};
@@ -442,6 +457,24 @@ fn corporate_action_open(asset: &Asset, mint: &AccountInfo, now: i64) -> Result<
     Ok(assessed.active)
 }
 
+/// `C_init + E ≥ D` (the borrowing measure) with `debt` owed, or
+/// `InitialHealthViolated`. Remaining accounts: one `(asset, mint)` pair per
+/// non-empty position in slot order, then Phoenix's GTI list then ATB list.
+fn require_initial<'info>(
+    pool: &Account<'info, Pool>,
+    margin: &MarginAccount,
+    phoenix: &PhoenixRead<'info>,
+    health: &HealthAccounts<'info>,
+    remaining: &[AccountInfo<'info>],
+    debt: u128,
+) -> Result<()> {
+    let debt = u64::try_from(debt).map_err(|_| error!(VigilError::MathOverflow))?;
+    let infos = phoenix.health_infos(health, remaining);
+    let (health, _) = evaluate(pool, &pool.key(), margin, &infos, debt, None, None, None)?;
+    require!(health.initial_ok(), VigilError::InitialHealthViolated);
+    Ok(())
+}
+
 /// Collateral leaves the escrow under the initial check (spec 4.3, rules of
 /// 2 Dec): with debt owed, the asset must be outside any corporate-action
 /// window and `C_init + E ≥ D` must hold **after** the withdrawal. With no
@@ -454,8 +487,121 @@ pub fn handle_withdraw_collateral<'info>(
     ctx: Context<'info, WithdrawCollateral<'info>>,
     amount: u64,
 ) -> Result<()> {
-    require!(amount > 0, VigilError::ZeroAmount);
+    let debt = release(ctx.accounts, amount, false)?;
+    if debt > 0 {
+        let accounts = &ctx.accounts;
+        require_initial(
+            &accounts.pool,
+            &accounts.margin_account,
+            &accounts.phoenix,
+            &accounts.health,
+            ctx.remaining_accounts,
+            debt,
+        )?;
+    }
+    Ok(())
+}
+
+/// `begin_unwind(amount)`: `withdraw_collateral` without its health check,
+/// which `end_unwind` makes at the end of the transaction instead. Refused
+/// unless the instruction is top-level (`UnwindNotTopLevel`) and an
+/// `end_unwind` of this program for the same margin account comes later in
+/// the transaction (`UnwindEndMissing`, also when remaining account 0 is not
+/// the instructions sysvar), and refused when any top-level instruction of
+/// the transaction is this program's `sweep` (`UnwindWithSweep`). With the
+/// write-off refused below the top level (`recovery::write_off`), no debt
+/// can be written off in a transaction that unwinds: `end_unwind` cannot be
+/// satisfied by a debt that vanished. Every other guard of
+/// `withdraw_collateral` applies, except the recovery state (a swept account
+/// may sell to repay). Accounts: those of
+/// `withdraw_collateral` (its `phoenix` and `health` groups are not read
+/// here; `end_unwind` reads the same ones); remaining account 0: the
+/// instructions sysvar.
+pub fn handle_begin_unwind<'info>(
+    ctx: Context<'info, WithdrawCollateral<'info>>,
+    amount: u64,
+) -> Result<()> {
+    require!(
+        get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT,
+        VigilError::UnwindNotTopLevel
+    );
+    let margin = ctx.accounts.margin_account.key();
+    let (ended, swept) = match ctx.remaining_accounts.first() {
+        Some(sysvar) if *sysvar.key == INSTRUCTIONS_SYSVAR_ID => {
+            scan_transaction(&sysvar.try_borrow_data()?, &margin).unwrap_or_default()
+        }
+        _ => (false, false),
+    };
+    require!(!swept, VigilError::UnwindWithSweep);
+    require!(ended, VigilError::UnwindEndMissing);
+    release(ctx.accounts, amount, true)?;
+    Ok(())
+}
+
+/// `end_unwind()`: no signer, nothing written; the check
+/// `withdraw_collateral` makes with debt owed, made now. With no debt it
+/// passes. Alone it is an assertion. Remaining accounts (read only with
+/// debt): one `(asset, mint)` pair per non-empty position, then Phoenix's GTI
+/// list then ATB list.
+pub fn handle_end_unwind<'info>(ctx: Context<'info, ViewHealth<'info>>) -> Result<()> {
     let accounts = &ctx.accounts;
+    let debt = accounts
+        .pool
+        .debt_of(&accounts.margin_account, Clock::get()?.unix_timestamp)?;
+    if debt > 0 {
+        require_initial(
+            &accounts.pool,
+            &accounts.margin_account,
+            &accounts.phoenix,
+            &accounts.health,
+            ctx.remaining_accounts,
+            debt,
+        )?;
+    }
+    Ok(())
+}
+
+/// The top-level instructions of the transaction, from the instructions
+/// sysvar: `(ended, swept)`, `ended` when one after the current one is an
+/// `end_unwind` of this program whose margin account (its account 1) is
+/// `margin`, `swept` when any of them is a `sweep` of this program. Layout:
+/// `u16` count, one `u16` offset per instruction, each instruction `u16`
+/// account count, per account a flag byte and a key, the program id, `u16`
+/// data length, the data; the current index in the last two bytes. `None`
+/// on a layout that does not parse.
+fn scan_transaction(data: &[u8], margin: &Pubkey) -> Option<(bool, bool)> {
+    let u16_at = |at: usize| {
+        data.get(at..at.checked_add(2)?)
+            .map(|b| usize::from(u16::from_le_bytes([b[0], b[1]])))
+    };
+    let count = u16_at(0)?;
+    let current = u16_at(data.len().checked_sub(2)?)?;
+    let (mut ended, mut swept) = (false, false);
+    for i in 0..count {
+        let start = u16_at(2 + 2 * i)?;
+        let accounts = u16_at(start)?;
+        let program = start + 2 + 33 * accounts;
+        let len = u16_at(program + 32)?;
+        let ix = data.get(program + 34..program + 34 + len)?;
+        if data.get(program..program + 32)? != crate::ID.as_ref() {
+            continue;
+        }
+        swept |= ix.starts_with(crate::instruction::Sweep::DISCRIMINATOR);
+        ended |= i > current
+            && accounts >= 2
+            && ix.starts_with(crate::instruction::EndUnwind::DISCRIMINATOR)
+            && data.get(start + 36..start + 68)? == margin.as_ref();
+    }
+    Some((ended, swept))
+}
+
+/// What `withdraw_collateral` and `begin_unwind` share: the collateral out
+/// of the escrow with every guard but the health check. Returns the debt
+/// owed now (accrued, rounded up); with debt the caller checks health
+/// (`withdraw_collateral` now, `end_unwind` later). With `unwind`, the
+/// recovery state is not checked (see [`handle_begin_unwind`]).
+fn release(accounts: &mut WithdrawCollateral, amount: u64, unwind: bool) -> Result<u128> {
+    require!(amount > 0, VigilError::ZeroAmount);
     let margin = &accounts.margin_account;
     require!(
         margin.layout_version == MARGIN_LAYOUT_VERSION,
@@ -513,12 +659,12 @@ pub fn handle_withdraw_collateral<'info>(
         &[margin_seeds],
     )?;
 
-    let asset = &mut ctx.accounts.asset;
+    let asset = &mut accounts.asset;
     asset.total_escrowed_raw = asset
         .total_escrowed_raw
         .checked_sub(amount)
         .ok_or(VigilError::MathOverflow)?;
-    let margin = &mut ctx.accounts.margin_account;
+    let margin = &mut accounts.margin_account;
     if remaining == 0 {
         margin.hedge_floor_bps[slot] = 0;
     }
@@ -531,33 +677,17 @@ pub fn handle_withdraw_collateral<'info>(
         }
     };
 
-    let accounts = &ctx.accounts;
     let now = Clock::get()?.unix_timestamp;
     let debt = accounts.pool.debt_of(&accounts.margin_account, now)?;
     if debt > 0 {
         require!(
-            accounts.margin_account.recovery == RecoveryState::Active,
+            unwind || accounts.margin_account.recovery == RecoveryState::Active,
             VigilError::AccountInRecovery
         );
         require!(
             !corporate_action_open(&accounts.asset, accounts.mint.as_ref(), now)?,
             VigilError::CorporateActionWithdrawalBlocked
         );
-        let debt = u64::try_from(debt).map_err(|_| error!(VigilError::MathOverflow))?;
-        let infos = accounts
-            .phoenix
-            .health_infos(&accounts.health, ctx.remaining_accounts);
-        let (health, _) = evaluate(
-            &accounts.pool,
-            &accounts.pool.key(),
-            &accounts.margin_account,
-            &infos,
-            debt,
-            None,
-            None,
-            None,
-        )?;
-        require!(health.initial_ok(), VigilError::InitialHealthViolated);
     }
     emit!(CollateralWithdrawn {
         margin_account: margin_key,
@@ -565,5 +695,5 @@ pub fn handle_withdraw_collateral<'info>(
         amount,
         position: remaining,
     });
-    Ok(())
+    Ok(debt)
 }

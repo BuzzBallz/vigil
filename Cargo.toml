@@ -3,6 +3,7 @@ members = [
     "crates/phoenix-cpi",
     "programs/vigil",
     "tests",
+    "tests/cpi-forwarder",
     "tools/vigil-cli",
     "tools/vigil-ix",
 ]

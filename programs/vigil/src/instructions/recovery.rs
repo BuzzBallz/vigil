@@ -29,7 +29,10 @@
 //!   by `rebalance_hedge` leaves nothing withdrawable that the debt could
 //!   take; the threshold covers what becomes withdrawable later and what a
 //!   withdrawal fee would eat): `Pool::write_off_debt`
-//!   (reserve first, then lenders). Anything else is `NothingToSweep` or
+//!   (reserve first, then lenders), **at the top level of the transaction
+//!   only** (`WriteOffNotTopLevel`, 3 Dec: `begin_unwind` refuses a
+//!   transaction with a top-level `sweep`, so no debt is written off where
+//!   an unwind runs). Anything else is `NothingToSweep` or
 //!   `WriteOffNotAllowed`.
 //!
 //! **`restore_delegate`** (owner, `OwnerCash` accounts): allowed in
@@ -43,6 +46,7 @@
 //! for `sweep`, read-only enough for the other two).
 
 use anchor_lang::prelude::*;
+use anchor_lang::solana_program::instruction::{get_stack_height, TRANSACTION_LEVEL_STACK_HEIGHT};
 use anchor_spl::token::Token;
 use phoenix_cpi::ix::{IocOrder, SelfTradeBehavior, Side};
 use phoenix_cpi::{
@@ -470,6 +474,12 @@ fn write_off<'info>(
     now: i64,
 ) -> Result<()> {
     require!(debt > 0, VigilError::NothingToSweep);
+    // Top level only: with `begin_unwind` refusing a top-level `sweep` in its
+    // transaction, no debt is written off in a transaction that unwinds.
+    require!(
+        get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT,
+        VigilError::WriteOffNotTopLevel
+    );
     require!(
         position_count(&accounts.margin_account) == 0,
         VigilError::WriteOffNotAllowed

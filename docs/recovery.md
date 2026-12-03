@@ -1,5 +1,9 @@
 # Recovery: `sweep`, `restore_delegate`, `liquidate` (P09, P11)
 
+**Addendum, 2026-12-03 (atomic unwind, `docs/unwind.md`): a keeper must call the write-off at the
+top level of its transaction**; reached by CPI it is refused with 6122 `WriteOffNotTopLevel`
+[E, `tests/unwind.rs::a_write_off_runs_only_at_the_top_level`]. Steps A, B and C are unchanged.
+
 ## Addendum, 2026-12-02 about 15:40 Paris: `liquidate` no longer needs a sweep
 
 - **Defect.** As first built, `liquidate` required a swept or never-linked account, and `sweep`

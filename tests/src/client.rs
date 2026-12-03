@@ -476,3 +476,52 @@ pub fn set_lending_params(
 ) -> Instruction {
     vigil_ix::set_lending_params(&world.network(), admin, params)
 }
+
+// ---------------------------------------------------------------------------
+// Atomic unwind (P15).
+// ---------------------------------------------------------------------------
+
+pub use vigil_ix::{UnwindPlan, INSTRUCTIONS_SYSVAR_ID};
+
+/// `begin_unwind(amount)`: `withdraw_collateral`'s accounts, then the
+/// instructions sysvar.
+pub fn begin_unwind(
+    world: &World,
+    owner: &Pubkey,
+    mint: &Pubkey,
+    token_program: &Pubkey,
+    destination: &Pubkey,
+    amount: u64,
+) -> Instruction {
+    vigil_ix::begin_unwind(
+        &world.network(),
+        owner,
+        mint,
+        token_program,
+        destination,
+        amount,
+    )
+}
+
+/// `end_unwind()`: `held_after` are the non-empty positions at that point.
+pub fn end_unwind(world: &World, owner: &Pubkey, held_after: &[Pubkey]) -> Instruction {
+    vigil_ix::end_unwind(&world.network(), owner, held_after)
+}
+
+/// The composed unwind ([`vigil_ix::unwind`]).
+pub fn unwind(world: &World, plan: &UnwindPlan, swap: Vec<Instruction>) -> Vec<Instruction> {
+    vigil_ix::unwind(&world.network(), plan, swap)
+}
+
+/// `withdraw_from_hedge()` of `owner`, naming the asset of `mint` (any
+/// listed asset; its perp link is read from the world).
+pub fn withdraw_from_hedge(
+    world: &World,
+    owner: &Pubkey,
+    owner_usdc: &Pubkey,
+    mint: &Pubkey,
+) -> Instruction {
+    let asset = asset_address(&pool_of(world), mint);
+    let perp = read_account::<vigil::state::Asset>(world, &asset).perp;
+    vigil_ix::withdraw_from_hedge(&world.network(), owner, owner_usdc, mint, &perp)
+}

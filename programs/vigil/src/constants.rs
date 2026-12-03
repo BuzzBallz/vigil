@@ -182,3 +182,12 @@ pub const TAKER_FEE_ALLOWANCE_BPS: u32 = 10;
 /// (`hedge::release_all`). `sweep`'s write-off also reads it: a hedge account
 /// with less than this (1 USDC) withdrawable no longer blocks a write-off.
 pub const MIN_MARGIN_RETURN: u64 = 1_000_000;
+
+// ---------------------------------------------------------------------------
+// Atomic unwind (P15), added 2026-12-03. Rules: `instructions::collateral`,
+// docs/unwind.md.
+// ---------------------------------------------------------------------------
+
+/// The instructions sysvar, which `begin_unwind` reads to find its `end_unwind`.
+pub const INSTRUCTIONS_SYSVAR_ID: anchor_lang::prelude::Pubkey =
+    anchor_lang::pubkey!("Sysvar1nstructions1111111111111111111111111");
