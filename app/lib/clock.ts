@@ -14,6 +14,7 @@ import { toWeights } from "./weights.ts";
 export interface ClockAsset {
   readonly mint: string;
   readonly token: string;
+  readonly issuer: string;
   readonly weights: Asset["weights"];
   /** Where the weights were read. */
   readonly source: "chain" | "risk-params";
@@ -43,7 +44,7 @@ function repositoryCalendar(): Calendar {
 
 const listed = riskParams.hashed.assets.flatMap((asset) =>
   asset.listed === "true" && asset.weight_table !== undefined
-    ? [{ mint: asset.mint, token: asset.token, table: asset.weight_table }]
+    ? [{ mint: asset.mint, token: asset.token, issuer: asset.issuer, table: asset.weight_table }]
     : [],
 );
 
@@ -56,9 +57,10 @@ async function read(): Promise<ClockSource> {
       calendar: repositoryCalendar(),
       calendarSource: "repository",
       poolDeployed: false,
-      assets: listed.map(({ mint, token, table }) => ({
+      assets: listed.map(({ mint, token, issuer, table }) => ({
         mint,
         token,
+        issuer,
         weights: toWeights(table),
         source: "risk-params",
       })),
@@ -77,9 +79,11 @@ async function read(): Promise<ClockSource> {
     calendar: decodeCalendar(calendar.data),
     calendarSource: "chain",
     poolDeployed: true,
-    assets: listed.flatMap(({ mint, token }, index) => {
+    assets: listed.flatMap(({ mint, token, issuer }, index) => {
       const account = onChain[index]?.account;
-      return account ? [{ mint, token, weights: account.weights, source: "chain" as const }] : [];
+      return account
+        ? [{ mint, token, issuer, weights: account.weights, source: "chain" as const }]
+        : [];
     }),
   };
 }

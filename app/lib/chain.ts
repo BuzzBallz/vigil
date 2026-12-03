@@ -17,12 +17,10 @@ import {
   MAINNET_USDC_MINT,
   PHOENIX_PROGRAM_ID,
   PROGRAM_ID,
-  buyingPower,
   decodeAsset,
   decodeMarginAccount,
   decodeLenderPosition,
   decodePool,
-  decodeViewCollateral,
   decodeViewHealth,
   deriveAddresses,
   deriveAllowed,
@@ -35,14 +33,11 @@ import {
   deriveMarginAccount,
   derivePool,
   setComputeUnitLimit,
-  viewCollateralInstruction,
-  viewCollateralUnits,
   viewHealthInstruction,
   viewHealthUnits,
 } from "@vigil/client";
 import type {
   Asset,
-  BuyingPower,
   DerivedAddresses,
   HealthView,
   LenderAccounts,
@@ -180,44 +175,6 @@ export async function fetchAccountClock(owner: Address): Promise<AccountClock | 
     view("WEEKEND"),
   ]);
   return { NOW, OPEN, EXTENDED, NIGHT, WEEKEND };
-}
-
-/**
- * Simulates `view_collateral` for the owner's margin account and prices the same positions under
- * the NIGHT and WEEKEND rows. Null: the owner has no margin account.
- */
-export async function fetchBuyingPower(owner: Address): Promise<BuyingPower | null> {
-  const [{ account: pool }, { account: margin }] = await Promise.all([
-    fetchPool(),
-    fetchMarginAccount(owner),
-  ]);
-  if (pool === null || margin === null) {
-    return null;
-  }
-  const mints = margin.positions.map((position) => position.mint);
-  const assets = await fetchAssets(mints);
-  const listed = assets.map((fetched) => {
-    if (fetched.account === null) {
-      throw new Error(`asset ${fetched.address} is not listed`);
-    }
-    return { address: fetched.address, asset: fetched.account };
-  });
-  const poolPda = await derivePool(programId, MAINNET_USDC_MINT);
-  const marginPda = await deriveMarginAccount(programId, poolPda.address, owner);
-  const calendar = await deriveCalendar(programId, poolPda.address);
-  const view = decodeViewCollateral(
-    await simulateView("view_collateral", owner, [
-      setComputeUnitLimit(viewCollateralUnits(mints.length)),
-      viewCollateralInstruction({
-        pool: poolPda.address,
-        marginAccount: marginPda.address,
-        calendar: calendar.address,
-        perpAssetMap: pool.perpAssetMap,
-        positions: listed.map((entry) => ({ asset: entry.address, mint: entry.asset.mint })),
-      }),
-    ]),
-  );
-  return buyingPower(view, new Map(listed.map((entry) => [entry.asset.mint, entry.asset.weights])));
 }
 
 export interface LenderState {

@@ -616,3 +616,43 @@ tbody th {
     grid-template-columns: 1fr;
   }
 }
+
+/* Judge mode */
+
+.power:has(> :nth-child(4)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.power:has(> :nth-child(4)) dd:not(.muted) {
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+}
+
+.holdings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: var(--s4);
+  margin-top: var(--s5);
+}
+
+.holdings label {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.holdings input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.address {
+  flex: 1 1 20rem;
+  max-width: 32rem;
+  min-width: 0;
+}
+
+@media (max-width: 44rem) {
+  .power:has(> :nth-child(4)) {
+    grid-template-columns: 1fr;
+  }
+}

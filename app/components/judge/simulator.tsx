@@ -1,30 +1,24 @@
 "use client";
 
 import { creditForRows, parseUsdc } from "@vigil/client";
-import type { RowName } from "@vigil/client";
+import type { RowName, Session } from "@vigil/client";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { formatUsdc } from "../../lib/format.ts";
-import { toWeights } from "../../lib/weights.ts";
-import type { RawWeightTable } from "../../lib/weights.ts";
+import type { ClockAsset } from "../../lib/clock.ts";
+import { formatBps, formatUsd } from "../../lib/format.ts";
+import { Figures } from "../clock/figures.tsx";
+import type { Figure } from "../clock/figures.tsx";
 
-export interface SimulatedAsset {
-  readonly perp: string;
-  readonly mint: string;
-  readonly table: RawWeightTable;
-}
-
-/** The scenarios of the exit clock; the program takes the lowest row of the set. */
-const SCENARIOS: readonly { readonly label: string; readonly rows: readonly RowName[] }[] = [
-  { label: "Open", rows: ["OPEN"] },
-  { label: "Tonight", rows: ["EXTENDED", "NIGHT"] },
-  { label: "Weekend", rows: ["WEEKEND"] },
-  { label: "Earnings window", rows: ["EVENT"] },
-];
-
-/** Prices a hypothetical portfolio under the calibrated weights. Nothing is read or signed. */
-export function Simulator({ assets }: { readonly assets: readonly SimulatedAsset[] }): ReactNode {
+/** Prices a typed portfolio under the weight tables. Nothing is read or signed. */
+export function Simulator({
+  assets,
+  night,
+}: {
+  readonly assets: readonly ClockAsset[];
+  /** The session of the coming night; null when the calendar does not cover it. */
+  readonly night: Session | null;
+}): ReactNode {
   const [inputs, setInputs] = useState<Readonly<Record<string, string>>>({});
   const holdings = assets.flatMap((asset) => {
     const value = parseUsdc(inputs[asset.mint] ?? "");
@@ -32,63 +26,65 @@ export function Simulator({ assets }: { readonly assets: readonly SimulatedAsset
   });
   const total = holdings.reduce((sum, holding) => sum + holding.value, 0n);
 
+  // The program takes the lowest weight of the rows in force.
+  const scenario = (label: string, rows: readonly RowName[]): Figure => {
+    const credit = holdings.reduce(
+      (sum, { asset, value }) => sum + creditForRows(asset.weights, rows, value, "initial"),
+      0n,
+    );
+    return {
+      label,
+      value: formatUsd(credit),
+      note:
+        total === 0n
+          ? rows.join(" and ")
+          : `${rows.join(" and ")}, haircut ${formatBps(Number(((total - credit) * 10_000n) / total))}`,
+    };
+  };
+
   return (
     <>
-      <table>
-        <thead>
-          <tr>
-            <th>Asset</th>
-            <th>Value (USD)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {assets.map((asset) => (
-            <tr key={asset.mint}>
-              <td>{asset.perp}</td>
-              <td>
-                <input
-                  aria-label={`${asset.perp} value in USD`}
-                  inputMode="decimal"
-                  value={inputs[asset.mint] ?? ""}
-                  onChange={(event) => {
-                    setInputs({ ...inputs, [asset.mint]: event.target.value });
-                  }}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <table>
-        <thead>
-          <tr>
-            <th>Scenario</th>
-            <th>Borrowing power (USD)</th>
-            <th>Haircut</th>
-          </tr>
-        </thead>
-        <tbody>
-          {SCENARIOS.map(({ label, rows }) => {
-            const credit = holdings.reduce(
-              (sum, { asset, value }) =>
-                sum + creditForRows(toWeights(asset.table), rows, value, "initial"),
-              0n,
-            );
-            const haircut = total === 0n ? 0n : ((total - credit) * 10_000n) / total;
-            return (
-              <tr key={label}>
-                <td>{label}</td>
-                <td>{formatUsdc(credit)}</td>
-                <td>{(Number(haircut) / 100).toFixed(2)}%</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <p className="muted">
-        Initial weights, no hedge relief, values in USD of the token at the current price. A
-        simulation, not an offer.
+      <p className="chip">Simulation, not an account</p>
+      <p>
+        Type what you hold, in dollars. The four figures are what you could borrow against it,
+        unhedged and before any debt.
       </p>
+      <p className="muted">
+        Portfolio typed: <span className="figures">{formatUsd(total)}</span>
+      </p>
+      <Figures
+        figures={[
+          scenario("Market open", ["OPEN"]),
+          night === null
+            ? { label: "Tonight", value: "not available", note: "not covered by the calendar" }
+            : scenario("Tonight", ["EXTENDED", night]),
+          scenario("This weekend", ["WEEKEND"]),
+          scenario("Earnings window", ["EVENT"]),
+        ]}
+      />
+      <div className="holdings">
+        {assets.map((asset) => {
+          const text = inputs[asset.mint] ?? "";
+          const invalid = text !== "" && parseUsdc(text) === null;
+          return (
+            <label key={asset.mint}>
+              <span>
+                <strong>{asset.token}</strong> <span className="muted">{asset.issuer}</span>
+              </span>
+              <input
+                value={text}
+                inputMode="decimal"
+                placeholder="USD"
+                aria-invalid={invalid}
+                onChange={(event) => {
+                  setInputs({ ...inputs, [asset.mint]: event.target.value });
+                }}
+              />
+              {invalid && <span>Not an amount: left out.</span>}
+            </label>
+          );
+        })}
+      </div>
     </>
   );
 }
