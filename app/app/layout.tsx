@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { SiteFooter } from "../components/shell/site-footer.tsx";
 import { SiteHeader } from "../components/shell/site-header.tsx";
 import { WalletProvider } from "../components/wallet.tsx";
+import { loadClock, themeAt } from "../lib/clock.ts";
 import "./globals.css";
 
 const jost = Jost({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-jost" });
@@ -37,11 +38,19 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#15110E" };
 
-export default function RootLayout({ children }: { readonly children: ReactNode }): ReactNode {
+// The theme follows the session in force at the request.
+export const dynamic = "force-dynamic";
+
+export default async function RootLayout({
+  children,
+}: {
+  readonly children: ReactNode;
+}): Promise<ReactNode> {
+  const theme = themeAt(await loadClock(), Math.floor(Date.now() / 1000));
   return (
     <html
       lang="en"
-      data-theme="light"
+      data-theme={theme}
       className={`${jost.variable} ${plexSans.variable} ${plexMono.variable}`}
     >
       <body>

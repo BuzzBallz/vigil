@@ -363,3 +363,222 @@ th {
 :root[data-theme="dark"] .margin-figure .on-ink {
   display: inline;
 }
+
+/* Clock */
+
+.session {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: var(--s5) var(--s7);
+  align-items: end;
+  margin-bottom: var(--s6);
+}
+
+.session p {
+  max-width: 55ch;
+}
+
+.session .chip {
+  margin: 0 0 var(--s4);
+}
+
+.countdown p {
+  margin: 0;
+}
+
+.countdown-figure {
+  font-size: clamp(2.75rem, 8vw, 4.5rem);
+  font-weight: 500;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.inputs {
+  gap: var(--s4);
+  margin-bottom: var(--s4);
+}
+
+.power {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  border-block: 1px solid var(--fg);
+}
+
+.power > div {
+  padding: var(--s4) var(--s4) var(--s4) 0;
+}
+
+.power > div + div {
+  padding-left: var(--s4);
+  border-left: 1px solid var(--line);
+}
+
+.power dt {
+  font-family: var(--display);
+  color: var(--fg);
+}
+
+.power dd:not(.muted) {
+  font-size: clamp(1.75rem, 5vw, 3.25rem);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.power dd.muted {
+  font-family: var(--text);
+  font-size: 0.875rem;
+}
+
+.week {
+  margin: 0;
+}
+
+.week ol,
+.week ul,
+.timeline {
+  list-style: none;
+  padding: 0;
+}
+
+.week ol li {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s3);
+  margin-bottom: var(--s2);
+  font-size: 0.8125rem;
+}
+
+.week-track {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 1.75rem;
+}
+
+.week-segment {
+  overflow: hidden;
+  border-radius: 4px;
+  font-size: 0.6875rem;
+  line-height: 1.75rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* One hue, darker as the exits close; every state is also written. */
+[data-session="OPEN"] {
+  border: 1px solid var(--fg);
+}
+
+[data-session="EXTENDED"] {
+  background: color-mix(in srgb, var(--fg) 16%, var(--bg));
+}
+
+[data-session="NIGHT"] {
+  background: color-mix(in srgb, var(--fg) 34%, var(--bg));
+}
+
+[data-session="WEEKEND"] {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+[data-session="NONE"] {
+  border: 1px dashed var(--fg);
+}
+
+.week-now {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 4px;
+  margin-left: -2px;
+  border: 1px solid var(--bg);
+  background: var(--amber);
+}
+
+:root[data-theme="light"] .week-now {
+  background: var(--ink);
+}
+
+.week-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  font-size: 0.8125rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-right: var(--s2);
+  vertical-align: -2px;
+  border-radius: 3px;
+}
+
+.timeline li {
+  display: grid;
+  grid-template-columns: 9rem 1fr 1fr;
+  gap: var(--s3);
+  padding-block: var(--s2);
+}
+
+code {
+  font-family: var(--figures);
+  font-size: 0.9em;
+}
+
+@media (max-width: 44rem) {
+  .session,
+  .power {
+    grid-template-columns: 1fr;
+  }
+
+  .power > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: var(--s3);
+    padding-block: var(--s3);
+  }
+
+  .power > div + div {
+    padding-left: 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .power dd:not(.muted) {
+    grid-area: 1 / 2 / span 2;
+  }
+
+  .session {
+    gap: var(--s3);
+    margin-bottom: var(--s3);
+  }
+
+  .inputs label {
+    display: grid;
+    gap: var(--s1);
+    min-width: 0;
+  }
+
+  .inputs input {
+    width: 11rem;
+  }
+
+  .week ol li {
+    grid-template-columns: 1fr;
+    gap: var(--s1);
+  }
+
+  .week-segment {
+    font-size: 0.5625rem;
+  }
+
+  .timeline li {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
