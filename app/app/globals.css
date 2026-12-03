@@ -656,3 +656,9 @@ tbody th {
     grid-template-columns: 1fr;
   }
 }
+
+/* A missing figure is said in words, at reading size. */
+.power dd.absent:not(.muted) {
+  font-family: var(--text);
+  font-size: 1.25rem;
+}

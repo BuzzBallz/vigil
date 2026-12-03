@@ -35,7 +35,9 @@ export function Figures({ figures }: { readonly figures: readonly Figure[] }): R
       {figures.map((figure) => (
         <div key={figure.label}>
           <dt>{figure.label}</dt>
-          <dd>{figure.value}</dd>
+          <dd className={figure.value === "not available" ? "absent" : undefined}>
+            {figure.value}
+          </dd>
           <dd className="muted">{figure.note}</dd>
         </div>
       ))}
