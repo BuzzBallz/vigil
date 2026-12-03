@@ -28,6 +28,7 @@ export const ESCROW_SEED = "escrow";
 export const ALLOWED_SEED = "allowed";
 export const LENDER_SEED = "lender";
 export const TRADE_PHUSD_SEED = "trade_phusd";
+export const HEDGE_PHUSD_SEED = "hedge_phusd";
 
 const textEncoder = new TextEncoder();
 const addressEncoder = getAddressEncoder();
@@ -96,3 +97,7 @@ export async function deriveAssociatedTokenAccount(
 /** `["trade_phusd", margin_account]`: the trade authority's PhUSD account. */
 export const deriveTradePhusd = (programId: Address, marginAccount: Address): Promise<Pda> =>
   derive(programId, TRADE_PHUSD_SEED, [marginAccount]);
+
+/** `["hedge_phusd", margin_account]`: the hedge authority's PhUSD account. */
+export const deriveHedgePhusd = (programId: Address, marginAccount: Address): Promise<Pda> =>
+  derive(programId, HEDGE_PHUSD_SEED, [marginAccount]);

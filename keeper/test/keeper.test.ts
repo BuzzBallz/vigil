@@ -55,6 +55,8 @@ describe("tick", () => {
   const chainWith = (found: Pool | null, simulated: string[]): Chain => ({
     nowS: () => Promise.resolve(10_000),
     readPool: () => Promise.resolve(found === null ? null : { address: poolAddress, pool: found }),
+    simulateRebalances: () => Promise.resolve([]),
+    probeLiquidations: () => Promise.resolve([]),
     simulateAccrue: (target) => {
       simulated.push(target);
       return Promise.resolve({ ok: true, unitsConsumed: 5_000n, logTail: [] });
@@ -80,6 +82,47 @@ describe("tick", () => {
       lastAccrualSimulatedS: 8_000,
     });
     expect(simulated).toEqual([]);
+  });
+
+  it("probes liquidations of the pool it found, and survives a failing probe", async () => {
+    const seen: string[] = [];
+    const chain: Chain = {
+      ...chainWith(pool(0n, 0n), []),
+      probeLiquidations: (target) => {
+        seen.push(target);
+        return Promise.reject(new TypeError("rpc down"));
+      },
+    };
+    expect(await tick(chain, log, null, 3_600)).toEqual({
+      lastTickS: 10_000,
+      lastAccrualSimulatedS: null,
+    });
+    expect(seen).toEqual([poolAddress]);
+  });
+
+  it("keeps the accrual state when the rebalance pass throws", async () => {
+    const chain: Chain = {
+      ...chainWith(pool(5n, 1_000n), []),
+      simulateRebalances: () => Promise.reject(new TypeError("rpc down")),
+    };
+    expect(await tick(chain, log, null, 3_600)).toEqual({
+      lastTickS: 10_000,
+      lastAccrualSimulatedS: 10_000,
+    });
+  });
+
+  it("simulates the hedge rebalances of the pool it found, and only then", async () => {
+    const seen: string[] = [];
+    const chain: Chain = {
+      ...chainWith(pool(0n, 0n), []),
+      simulateRebalances: (target) => {
+        seen.push(target);
+        return Promise.resolve([]);
+      },
+    };
+    await tick(chain, log, null, 3_600);
+    await tick({ ...chain, readPool: () => Promise.resolve(null) }, log, null, 3_600);
+    expect(seen).toEqual([poolAddress]);
   });
 });
 

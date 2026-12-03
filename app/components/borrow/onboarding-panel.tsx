@@ -10,6 +10,7 @@ import type { Instruction } from "@solana/kit";
 import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 
+import { CashPanel } from "./cash-panel.tsx";
 import { fetchBorrower } from "../../lib/chain.ts";
 import { shortAddress } from "../../lib/format.ts";
 import { sendInstructions } from "../../lib/send.ts";
@@ -184,7 +185,13 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
           ))}
         </ul>
       )}
-      <p className="muted">Borrowing, trading and repaying are not in this page yet.</p>
+      <CashPanel
+        state={state}
+        onSent={() => {
+          setVersion((current) => current + 1);
+        }}
+      />
+      <p className="muted">Trading through Phoenix is not in this page yet.</p>
       {status !== null && <p className="muted">{status}</p>}
     </>
   );
