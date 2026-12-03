@@ -3,11 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { KONAMI, TAPS, typedEgg } from "./eggs.ts";
+import type { Egg } from "./eggs.ts";
 import { dozes, MASCOT_LABEL } from "./state.ts";
 import type { MascotState } from "./state.ts";
 import { EYE_LEFT, EYE_RIGHT, HAT } from "./symbol.ts";
 
 const FOLLOWS: readonly MascotState[] = ["relaxed", "coffee", "lamp", "alert"];
+const EGG_MS = 5_000;
+const FLIP_MS = 10_000;
 const DOZE_AFTER_MS = 20_000;
 const WAKERS = ["pointermove", "pointerdown", "keydown", "scroll"] as const;
 
@@ -62,9 +66,87 @@ function useGaze(active: boolean): React.RefObject<SVGGElement | null> {
   return eyes;
 }
 
+/** Secret words, the old cheat code, and a note left on the tab while the visitor is away. */
+function useEggs(active: boolean): readonly [Egg | null, () => void] {
+  const [egg, setEgg] = useState<Egg | null>(null);
+  const taps = useRef(0);
+  useEffect(() => {
+    if (egg === null) return;
+    const timer = window.setTimeout(() => {
+      setEgg(null);
+    }, EGG_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [egg]);
+  useEffect(() => {
+    if (!active) return;
+    let typed = "";
+    let keys: string[] = [];
+    let flipped = 0;
+    let title = "";
+    const root = document.documentElement;
+    const flip = (): void => {
+      root.dataset["theme"] = root.dataset["theme"] === "dark" ? "light" : "dark";
+    };
+    const press = (event: KeyboardEvent): void => {
+      const field = event.target instanceof Element && event.target.closest("input, textarea");
+      if (field || event.ctrlKey || event.metaKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      keys = [...keys, key].slice(-10);
+      if (keys.join(" ") === KONAMI && flipped === 0) {
+        flip();
+        flipped = window.setTimeout(() => {
+          flip();
+          flipped = 0;
+        }, FLIP_MS);
+        setEgg({ pose: "party", says: "Day for night." });
+        return;
+      }
+      if (key.length !== 1) return;
+      typed = (typed + key).slice(-12);
+      const found = typedEgg(typed);
+      if (found === null) return;
+      typed = "";
+      setEgg(found);
+    };
+    const away = (): void => {
+      if (document.hidden) {
+        title = document.title;
+        document.title = "Vigil is still watching";
+      } else if (title !== "") {
+        document.title = title;
+      }
+    };
+    window.addEventListener("keydown", press);
+    document.addEventListener("visibilitychange", away);
+    return () => {
+      window.removeEventListener("keydown", press);
+      document.removeEventListener("visibilitychange", away);
+      if (flipped !== 0) {
+        window.clearTimeout(flipped);
+        flip();
+      }
+    };
+  }, [active]);
+  const tap = (): void => {
+    setEgg(TAPS[taps.current % TAPS.length] ?? null);
+    taps.current += 1;
+  };
+  return [active ? egg : null, tap];
+}
+
 function Eyes({ state }: { readonly state: MascotState }): ReactNode {
   if (state === "asleep") {
     return <path className="mascot-shut" d="M360 468q77 44 154 0M584 468q77 44 154 0" />;
+  }
+  if (state === "wink") {
+    return (
+      <>
+        <path d={EYE_LEFT} />
+        <path className="mascot-shut" d="M584 468q77 44 154 0" />
+      </>
+    );
   }
   const tilt = state === "worried" ? 14 : 0;
   return (
@@ -105,7 +187,22 @@ function Props({ state }: { readonly state: MascotState }): ReactNode {
       return <path className="mascot-solid" d="M900 90q70 100 0 130q-70-30 0-130z" />;
     case "asleep":
       return <path className="mascot-line" d="M860 130h90l-90 90h90M1010-60h120l-120 120h120" />;
+    case "shades":
+      return (
+        <path
+          className="mascot-shades"
+          d="M335 435h215l-30 90h-155zM578 435h215l-30 90h-155zM550 450h28"
+        />
+      );
+    case "party":
+      return (
+        <path
+          className="mascot-line mascot-confetti"
+          d="M120 20l30 50M260-90v55M470-130l-25 50M720-120l30 55M880-30l-45 40M1000 130h60M60 190h-60"
+        />
+      );
     case "relaxed":
+    case "wink":
     case "neutral":
       return null;
   }
@@ -113,9 +210,13 @@ function Props({ state }: { readonly state: MascotState }): ReactNode {
 
 /** The symbol as a character, for scenes only: the header logo never changes. */
 export function Mascot({ state: awake }: { readonly state: MascotState }): ReactNode {
-  const state = useDoze(dozes(awake)) ? "asleep" : awake;
+  const dozing = useDoze(dozes(awake));
+  // No jokes while there is something to warn about.
+  const playful = dozes(awake) || awake === "asleep";
+  const [egg, tap] = useEggs(playful);
+  const state = egg?.pose ?? (dozing ? "asleep" : awake);
   const eyes = useGaze(FOLLOWS.includes(state));
-  return (
+  const drawing = (
     <svg
       className="mascot"
       data-state={state}
@@ -133,5 +234,14 @@ export function Mascot({ state: awake }: { readonly state: MascotState }): React
       </g>
       <Props state={state} />
     </svg>
+  );
+  if (!playful) return drawing;
+  return (
+    <button type="button" className="mascot-poke" title="Poke me" onClick={tap}>
+      {drawing}
+      <span className="mascot-says" aria-live="polite">
+        {egg?.says}
+      </span>
+    </button>
   );
 }

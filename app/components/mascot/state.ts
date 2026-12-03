@@ -1,7 +1,16 @@
 import type { Session } from "@vigil/client";
 
 export type MascotState =
-  "relaxed" | "coffee" | "lamp" | "alert" | "worried" | "asleep" | "neutral";
+  | "relaxed"
+  | "coffee"
+  | "lamp"
+  | "alert"
+  | "worried"
+  | "asleep"
+  | "neutral"
+  | "wink"
+  | "shades"
+  | "party";
 
 /** What the connected wallet has: no wallet, nothing to watch, or an account. */
 export type Watched = "no-wallet" | "nothing" | "covered" | "uncovered";
@@ -28,4 +37,7 @@ export const MASCOT_LABEL: Readonly<Record<MascotState, string>> = {
   worried: "Vigil, worried",
   asleep: "Vigil, asleep",
   neutral: "Vigil",
+  wink: "Vigil, winking",
+  shades: "Vigil, in sunglasses",
+  party: "Vigil, celebrating",
 };

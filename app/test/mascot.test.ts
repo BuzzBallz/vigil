@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { typedEgg, WORDS } from "../components/mascot/eggs.ts";
 import { dozes, mascotState } from "../components/mascot/state.ts";
 
 void describe("character", () => {
@@ -17,5 +18,11 @@ void describe("character", () => {
     assert.equal(mascotState("WEEKEND", false, "uncovered"), "worried");
     assert.equal(mascotState("WEEKEND", true, "no-wallet"), "alert");
     assert.equal(dozes("worried") || dozes("alert") || dozes("neutral"), false);
+  });
+
+  void it("answers a secret word at the end of what was typed", () => {
+    assert.equal(typedEgg("xxgm"), WORDS["gm"]);
+    assert.equal(typedEgg("coffee"), WORDS["coffee"]);
+    assert.equal(typedEgg("gmx"), null);
   });
 });

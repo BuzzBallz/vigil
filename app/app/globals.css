@@ -979,6 +979,44 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 }
 
 /* Asleep, the whole symbol leans: tilted, never reshaped. */
+.mascot-poke {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.mascot-says {
+  position: absolute;
+  top: calc(100% + var(--s2));
+  left: 50%;
+  translate: -50% 0;
+  padding: var(--s1) var(--s3);
+  border: 2px solid var(--fg);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--display);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.mascot-says:empty {
+  display: none;
+}
+
+.mascot-shades {
+  fill: var(--fg);
+  stroke: var(--bg);
+  stroke-width: 20;
+  stroke-linejoin: round;
+}
+
 .mascot-body {
   transform-box: fill-box;
   transform-origin: 50% 100%;
@@ -1625,6 +1663,14 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 
   .mascot-body {
     transition: transform 600ms var(--ease-out);
+  }
+
+  .mascot[data-state="party"] {
+    animation: hop 420ms var(--ease-out) 3;
+  }
+
+  .mascot-confetti {
+    animation: flicker 0.6s ease-in-out infinite;
   }
 
   .panel:popover-open,
