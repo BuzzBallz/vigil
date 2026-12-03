@@ -66,22 +66,32 @@ export function useOwner(): Address | null {
 }
 
 export function WalletButton(): ReactNode {
-  const wallets = useWallets();
+  // Solflare is listed first, the others keep their registration order.
+  const wallets = [...useWallets()].sort(
+    (a, b) => Number(b.name === "Solflare") - Number(a.name === "Solflare"),
+  );
   const owner = useOwner();
   const connect = useContext(ConnectContext);
   if (owner !== null) {
-    return <span className="chip">{shortAddress(owner)}</span>;
-  }
-  if (wallets.length === 0) {
-    return <span className="muted">No Solana wallet found</span>;
+    return <span className="wallet chip figures">{shortAddress(owner)}</span>;
   }
   return (
-    <span className="row">
-      {wallets.map((wallet) => (
-        <button key={wallet.name} type="button" onClick={() => void connect(wallet)}>
-          {wallet.name}
-        </button>
-      ))}
-    </span>
+    <details className="wallet">
+      <summary>Connect wallet</summary>
+      <ul>
+        {wallets.map((wallet) => (
+          <li key={wallet.name}>
+            <button type="button" onClick={() => void connect(wallet)}>
+              {wallet.name}
+            </button>
+          </li>
+        ))}
+        {wallets.length === 0 && (
+          <li>
+            No Solana wallet found. <a href="https://solflare.com">Get Solflare</a>
+          </li>
+        )}
+      </ul>
+    </details>
   );
 }
