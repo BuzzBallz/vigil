@@ -1,0 +1,3251 @@
+{
+ "format": "vigil-tier2-proposal/1",
+ "status": "PROPOSAL (plan item R07). Not part of risk-params.json; nothing on chain.",
+ "generated_at_utc": "2026-12-03T00:39:50.240305+00:00",
+ "command": "cd risk && uv run python scripts/tier2_study.py",
+ "code": {
+  "tier2.py_sha256": "365fa0b91ee8137db43efc1dc224961dbc2ff7f59c649ff7582329cfa5c51152",
+  "script_sha256": "6ff20b7420d08bd82cbd8dbb142298c822d5a35282606b5fe6c8b9c221c74275"
+ },
+ "policy_from_calibrate": {
+  "levels": {
+   "maintenance": 0.99,
+   "initial": 0.999
+  },
+  "whole_levels": {
+   "maintenance": 0.95,
+   "initial": 0.99
+  },
+  "kappa_u": {
+   "maintenance": 0.025,
+   "initial": 0.05
+  },
+  "kappa_h": {
+   "maintenance": 0.015,
+   "initial": 0.03
+  },
+  "liq_bonus": {
+   "add_bps": 50,
+   "cap_bps": 300
+  },
+  "listing": {
+   "size_usd": 100000,
+   "max_cost_bps": 250.0
+  },
+  "size_thresholds_usd": [
+   10000,
+   100000
+  ],
+  "row_order": [
+   "OPEN",
+   "EXTENDED",
+   "NIGHT",
+   "WEEKEND",
+   "EVENT"
+  ],
+  "reaction_minutes": 15,
+  "floor_minutes": 60
+ },
+ "units": {
+  "weights": "bps of value",
+  "components_bps": "bps, floats (not rounded up)",
+  "size_thresholds_usd": "micro-USD in the weight tables"
+ },
+ "perp_pass": {
+  "file": "perp_pass_20261203T001349Z.json",
+  "sha256": "58a6e736abf7d591c719c4f60413f3f9810d011c2be8409a1569b5dbd3eae719",
+  "utc": "2026-12-03T00:13:49Z",
+  "label": "[E, one pass] simulated Hawkeye quotes, cost vs mark, fee excluded",
+  "markets": {
+   "GOLD": {
+    "cost_bps": {
+     "sell": {
+      "1000": 5.327919723067546,
+      "10000": 6.4801181620239126,
+      "100000": 11.167844140288347,
+      "1000000": 53.49478567024143
+     },
+     "buy": {
+      "1000": -1.814741192841108,
+      "10000": -0.662542753883492,
+      "100000": 4.025183224379693,
+      "1000000": 46.35212475433278
+     }
+    },
+    "band_bps": 400.0,
+    "asset_flags": 1,
+    "internal": false,
+    "mark_usd": 3640.1
+   },
+   "SOL": {
+    "cost_bps": {
+     "sell": {
+      "1000": 1.4200511218411127,
+      "10000": 2.2600813629309324,
+      "100000": 4.727093734403598,
+      "1000000": 17.007553459248477
+     },
+     "buy": {
+      "1000": 0.0,
+      "10000": 0.42551531855195057,
+      "100000": 0.7759406129929082,
+      "1000000": 9.98131285639687
+     }
+    },
+    "band_bps": 0.0,
+    "asset_flags": 0,
+    "internal": false,
+    "mark_usd": 70.42
+   }
+  }
+ },
+ "market_params": {
+  "SOL": {
+   "max_leverage": 25.0,
+   "taker_fee_bps": 3.5,
+   "maintenance_share_of_initial": 0.5,
+   "asset_class": "crypto",
+   "calendar": null,
+   "calendar_sha256": null
+  },
+  "GOLD": {
+   "max_leverage": 25.0,
+   "taker_fee_bps": 3.5,
+   "maintenance_share_of_initial": 0.5,
+   "asset_class": "commodities",
+   "calendar": "cme_commodities",
+   "calendar_sha256": "8ae2de7be9ecf3fdecc3f8e0fde6f8cfb5c7accf49768d64e29f26cb2c902288"
+  }
+ },
+ "phoenix_classes": "commodities, crypto, equities, and 3 markets with no class (EURUSD, GBPUSD, USDJPY)",
+ "inputs": {
+  "phoenix_markets_fetched_at": "2026-12-03T00:37:39.003359+00:00",
+  "calendar": {
+   "url": "https://phoenixcdn.trade/calendars/cme_commodities.json",
+   "fetched_at": "2026-12-03T00:39:30.287516+00:00",
+   "sha256_listed_by_phoenix": "8ae2de7be9ecf3fdecc3f8e0fde6f8cfb5c7accf49768d64e29f26cb2c902288"
+  },
+  "yahoo_gc_fetched_at": "2026-12-03T00:39:30.731620+00:00",
+  "quotes_fetched_at": "2026-12-03T00:31:11.909717+00:00",
+  "mints_fetched_at": "2026-12-03T00:39:31.234564+00:00"
+ },
+ "classes": {
+  "JitoSOL": {
+   "token": "JitoSOL",
+   "mint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+   "asset_class": "StakedSol",
+   "perp": "SOL",
+   "valuation": "RateTimesIndex (stake-pool rate x SOL index)",
+   "mint_facts": {
+    "owner_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "decimals": 9,
+    "mint_authority": "6iQKfEyhr3bZMotVkW6beNZz5CPAkiwvgV2CTje9pVSS",
+    "freeze_authority": null,
+    "extensions": [],
+    "supply_ui": 7658422.889689992,
+    "slot": 476772888
+   },
+   "program_today": "not listable: list_asset refuses RateTimesIndex; two-clock disagreement every equity weekend (Phoenix never internal for SOL) freezes borrowing",
+   "listed_if_supported": true,
+   "data": {
+    "moves": {
+     "source": "Phoenix 1m candles SOL (mark close), https://perp-api.phoenix.trade/v1/candles_v2/SOL",
+     "first_utc": "2025-11-18 03:27:00+00:00",
+     "last_utc": "2026-12-03 00:36:00+00:00",
+     "bars": 546974,
+     "grid_minutes": 547030,
+     "active_minutes": 547030,
+     "priced_active_minutes": 546979,
+     "blocks": 2,
+     "fetched_at": "2026-12-03T00:38:39.111219+00:00"
+    },
+    "n_15m": 36465,
+    "n_1h": 9116,
+    "quantiles": {
+     "R.floor.initial": {
+      "value_bps": 195.78324549361332,
+      "method": "empirical",
+      "n": 9116,
+      "sample": "phoenix SOL 1h",
+      "p": 0.99,
+      "side": "down"
+     },
+     "R.floor.maintenance": {
+      "value_bps": 105.78004490321675,
+      "method": "empirical",
+      "n": 9116,
+      "sample": "phoenix SOL 1h",
+      "p": 0.95,
+      "side": "down"
+     },
+     "R.reaction.initial": {
+      "value_bps": 201.49199952341502,
+      "method": "empirical",
+      "n": 36465,
+      "sample": "phoenix SOL 15m",
+      "p": 0.999,
+      "side": "down"
+     },
+     "R.reaction.maintenance": {
+      "value_bps": 99.02585458416952,
+      "method": "empirical",
+      "n": 36465,
+      "sample": "phoenix SOL 15m",
+      "p": 0.99,
+      "side": "down"
+     },
+     "U.floor.initial": {
+      "value_bps": 200.58134425042766,
+      "method": "empirical",
+      "n": 9116,
+      "sample": "phoenix SOL 1h",
+      "p": 0.99,
+      "side": "up"
+     },
+     "U.floor.maintenance": {
+      "value_bps": 100.04521535036615,
+      "method": "empirical",
+      "n": 9116,
+      "sample": "phoenix SOL 1h",
+      "p": 0.95,
+      "side": "up"
+     },
+     "U.reaction.initial": {
+      "value_bps": 203.3993261266103,
+      "method": "empirical",
+      "n": 36465,
+      "sample": "phoenix SOL 15m",
+      "p": 0.999,
+      "side": "up"
+     },
+     "U.reaction.maintenance": {
+      "value_bps": 104.1309374185,
+      "method": "empirical",
+      "n": 36465,
+      "sample": "phoenix SOL 15m",
+      "p": 0.99,
+      "side": "up"
+     }
+    },
+    "floor_bound": [
+     "R.maintenance"
+    ]
+   },
+   "row_rules": {
+    "OPEN": "max(q99 / q99.9 15m down, q95 / q99 1h down), Phoenix SOL",
+    "EXTENDED": "max(q99 / q99.9 15m down, q95 / q99 1h down), Phoenix SOL",
+    "NIGHT": "max(q99 / q99.9 15m down, q95 / q99 1h down), Phoenix SOL",
+    "WEEKEND": "max(q99 / q99.9 15m down, q95 / q99 1h down), Phoenix SOL",
+    "EVENT": "max(q99 / q99.9 15m down, q95 / q99 1h down), Phoenix SOL"
+   },
+   "event_row": "EVENT does not apply to SOL; same values as the other rows",
+   "beta_bps": 0.0,
+   "beta_rule": "[A] 0: the token-to-(rate x index) basis is not measured",
+   "beta_calibrate_fallback_bps": 97.89830476650275,
+   "liq_bonus_bps": 54,
+   "token_exit": {
+    "cost_bps_by_size": {
+     "1000": 1.1156644568333096,
+     "10000": 1.744673625320159,
+     "100000": 3.300719108421113,
+     "1000000": 34.514628254840304
+    },
+    "cost_vs_mid_bps_by_size": {
+     "1000": 1.1156644568333096,
+     "10000": 1.744673625320159,
+     "100000": 3.300719108421113,
+     "1000000": 34.514628254840304
+    },
+    "cost_vs_mark_bps_by_size": {
+     "1000": null,
+     "10000": null,
+     "100000": null,
+     "1000000": null
+    },
+    "errors_by_size": {},
+    "mid_usd": 92.9761396388146,
+    "mark_usd": null,
+    "token_100k_bps": 3.300719108421113,
+    "listing_pass": true,
+    "listing_reason": "the $100k sale costs 3 bps (at most 250)",
+    "max_size_within_250bps": {
+     "size_usd": 999888.446,
+     "method": "no measured size crosses the limit; largest measured size ($999,888, 34.5 bps), not extrapolated",
+     "bracket": null
+    }
+   },
+   "exit": {
+    "fee_bps": 3.5,
+    "lambda_perp_bps": [
+     5.760081362930933,
+     8.501206220122782,
+     50.770937344035985
+    ],
+    "lambda_perp_raw_bps": [
+     2.2600813629309324,
+     5.001206220122783,
+     47.270937344035985
+    ],
+    "lambda_rule": "calibrate.perp_tier_lambdas on the sale costs at $1k, $10k, $100k + fee; tier 2 = 10 x the $100k cost [A]",
+    "lambda_round_trip_bps": 16.4541874688072,
+    "round_trip_rule": "2 x ($100k sale + fee), as calibrate",
+    "round_trip_sell_plus_buy_bps": 12.503034347396508,
+    "max_leverage": 25.0,
+    "band_bps": 0.0,
+    "band_from_leverage_bps": 400.0,
+    "band_measured_bps": 0.0,
+    "band_rows": [],
+    "phoenix_mm_short_bps": 200.0,
+    "mm_rule": "0.5 / max leverage, as calibrate (Phoenix riskFactors.maintenance = 50% of initial)"
+   },
+   "weight_table": {
+    "size_thresholds_usd": [
+     10000000000,
+     100000000000
+    ],
+    "rows": [
+     {
+      "row": "OPEN",
+      "tiers": [
+       {
+        "maintenance": 9584,
+        "initial": 9238
+       },
+       {
+        "maintenance": 9581,
+        "initial": 9236
+       },
+       {
+        "maintenance": 9539,
+        "initial": 9193
+       }
+      ],
+      "hedged": {
+       "maintenance": 9777,
+       "initial": 9621
+      }
+     },
+     {
+      "row": "EXTENDED",
+      "tiers": [
+       {
+        "maintenance": 9584,
+        "initial": 9238
+       },
+       {
+        "maintenance": 9581,
+        "initial": 9236
+       },
+       {
+        "maintenance": 9539,
+        "initial": 9193
+       }
+      ],
+      "hedged": {
+       "maintenance": 9777,
+       "initial": 9621
+      }
+     },
+     {
+      "row": "NIGHT",
+      "tiers": [
+       {
+        "maintenance": 9584,
+        "initial": 9238
+       },
+       {
+        "maintenance": 9581,
+        "initial": 9236
+       },
+       {
+        "maintenance": 9539,
+        "initial": 9193
+       }
+      ],
+      "hedged": {
+       "maintenance": 9777,
+       "initial": 9621
+      }
+     },
+     {
+      "row": "WEEKEND",
+      "tiers": [
+       {
+        "maintenance": 9584,
+        "initial": 9238
+       },
+       {
+        "maintenance": 9581,
+        "initial": 9236
+       },
+       {
+        "maintenance": 9539,
+        "initial": 9193
+       }
+      ],
+      "hedged": {
+       "maintenance": 9777,
+       "initial": 9621
+      }
+     },
+     {
+      "row": "EVENT",
+      "tiers": [
+       {
+        "maintenance": 9584,
+        "initial": 9238
+       },
+       {
+        "maintenance": 9581,
+        "initial": 9236
+       },
+       {
+        "maintenance": 9539,
+        "initial": 9193
+       }
+      ],
+      "hedged": {
+       "maintenance": 9777,
+       "initial": 9621
+      }
+     }
+    ]
+   },
+   "layers": {
+    "model": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9841,
+         "initial": 9738
+        },
+        {
+         "maintenance": 9838,
+         "initial": 9736
+        },
+        {
+         "maintenance": 9796,
+         "initial": 9693
+        }
+       ],
+       "hedged": {
+        "maintenance": 9928,
+        "initial": 9928
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9841,
+         "initial": 9738
+        },
+        {
+         "maintenance": 9838,
+         "initial": 9736
+        },
+        {
+         "maintenance": 9796,
+         "initial": 9693
+        }
+       ],
+       "hedged": {
+        "maintenance": 9928,
+        "initial": 9928
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9841,
+         "initial": 9738
+        },
+        {
+         "maintenance": 9838,
+         "initial": 9736
+        },
+        {
+         "maintenance": 9796,
+         "initial": 9693
+        }
+       ],
+       "hedged": {
+        "maintenance": 9928,
+        "initial": 9928
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9841,
+         "initial": 9738
+        },
+        {
+         "maintenance": 9838,
+         "initial": 9736
+        },
+        {
+         "maintenance": 9796,
+         "initial": 9693
+        }
+       ],
+       "hedged": {
+        "maintenance": 9928,
+        "initial": 9928
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9841,
+         "initial": 9738
+        },
+        {
+         "maintenance": 9838,
+         "initial": 9736
+        },
+        {
+         "maintenance": 9796,
+         "initial": 9693
+        }
+       ],
+       "hedged": {
+        "maintenance": 9928,
+        "initial": 9928
+       }
+      }
+     ]
+    },
+    "floor": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9834,
+         "initial": 9738
+        },
+        {
+         "maintenance": 9831,
+         "initial": 9736
+        },
+        {
+         "maintenance": 9789,
+         "initial": 9693
+        }
+       ],
+       "hedged": {
+        "maintenance": 9928,
+        "initial": 9928
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9834,
+         "initial": 9738
+        },
+        {
+         "maintenance": 9831,
+         "initial": 9736
+        },
+        {
+         "maintenance": 9789,
+         "initial": 9693
+        }
+       ],
+       "hedged": {
+        "maintenance": 9928,
+        "initial": 9928
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9834,
+         "initial": 9738
+        },
+        {
+         "maintenance": 9831,
+         "initial": 9736
+        },
+        {
+         "maintenance": 9789,
+         "initial": 9693
+        }
+       ],
+       "hedged": {
+        "maintenance": 9928,
+        "initial": 9928
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9834,
+         "initial": 9738
+        },
+        {
+         "maintenance": 9831,
+         "initial": 9736
+        },
+        {
+         "maintenance": 9789,
+         "initial": 9693
+        }
+       ],
+       "hedged": {
+        "maintenance": 9928,
+        "initial": 9928
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9834,
+         "initial": 9738
+        },
+        {
+         "maintenance": 9831,
+         "initial": 9736
+        },
+        {
+         "maintenance": 9789,
+         "initial": 9693
+        }
+       ],
+       "hedged": {
+        "maintenance": 9928,
+        "initial": 9928
+       }
+      }
+     ]
+    },
+    "kappa": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      }
+     ]
+    },
+    "final": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      }
+     ]
+    }
+   },
+   "components_bps": {
+    "OPEN": {
+     "maintenance": {
+      "R": 105.78,
+      "U": 104.131,
+      "band": 0.0,
+      "U_hedge": 104.131,
+      "lambda_perp": [
+       5.76,
+       8.501,
+       50.771
+      ],
+      "beta": 0.0,
+      "T": 54.0,
+      "kappa_u": 250.0,
+      "kappa_h": 150.0,
+      "lambda_round_trip": 16.454,
+      "haircut_unhedged": [
+       415.54,
+       418.281,
+       460.551
+      ],
+      "h0": 220.454,
+      "haircut_hedged": 222.774,
+      "shortfall": 2.32,
+      "hedge_margin": 304.131
+     },
+     "initial": {
+      "R": 201.492,
+      "U": 203.399,
+      "band": 0.0,
+      "U_hedge": 203.399,
+      "lambda_perp": [
+       5.76,
+       8.501,
+       50.771
+      ],
+      "beta": 0.0,
+      "T": 54.0,
+      "kappa_u": 500.0,
+      "kappa_h": 300.0,
+      "lambda_round_trip": 16.454,
+      "haircut_unhedged": [
+       761.252,
+       763.993,
+       806.263
+      ],
+      "h0": 370.454,
+      "haircut_hedged": 378.146,
+      "shortfall": 7.691,
+      "hedge_margin": 403.399
+     }
+    },
+    "EXTENDED": {
+     "maintenance": {
+      "R": 105.78,
+      "U": 104.131,
+      "band": 0.0,
+      "U_hedge": 104.131,
+      "lambda_perp": [
+       5.76,
+       8.501,
+       50.771
+      ],
+      "beta": 0.0,
+      "T": 54.0,
+      "kappa_u": 250.0,
+      "kappa_h": 150.0,
+      "lambda_round_trip": 16.454,
+      "haircut_unhedged": [
+       415.54,
+       418.281,
+       460.551
+      ],
+      "h0": 220.454,
+      "haircut_hedged": 222.774,
+      "shortfall": 2.32,
+      "hedge_margin": 304.131
+     },
+     "initial": {
+      "R": 201.492,
+      "U": 203.399,
+      "band": 0.0,
+      "U_hedge": 203.399,
+      "lambda_perp": [
+       5.76,
+       8.501,
+       50.771
+      ],
+      "beta": 0.0,
+      "T": 54.0,
+      "kappa_u": 500.0,
+      "kappa_h": 300.0,
+      "lambda_round_trip": 16.454,
+      "haircut_unhedged": [
+       761.252,
+       763.993,
+       806.263
+      ],
+      "h0": 370.454,
+      "haircut_hedged": 378.146,
+      "shortfall": 7.691,
+      "hedge_margin": 403.399
+     }
+    },
+    "NIGHT": {
+     "maintenance": {
+      "R": 105.78,
+      "U": 104.131,
+      "band": 0.0,
+      "U_hedge": 104.131,
+      "lambda_perp": [
+       5.76,
+       8.501,
+       50.771
+      ],
+      "beta": 0.0,
+      "T": 54.0,
+      "kappa_u": 250.0,
+      "kappa_h": 150.0,
+      "lambda_round_trip": 16.454,
+      "haircut_unhedged": [
+       415.54,
+       418.281,
+       460.551
+      ],
+      "h0": 220.454,
+      "haircut_hedged": 222.774,
+      "shortfall": 2.32,
+      "hedge_margin": 304.131
+     },
+     "initial": {
+      "R": 201.492,
+      "U": 203.399,
+      "band": 0.0,
+      "U_hedge": 203.399,
+      "lambda_perp": [
+       5.76,
+       8.501,
+       50.771
+      ],
+      "beta": 0.0,
+      "T": 54.0,
+      "kappa_u": 500.0,
+      "kappa_h": 300.0,
+      "lambda_round_trip": 16.454,
+      "haircut_unhedged": [
+       761.252,
+       763.993,
+       806.263
+      ],
+      "h0": 370.454,
+      "haircut_hedged": 378.146,
+      "shortfall": 7.691,
+      "hedge_margin": 403.399
+     }
+    },
+    "WEEKEND": {
+     "maintenance": {
+      "R": 105.78,
+      "U": 104.131,
+      "band": 0.0,
+      "U_hedge": 104.131,
+      "lambda_perp": [
+       5.76,
+       8.501,
+       50.771
+      ],
+      "beta": 0.0,
+      "T": 54.0,
+      "kappa_u": 250.0,
+      "kappa_h": 150.0,
+      "lambda_round_trip": 16.454,
+      "haircut_unhedged": [
+       415.54,
+       418.281,
+       460.551
+      ],
+      "h0": 220.454,
+      "haircut_hedged": 222.774,
+      "shortfall": 2.32,
+      "hedge_margin": 304.131
+     },
+     "initial": {
+      "R": 201.492,
+      "U": 203.399,
+      "band": 0.0,
+      "U_hedge": 203.399,
+      "lambda_perp": [
+       5.76,
+       8.501,
+       50.771
+      ],
+      "beta": 0.0,
+      "T": 54.0,
+      "kappa_u": 500.0,
+      "kappa_h": 300.0,
+      "lambda_round_trip": 16.454,
+      "haircut_unhedged": [
+       761.252,
+       763.993,
+       806.263
+      ],
+      "h0": 370.454,
+      "haircut_hedged": 378.146,
+      "shortfall": 7.691,
+      "hedge_margin": 403.399
+     }
+    },
+    "EVENT": {
+     "maintenance": {
+      "R": 105.78,
+      "U": 104.131,
+      "band": 0.0,
+      "U_hedge": 104.131,
+      "lambda_perp": [
+       5.76,
+       8.501,
+       50.771
+      ],
+      "beta": 0.0,
+      "T": 54.0,
+      "kappa_u": 250.0,
+      "kappa_h": 150.0,
+      "lambda_round_trip": 16.454,
+      "haircut_unhedged": [
+       415.54,
+       418.281,
+       460.551
+      ],
+      "h0": 220.454,
+      "haircut_hedged": 222.774,
+      "shortfall": 2.32,
+      "hedge_margin": 304.131
+     },
+     "initial": {
+      "R": 201.492,
+      "U": 203.399,
+      "band": 0.0,
+      "U_hedge": 203.399,
+      "lambda_perp": [
+       5.76,
+       8.501,
+       50.771
+      ],
+      "beta": 0.0,
+      "T": 54.0,
+      "kappa_u": 500.0,
+      "kappa_h": 300.0,
+      "lambda_round_trip": 16.454,
+      "haircut_unhedged": [
+       761.252,
+       763.993,
+       806.263
+      ],
+      "h0": 370.454,
+      "haircut_hedged": 378.146,
+      "shortfall": 7.691,
+      "hedge_margin": 403.399
+     }
+    }
+   },
+   "weekday_binding_rows": {
+    "hedged.initial": "OPEN+EXTENDED+NIGHT",
+    "hedged.maintenance": "OPEN+EXTENDED+NIGHT",
+    "tier0.initial": "OPEN+EXTENDED+NIGHT",
+    "tier0.maintenance": "OPEN+EXTENDED+NIGHT",
+    "tier1.initial": "OPEN+EXTENDED+NIGHT",
+    "tier1.maintenance": "OPEN+EXTENDED+NIGHT",
+    "tier2.initial": "OPEN+EXTENDED+NIGHT",
+    "tier2.maintenance": "OPEN+EXTENDED+NIGHT"
+   },
+   "zero_weight_cells": [],
+   "sensitivity_final_tables": {
+    "lambda_tier2_from_measured_1m": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9568,
+         "initial": 9222
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9568,
+         "initial": 9222
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9568,
+         "initial": 9222
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9568,
+         "initial": 9222
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9568,
+         "initial": 9222
+        }
+       ],
+       "hedged": {
+        "maintenance": 9777,
+        "initial": 9621
+       }
+      }
+     ]
+    },
+    "round_trip_sell_plus_buy": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9781,
+        "initial": 9625
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9781,
+        "initial": 9625
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9781,
+        "initial": 9625
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9781,
+        "initial": 9625
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9584,
+         "initial": 9238
+        },
+        {
+         "maintenance": 9581,
+         "initial": 9236
+        },
+        {
+         "maintenance": 9539,
+         "initial": 9193
+        }
+       ],
+       "hedged": {
+        "maintenance": 9781,
+        "initial": 9625
+       }
+      }
+     ]
+    },
+    "beta_calibrate_fallback": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9486,
+         "initial": 9140
+        },
+        {
+         "maintenance": 9483,
+         "initial": 9138
+        },
+        {
+         "maintenance": 9441,
+         "initial": 9095
+        }
+       ],
+       "hedged": {
+        "maintenance": 9678,
+        "initial": 9521
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9486,
+         "initial": 9140
+        },
+        {
+         "maintenance": 9483,
+         "initial": 9138
+        },
+        {
+         "maintenance": 9441,
+         "initial": 9095
+        }
+       ],
+       "hedged": {
+        "maintenance": 9678,
+        "initial": 9521
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9486,
+         "initial": 9140
+        },
+        {
+         "maintenance": 9483,
+         "initial": 9138
+        },
+        {
+         "maintenance": 9441,
+         "initial": 9095
+        }
+       ],
+       "hedged": {
+        "maintenance": 9678,
+        "initial": 9521
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9486,
+         "initial": 9140
+        },
+        {
+         "maintenance": 9483,
+         "initial": 9138
+        },
+        {
+         "maintenance": 9441,
+         "initial": 9095
+        }
+       ],
+       "hedged": {
+        "maintenance": 9678,
+        "initial": 9521
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9486,
+         "initial": 9140
+        },
+        {
+         "maintenance": 9483,
+         "initial": 9138
+        },
+        {
+         "maintenance": 9441,
+         "initial": 9095
+        }
+       ],
+       "hedged": {
+        "maintenance": 9678,
+        "initial": 9521
+       }
+      }
+     ]
+    }
+   }
+  },
+  "XAUt0": {
+   "token": "XAUt0",
+   "mint": "AymATz4TCL9sWNEEV9Kvyz45CHVhDZ6kUgjTJPzLpU9P",
+   "asset_class": "Gold",
+   "perp": "GOLD",
+   "valuation": "PhoenixIndex (GOLD), k = 1 (one troy ounce)",
+   "mint_facts": {
+    "owner_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "decimals": 6,
+    "mint_authority": "9FJsE8HkoJgxbbydk2R1Gc3hUruNJWwXR6AKYZWWY7Sy",
+    "freeze_authority": "9FJsE8HkoJgxbbydk2R1Gc3hUruNJWwXR6AKYZWWY7Sy",
+    "extensions": [],
+    "supply_ui": 2320.822194,
+    "slot": 476772891
+   },
+   "program_today": "listable as PhoenixIndex; NYSE calendar vs CME calendar disagree (Fri 17-20, Sun 18-20 New York, the daily break if flagged internal, CME holidays): all rows apply and borrowing freezes in those windows",
+   "listed_if_supported": false,
+   "data": {
+    "moves": {
+     "source": "Phoenix 1m candles GOLD (mark close), https://perp-api.phoenix.trade/v1/candles_v2/GOLD",
+     "first_utc": "2026-05-04 00:00:00+00:00",
+     "last_utc": "2026-12-03 00:36:00+00:00",
+     "bars": 306757,
+     "grid_minutes": 306757,
+     "active_minutes": 210052,
+     "priced_active_minutes": 210052,
+     "blocks": 154,
+     "fetched_at": "2026-12-03T00:39:24.794234+00:00"
+    },
+    "n_15m": 13850,
+    "n_1h": 3349,
+    "quantiles": {
+     "weekday": {
+      "R.floor.initial": {
+       "value_bps": 88.71908776025312,
+       "method": "empirical",
+       "n": 3349,
+       "sample": "phoenix GOLD 1h (CME active hours)",
+       "p": 0.99,
+       "side": "down"
+      },
+      "R.floor.maintenance": {
+       "value_bps": 46.85973622720185,
+       "method": "empirical",
+       "n": 3349,
+       "sample": "phoenix GOLD 1h (CME active hours)",
+       "p": 0.95,
+       "side": "down"
+      },
+      "R.reaction.initial": {
+       "value_bps": 77.1465362596293,
+       "method": "empirical",
+       "n": 13850,
+       "sample": "phoenix GOLD 15m (CME active hours)",
+       "p": 0.999,
+       "side": "down"
+      },
+      "R.reaction.maintenance": {
+       "value_bps": 39.57398768164135,
+       "method": "empirical",
+       "n": 13850,
+       "sample": "phoenix GOLD 15m (CME active hours)",
+       "p": 0.99,
+       "side": "down"
+      },
+      "U.floor.initial": {
+       "value_bps": 85.84999432192215,
+       "method": "empirical",
+       "n": 3349,
+       "sample": "phoenix GOLD 1h (CME active hours)",
+       "p": 0.99,
+       "side": "up"
+      },
+      "U.floor.maintenance": {
+       "value_bps": 45.77781834737448,
+       "method": "empirical",
+       "n": 3349,
+       "sample": "phoenix GOLD 1h (CME active hours)",
+       "p": 0.95,
+       "side": "up"
+      },
+      "U.reaction.initial": {
+       "value_bps": 86.82097960824204,
+       "method": "empirical",
+       "n": 13850,
+       "sample": "phoenix GOLD 15m (CME active hours)",
+       "p": 0.999,
+       "side": "up"
+      },
+      "U.reaction.maintenance": {
+       "value_bps": 41.46887581917778,
+       "method": "empirical",
+       "n": 13850,
+       "sample": "phoenix GOLD 15m (CME active hours)",
+       "p": 0.99,
+       "side": "up"
+      }
+     },
+     "weekend": {
+      "R.gap.initial": {
+       "value_bps": 377.53586431636063,
+       "method": "gpd",
+       "n": 788,
+       "sample": "yahoo GC=F weekend gaps",
+       "p": 0.999,
+       "side": "down"
+      },
+      "R.gap.maintenance": {
+       "value_bps": 148.84252080960127,
+       "method": "gpd",
+       "n": 788,
+       "sample": "yahoo GC=F weekend gaps",
+       "p": 0.99,
+       "side": "down"
+      },
+      "U.gap.initial": {
+       "value_bps": 326.65475603342884,
+       "method": "gpd",
+       "n": 788,
+       "sample": "yahoo GC=F weekend gaps",
+       "p": 0.999,
+       "side": "up"
+      },
+      "U.gap.maintenance": {
+       "value_bps": 179.81829695002068,
+       "method": "gpd",
+       "n": 788,
+       "sample": "yahoo GC=F weekend gaps",
+       "p": 0.99,
+       "side": "up"
+      }
+     }
+    },
+    "floor_bound": [
+     "R.maintenance",
+     "U.maintenance",
+     "R.initial"
+    ],
+    "inactive_minutes_with_bars": 96705,
+    "inactive_minutes_mark_changed": 52228,
+    "daily_break": {
+     "n": 123,
+     "max_abs_bps": 25.556150513557085,
+     "q95_abs_bps": 16.56375370578476
+    },
+    "yahoo_weekend_gaps": {
+     "source": "Yahoo GC=F daily, close of the last bar before a closure of >= 3 days to the open of the first bar after",
+     "first": "2012-01-06",
+     "last": "2026-11-30",
+     "n": 788,
+     "days_distribution": {
+      "3": 669,
+      "4": 100,
+      "5": 19
+     },
+     "zero_gaps": 7,
+     "quantiles": [
+      {
+       "sample": "yahoo GC=F weekend gaps",
+       "level_name": "maintenance",
+       "p": 0.99,
+       "side": "down",
+       "value_bps": 148.84252080960127,
+       "method": "gpd",
+       "n": 788
+      },
+      {
+       "sample": "yahoo GC=F weekend gaps",
+       "level_name": "maintenance",
+       "p": 0.99,
+       "side": "up",
+       "value_bps": 179.81829695002068,
+       "method": "gpd",
+       "n": 788
+      },
+      {
+       "sample": "yahoo GC=F weekend gaps",
+       "level_name": "initial",
+       "p": 0.999,
+       "side": "down",
+       "value_bps": 377.53586431636063,
+       "method": "gpd",
+       "n": 788
+      },
+      {
+       "sample": "yahoo GC=F weekend gaps",
+       "level_name": "initial",
+       "p": 0.999,
+       "side": "up",
+       "value_bps": 326.65475603342884,
+       "method": "gpd",
+       "n": 788
+      }
+     ],
+     "quantiles_three_day_only": [
+      {
+       "sample": "yahoo GC=F 3-day closures only",
+       "level_name": "maintenance",
+       "p": 0.99,
+       "side": "down",
+       "value_bps": 128.3872201297888,
+       "method": "gpd",
+       "n": 669
+      },
+      {
+       "sample": "yahoo GC=F 3-day closures only",
+       "level_name": "maintenance",
+       "p": 0.99,
+       "side": "up",
+       "value_bps": 166.55834757947184,
+       "method": "gpd",
+       "n": 669
+      },
+      {
+       "sample": "yahoo GC=F 3-day closures only",
+       "level_name": "initial",
+       "p": 0.999,
+       "side": "down",
+       "value_bps": 290.6337188679896,
+       "method": "gpd",
+       "n": 669
+      },
+      {
+       "sample": "yahoo GC=F 3-day closures only",
+       "level_name": "initial",
+       "p": 0.999,
+       "side": "up",
+       "value_bps": 271.3328958739397,
+       "method": "gpd",
+       "n": 669
+      }
+     ]
+    },
+    "weekend_crosscheck": {
+     "n": 30,
+     "n_three_day": 25,
+     "median_abs_diff_bps": 27.287427035795897,
+     "max_abs_diff_bps": 428.4532826807963,
+     "three_day_median_abs_diff_bps": 23.669722667417624,
+     "three_day_max_abs_diff_bps": 94.00961770105853,
+     "three_day_max_weekend": "2026-11-23",
+     "phoenix_max_abs_bps": 150.21916834498273
+    }
+   },
+   "row_rules": {
+    "OPEN": "max(q99 / q99.9 15m down, q95 / q99 1h down), Phoenix GOLD, CME active hours",
+    "EXTENDED": "max(q99 / q99.9 15m down, q95 / q99 1h down), Phoenix GOLD, CME active hours",
+    "NIGHT": "max(q99 / q99.9 15m down, q95 / q99 1h down), Phoenix GOLD, CME active hours",
+    "WEEKEND": "q99 / q99.9 of the GC=F weekend gap (no floor); hedge U + band",
+    "EVENT": "no scheduled gold event: same as NIGHT"
+   },
+   "beta_bps": 97.89830476650275,
+   "beta_rule": "not measured: worst p1 basis of all measured tokens",
+   "snapshot_mid_vs_mark_bps": -30.28063045368068,
+   "liq_bonus_bps": 300,
+   "token_exit": {
+    "cost_bps_by_size": {
+     "1000": 40.922130348556294,
+     "10000": 62.81944131054429,
+     "100000": 2165.64554760189,
+     "1000000": null
+    },
+    "cost_vs_mid_bps_by_size": {
+     "1000": 10.673820897488806,
+     "10000": 32.63763968749056,
+     "100000": 2141.8505757252638,
+     "1000000": null
+    },
+    "cost_vs_mark_bps_by_size": {
+     "1000": 40.922130348556294,
+     "10000": 62.81944131054429,
+     "100000": 2165.64554760189,
+     "1000000": null
+    },
+    "errors_by_size": {
+     "1000000": "GET https://lite-api.jup.ag/swap/v1/quote params={'inputMint': 'AymATz4TCL9sWNEEV9Kvyz45CHVhDZ6kUgjTJPzLpU9P', 'outputMint': 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'amount': 274602000, 'slippageBps': 50} -> HTTP 400: {\"error\":\"No routes found\",\"errorCode\":\"NO_ROUTES_FOUND\"}"
+    },
+    "mid_usd": 3637.751203560061,
+    "mark_usd": 3648.8,
+    "token_100k_bps": 2165.64554760189,
+    "listing_pass": false,
+    "listing_reason": "the $100k sale costs 2166 bps, above 250",
+    "max_size_within_250bps": {
+     "size_usd": 61020.813083172434,
+     "method": "linear interpolation of cost in size between the two measured points around the first crossing",
+     "bracket": [
+      [
+       60218.262704,
+       243.2188574086358
+      ],
+      [
+       77752.698812,
+       391.3759259158145
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "fee_bps": 3.5,
+    "lambda_perp_bps": [
+     9.980118162023913,
+     15.18870258231773,
+     115.17844140288346
+    ],
+    "lambda_perp_raw_bps": [
+     6.4801181620239126,
+     11.688702582317728,
+     111.67844140288346
+    ],
+    "lambda_rule": "calibrate.perp_tier_lambdas on the sale costs at $1k, $10k, $100k + fee; tier 2 = 10 x the $100k cost [A]",
+    "lambda_round_trip_bps": 29.335688280576694,
+    "round_trip_rule": "2 x ($100k sale + fee), as calibrate",
+    "round_trip_sell_plus_buy_bps": 22.19302736466804,
+    "max_leverage": 25.0,
+    "band_bps": 400.0,
+    "band_from_leverage_bps": 400.0,
+    "band_measured_bps": 400.0,
+    "band_rows": [
+     "WEEKEND"
+    ],
+    "phoenix_mm_short_bps": 200.0,
+    "mm_rule": "0.5 / max leverage, as calibrate (Phoenix riskFactors.maintenance = 50% of initial)"
+   },
+   "weight_table": {
+    "size_thresholds_usd": [
+     10000000000,
+     100000000000
+    ],
+    "rows": [
+     {
+      "row": "OPEN",
+      "tiers": [
+       {
+        "maintenance": 9295,
+        "initial": 9003
+       },
+       {
+        "maintenance": 9290,
+        "initial": 8998
+       },
+       {
+        "maintenance": 9190,
+        "initial": 8898
+       }
+      ],
+      "hedged": {
+       "maintenance": 9420,
+       "initial": 9266
+      }
+     },
+     {
+      "row": "EXTENDED",
+      "tiers": [
+       {
+        "maintenance": 9295,
+        "initial": 9003
+       },
+       {
+        "maintenance": 9290,
+        "initial": 8998
+       },
+       {
+        "maintenance": 9190,
+        "initial": 8898
+       }
+      ],
+      "hedged": {
+       "maintenance": 9420,
+       "initial": 9266
+      }
+     },
+     {
+      "row": "NIGHT",
+      "tiers": [
+       {
+        "maintenance": 9295,
+        "initial": 9003
+       },
+       {
+        "maintenance": 9290,
+        "initial": 8998
+       },
+       {
+        "maintenance": 9190,
+        "initial": 8898
+       }
+      ],
+      "hedged": {
+       "maintenance": 9420,
+       "initial": 9266
+      }
+     },
+     {
+      "row": "WEEKEND",
+      "tiers": [
+       {
+        "maintenance": 9193,
+        "initial": 8714
+       },
+       {
+        "maintenance": 9188,
+        "initial": 8709
+       },
+       {
+        "maintenance": 9088,
+        "initial": 8609
+       }
+      ],
+      "hedged": {
+       "maintenance": 9387,
+       "initial": 9215
+      }
+     },
+     {
+      "row": "EVENT",
+      "tiers": [
+       {
+        "maintenance": 9295,
+        "initial": 9003
+       },
+       {
+        "maintenance": 9290,
+        "initial": 8998
+       },
+       {
+        "maintenance": 9190,
+        "initial": 8898
+       }
+      ],
+      "hedged": {
+       "maintenance": 9420,
+       "initial": 9266
+      }
+     }
+    ]
+   },
+   "layers": {
+    "model": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9552,
+         "initial": 9514
+        },
+        {
+         "maintenance": 9547,
+         "initial": 9509
+        },
+        {
+         "maintenance": 9447,
+         "initial": 9409
+        }
+       ],
+       "hedged": {
+        "maintenance": 9570,
+        "initial": 9569
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9552,
+         "initial": 9514
+        },
+        {
+         "maintenance": 9547,
+         "initial": 9509
+        },
+        {
+         "maintenance": 9447,
+         "initial": 9409
+        }
+       ],
+       "hedged": {
+        "maintenance": 9570,
+        "initial": 9569
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9552,
+         "initial": 9514
+        },
+        {
+         "maintenance": 9547,
+         "initial": 9509
+        },
+        {
+         "maintenance": 9447,
+         "initial": 9409
+        }
+       ],
+       "hedged": {
+        "maintenance": 9570,
+        "initial": 9569
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9443,
+         "initial": 9214
+        },
+        {
+         "maintenance": 9438,
+         "initial": 9209
+        },
+        {
+         "maintenance": 9338,
+         "initial": 9109
+        }
+       ],
+       "hedged": {
+        "maintenance": 9546,
+        "initial": 9539
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9552,
+         "initial": 9514
+        },
+        {
+         "maintenance": 9547,
+         "initial": 9509
+        },
+        {
+         "maintenance": 9447,
+         "initial": 9409
+        }
+       ],
+       "hedged": {
+        "maintenance": 9570,
+        "initial": 9569
+       }
+      }
+     ]
+    },
+    "floor": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9545,
+         "initial": 9503
+        },
+        {
+         "maintenance": 9540,
+         "initial": 9498
+        },
+        {
+         "maintenance": 9440,
+         "initial": 9398
+        }
+       ],
+       "hedged": {
+        "maintenance": 9570,
+        "initial": 9569
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9545,
+         "initial": 9503
+        },
+        {
+         "maintenance": 9540,
+         "initial": 9498
+        },
+        {
+         "maintenance": 9440,
+         "initial": 9398
+        }
+       ],
+       "hedged": {
+        "maintenance": 9570,
+        "initial": 9569
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9545,
+         "initial": 9503
+        },
+        {
+         "maintenance": 9540,
+         "initial": 9498
+        },
+        {
+         "maintenance": 9440,
+         "initial": 9398
+        }
+       ],
+       "hedged": {
+        "maintenance": 9570,
+        "initial": 9569
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9443,
+         "initial": 9214
+        },
+        {
+         "maintenance": 9438,
+         "initial": 9209
+        },
+        {
+         "maintenance": 9338,
+         "initial": 9109
+        }
+       ],
+       "hedged": {
+        "maintenance": 9546,
+        "initial": 9539
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9545,
+         "initial": 9503
+        },
+        {
+         "maintenance": 9540,
+         "initial": 9498
+        },
+        {
+         "maintenance": 9440,
+         "initial": 9398
+        }
+       ],
+       "hedged": {
+        "maintenance": 9570,
+        "initial": 9569
+       }
+      }
+     ]
+    },
+    "kappa": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9193,
+         "initial": 8714
+        },
+        {
+         "maintenance": 9188,
+         "initial": 8709
+        },
+        {
+         "maintenance": 9088,
+         "initial": 8609
+        }
+       ],
+       "hedged": {
+        "maintenance": 9387,
+        "initial": 9215
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      }
+     ]
+    },
+    "final": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9193,
+         "initial": 8714
+        },
+        {
+         "maintenance": 9188,
+         "initial": 8709
+        },
+        {
+         "maintenance": 9088,
+         "initial": 8609
+        }
+       ],
+       "hedged": {
+        "maintenance": 9387,
+        "initial": 9215
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      }
+     ]
+    }
+   },
+   "components_bps": {
+    "OPEN": {
+     "maintenance": {
+      "R": 46.86,
+      "U": 45.778,
+      "band": 0.0,
+      "U_hedge": 45.778,
+      "lambda_perp": [
+       9.98,
+       15.189,
+       115.178
+      ],
+      "beta": 97.898,
+      "T": 300.0,
+      "kappa_u": 250.0,
+      "kappa_h": 150.0,
+      "lambda_round_trip": 29.336,
+      "haircut_unhedged": [
+       704.738,
+       709.947,
+       809.936
+      ],
+      "h0": 577.234,
+      "haircut_hedged": 579.889,
+      "shortfall": 2.655,
+      "hedge_margin": 245.778
+     },
+     "initial": {
+      "R": 88.719,
+      "U": 86.821,
+      "band": 0.0,
+      "U_hedge": 86.821,
+      "lambda_perp": [
+       9.98,
+       15.189,
+       115.178
+      ],
+      "beta": 97.898,
+      "T": 300.0,
+      "kappa_u": 500.0,
+      "kappa_h": 300.0,
+      "lambda_round_trip": 29.336,
+      "haircut_unhedged": [
+       996.598,
+       1001.806,
+       1101.796
+      ],
+      "h0": 727.234,
+      "haircut_hedged": 733.603,
+      "shortfall": 6.369,
+      "hedge_margin": 286.821
+     }
+    },
+    "EXTENDED": {
+     "maintenance": {
+      "R": 46.86,
+      "U": 45.778,
+      "band": 0.0,
+      "U_hedge": 45.778,
+      "lambda_perp": [
+       9.98,
+       15.189,
+       115.178
+      ],
+      "beta": 97.898,
+      "T": 300.0,
+      "kappa_u": 250.0,
+      "kappa_h": 150.0,
+      "lambda_round_trip": 29.336,
+      "haircut_unhedged": [
+       704.738,
+       709.947,
+       809.936
+      ],
+      "h0": 577.234,
+      "haircut_hedged": 579.889,
+      "shortfall": 2.655,
+      "hedge_margin": 245.778
+     },
+     "initial": {
+      "R": 88.719,
+      "U": 86.821,
+      "band": 0.0,
+      "U_hedge": 86.821,
+      "lambda_perp": [
+       9.98,
+       15.189,
+       115.178
+      ],
+      "beta": 97.898,
+      "T": 300.0,
+      "kappa_u": 500.0,
+      "kappa_h": 300.0,
+      "lambda_round_trip": 29.336,
+      "haircut_unhedged": [
+       996.598,
+       1001.806,
+       1101.796
+      ],
+      "h0": 727.234,
+      "haircut_hedged": 733.603,
+      "shortfall": 6.369,
+      "hedge_margin": 286.821
+     }
+    },
+    "NIGHT": {
+     "maintenance": {
+      "R": 46.86,
+      "U": 45.778,
+      "band": 0.0,
+      "U_hedge": 45.778,
+      "lambda_perp": [
+       9.98,
+       15.189,
+       115.178
+      ],
+      "beta": 97.898,
+      "T": 300.0,
+      "kappa_u": 250.0,
+      "kappa_h": 150.0,
+      "lambda_round_trip": 29.336,
+      "haircut_unhedged": [
+       704.738,
+       709.947,
+       809.936
+      ],
+      "h0": 577.234,
+      "haircut_hedged": 579.889,
+      "shortfall": 2.655,
+      "hedge_margin": 245.778
+     },
+     "initial": {
+      "R": 88.719,
+      "U": 86.821,
+      "band": 0.0,
+      "U_hedge": 86.821,
+      "lambda_perp": [
+       9.98,
+       15.189,
+       115.178
+      ],
+      "beta": 97.898,
+      "T": 300.0,
+      "kappa_u": 500.0,
+      "kappa_h": 300.0,
+      "lambda_round_trip": 29.336,
+      "haircut_unhedged": [
+       996.598,
+       1001.806,
+       1101.796
+      ],
+      "h0": 727.234,
+      "haircut_hedged": 733.603,
+      "shortfall": 6.369,
+      "hedge_margin": 286.821
+     }
+    },
+    "WEEKEND": {
+     "maintenance": {
+      "R": 148.843,
+      "U": 179.818,
+      "band": 400.0,
+      "U_hedge": 579.818,
+      "lambda_perp": [
+       9.98,
+       15.189,
+       115.178
+      ],
+      "beta": 97.898,
+      "T": 300.0,
+      "kappa_u": 250.0,
+      "kappa_h": 150.0,
+      "lambda_round_trip": 29.336,
+      "haircut_unhedged": [
+       806.721,
+       811.93,
+       911.919
+      ],
+      "h0": 577.234,
+      "haircut_hedged": 612.763,
+      "shortfall": 35.529,
+      "hedge_margin": 779.818
+     },
+     "initial": {
+      "R": 377.536,
+      "U": 326.655,
+      "band": 400.0,
+      "U_hedge": 726.655,
+      "lambda_perp": [
+       9.98,
+       15.189,
+       115.178
+      ],
+      "beta": 97.898,
+      "T": 300.0,
+      "kappa_u": 500.0,
+      "kappa_h": 300.0,
+      "lambda_round_trip": 29.336,
+      "haircut_unhedged": [
+       1285.414,
+       1290.623,
+       1390.613
+      ],
+      "h0": 727.234,
+      "haircut_hedged": 784.22,
+      "shortfall": 56.986,
+      "hedge_margin": 926.655
+     }
+    },
+    "EVENT": {
+     "maintenance": {
+      "R": 46.86,
+      "U": 45.778,
+      "band": 0.0,
+      "U_hedge": 45.778,
+      "lambda_perp": [
+       9.98,
+       15.189,
+       115.178
+      ],
+      "beta": 97.898,
+      "T": 300.0,
+      "kappa_u": 250.0,
+      "kappa_h": 150.0,
+      "lambda_round_trip": 29.336,
+      "haircut_unhedged": [
+       704.738,
+       709.947,
+       809.936
+      ],
+      "h0": 577.234,
+      "haircut_hedged": 579.889,
+      "shortfall": 2.655,
+      "hedge_margin": 245.778
+     },
+     "initial": {
+      "R": 88.719,
+      "U": 86.821,
+      "band": 0.0,
+      "U_hedge": 86.821,
+      "lambda_perp": [
+       9.98,
+       15.189,
+       115.178
+      ],
+      "beta": 97.898,
+      "T": 300.0,
+      "kappa_u": 500.0,
+      "kappa_h": 300.0,
+      "lambda_round_trip": 29.336,
+      "haircut_unhedged": [
+       996.598,
+       1001.806,
+       1101.796
+      ],
+      "h0": 727.234,
+      "haircut_hedged": 733.603,
+      "shortfall": 6.369,
+      "hedge_margin": 286.821
+     }
+    }
+   },
+   "weekday_binding_rows": {
+    "hedged.initial": "OPEN+EXTENDED+NIGHT",
+    "hedged.maintenance": "OPEN+EXTENDED+NIGHT",
+    "tier0.initial": "OPEN+EXTENDED+NIGHT",
+    "tier0.maintenance": "OPEN+EXTENDED+NIGHT",
+    "tier1.initial": "OPEN+EXTENDED+NIGHT",
+    "tier1.maintenance": "OPEN+EXTENDED+NIGHT",
+    "tier2.initial": "OPEN+EXTENDED+NIGHT",
+    "tier2.maintenance": "OPEN+EXTENDED+NIGHT"
+   },
+   "zero_weight_cells": [],
+   "deposit_cap_proposal": {
+    "rule": "The largest pool-wide XAUt0 deposit whose full sale costs at most 250 bps (the listing limit), read on this pass's quotes, rounded down to $1,000.",
+    "size_within_250bps_usd": 61020.813083172434,
+    "method": "linear interpolation of cost in size between the two measured points around the first crossing",
+    "bracket": [
+     [
+      60218.262704,
+      243.2188574086358
+     ],
+     [
+      77752.698812,
+      391.3759259158145
+     ]
+    ],
+    "cap_usd": 61000,
+    "label": "[D proposed], one pass [E]"
+   },
+   "sensitivity_final_tables": {
+    "lambda_tier2_from_measured_1m": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9243,
+         "initial": 8951
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9243,
+         "initial": 8951
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9243,
+         "initial": 8951
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9193,
+         "initial": 8714
+        },
+        {
+         "maintenance": 9188,
+         "initial": 8709
+        },
+        {
+         "maintenance": 9141,
+         "initial": 8662
+        }
+       ],
+       "hedged": {
+        "maintenance": 9387,
+        "initial": 9215
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9243,
+         "initial": 8951
+        }
+       ],
+       "hedged": {
+        "maintenance": 9420,
+        "initial": 9266
+       }
+      }
+     ]
+    },
+    "round_trip_sell_plus_buy": {
+     "size_thresholds_usd": [
+      10000000000,
+      100000000000
+     ],
+     "rows": [
+      {
+       "row": "OPEN",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9427,
+        "initial": 9273
+       }
+      },
+      {
+       "row": "EXTENDED",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9427,
+        "initial": 9273
+       }
+      },
+      {
+       "row": "NIGHT",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9427,
+        "initial": 9273
+       }
+      },
+      {
+       "row": "WEEKEND",
+       "tiers": [
+        {
+         "maintenance": 9193,
+         "initial": 8714
+        },
+        {
+         "maintenance": 9188,
+         "initial": 8709
+        },
+        {
+         "maintenance": 9088,
+         "initial": 8609
+        }
+       ],
+       "hedged": {
+        "maintenance": 9394,
+        "initial": 9223
+       }
+      },
+      {
+       "row": "EVENT",
+       "tiers": [
+        {
+         "maintenance": 9295,
+         "initial": 9003
+        },
+        {
+         "maintenance": 9290,
+         "initial": 8998
+        },
+        {
+         "maintenance": 9190,
+         "initial": 8898
+        }
+       ],
+       "hedged": {
+        "maintenance": 9427,
+        "initial": 9273
+       }
+      }
+     ]
+    }
+   }
+  },
+  "USDY": {
+   "token": "USDY",
+   "mint": "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6",
+   "asset_class": "TBill",
+   "perp": null,
+   "mint_facts": {
+    "owner_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "decimals": 6,
+    "mint_authority": "8n2uiRUd1A9NN78PKESkJe6k6zMqtKCZh3MrK1j9qkB1",
+    "freeze_authority": "51QVCuHfL1FeNjd8BDeffCKhCcAYoULnVB3yjNhShiuK",
+    "extensions": [],
+    "supply_ui": 6683548.38486,
+    "slot": 476772896
+   },
+   "listed": false,
+   "reason": "no price source the program can read (ValuationKind has PhoenixIndex and RateTimesIndex, both need a Phoenix perp index; Phoenix lists no T-bill or rate market)",
+   "would_need": "a new ValuationKind reading a checked, fresh USDY price (Ondo's redemption price or an oracle feed of it); an unhedged-only table with the token sale as the exit",
+   "token_exit": {
+    "cost_bps_by_size": {
+     "1000": 16.04905594801309,
+     "10000": 16.37443932085425,
+     "100000": 19.627310707271974,
+     "1000000": 52.03981895125942
+    },
+    "cost_vs_mid_bps_by_size": {
+     "1000": 16.04905594801309,
+     "10000": 16.37443932085425,
+     "100000": 19.627310707271974,
+     "1000000": 52.03981895125942
+    },
+    "cost_vs_mark_bps_by_size": {
+     "1000": null,
+     "10000": null,
+     "100000": null,
+     "1000000": null
+    },
+    "errors_by_size": {},
+    "mid_usd": 1.153565910319157,
+    "mark_usd": null,
+    "token_100k_bps": 19.627310707271974,
+    "listing_pass": true,
+    "listing_reason": "the $100k sale costs 20 bps (at most 250)",
+    "max_size_within_250bps": {
+     "size_usd": 998397.666,
+     "method": "no measured size crosses the limit; largest measured size ($998,398, 52.0 bps), not extrapolated",
+     "bracket": null
+    }
+   },
+   "weight_table": null
+  }
+ },
+ "comparison": {
+  "token": "NVDAx",
+  "weight_table": {
+   "rows": [
+    {
+     "hedged": {
+      "initial": 9415,
+      "maintenance": 9604
+     },
+     "row": "OPEN",
+     "tiers": [
+      {
+       "initial": 8276,
+       "maintenance": 8984
+      },
+      {
+       "initial": 8274,
+       "maintenance": 8981
+      },
+      {
+       "initial": 7930,
+       "maintenance": 8638
+      }
+     ]
+    },
+    {
+     "hedged": {
+      "initial": 9415,
+      "maintenance": 9604
+     },
+     "row": "EXTENDED",
+     "tiers": [
+      {
+       "initial": 8276,
+       "maintenance": 8984
+      },
+      {
+       "initial": 8274,
+       "maintenance": 8981
+      },
+      {
+       "initial": 7930,
+       "maintenance": 8638
+      }
+     ]
+    },
+    {
+     "hedged": {
+      "initial": 9415,
+      "maintenance": 9604
+     },
+     "row": "NIGHT",
+     "tiers": [
+      {
+       "initial": 8276,
+       "maintenance": 8984
+      },
+      {
+       "initial": 8274,
+       "maintenance": 8981
+      },
+      {
+       "initial": 7930,
+       "maintenance": 8638
+      }
+     ]
+    },
+    {
+     "hedged": {
+      "initial": 9314,
+      "maintenance": 9576
+     },
+     "row": "WEEKEND",
+     "tiers": [
+      {
+       "initial": 5781,
+       "maintenance": 8470
+      },
+      {
+       "initial": 5768,
+       "maintenance": 8458
+      },
+      {
+       "initial": 5548,
+       "maintenance": 8238
+      }
+     ]
+    },
+    {
+     "hedged": {
+      "initial": 7873,
+      "maintenance": 9260
+     },
+     "row": "EVENT",
+     "tiers": [
+      {
+       "initial": 2114,
+       "maintenance": 5399
+      },
+      {
+       "initial": 2097,
+       "maintenance": 5383
+      },
+      {
+       "initial": 1847,
+       "maintenance": 5132
+      }
+     ]
+    }
+   ],
+   "size_thresholds_usd": [
+    10000000000,
+    100000000000
+   ]
+  },
+  "components": {
+   "EVENT": {
+    "R": {
+     "initial": 7223,
+     "maintenance": 4188
+    },
+    "R_model": {
+     "initial": 7223,
+     "maintenance": 4188
+    },
+    "U_up": {
+     "initial": 7566,
+     "maintenance": 5023
+    },
+    "exit_session": "OPEN",
+    "hedge_margin": {
+     "initial": 7816,
+     "maintenance": 5273
+    },
+    "lambda_perp": [
+     17,
+     34,
+     284
+    ],
+    "shortfall": {
+     "initial": 1610,
+     "maintenance": 372
+    }
+   },
+   "EXTENDED": {
+    "R": {
+     "initial": 597,
+     "maintenance": 327
+    },
+    "R_model": {
+     "initial": 483,
+     "maintenance": 170
+    },
+    "U_up": {
+     "initial": 776,
+     "maintenance": 332
+    },
+    "exit_session": "EXTENDED",
+    "hedge_margin": {
+     "initial": 1026,
+     "maintenance": 582
+    },
+    "lambda_perp": [
+     25,
+     38,
+     327
+    ],
+    "shortfall": {
+     "initial": 44,
+     "maintenance": 13
+    }
+   },
+   "NIGHT": {
+    "R": {
+     "initial": 597,
+     "maintenance": 327
+    },
+    "R_model": {
+     "initial": 483,
+     "maintenance": 170
+    },
+    "U_up": {
+     "initial": 776,
+     "maintenance": 332
+    },
+    "exit_session": "NIGHT",
+    "hedge_margin": {
+     "initial": 1026,
+     "maintenance": 582
+    },
+    "lambda_perp": [
+     17,
+     30,
+     250
+    ],
+    "shortfall": {
+     "initial": 44,
+     "maintenance": 13
+    }
+   },
+   "OPEN": {
+    "R": {
+     "initial": 1140,
+     "maintenance": 682
+    },
+    "R_model": {
+     "initial": 444,
+     "maintenance": 240
+    },
+    "U_up": {
+     "initial": 1136,
+     "maintenance": 689
+    },
+    "exit_session": "OPEN",
+    "hedge_margin": {
+     "initial": 1386,
+     "maintenance": 939
+    },
+    "lambda_perp": [
+     17,
+     34,
+     284
+    ],
+    "lambda_token": [
+     7,
+     37,
+     3432
+    ],
+    "path": {
+     "tier0": {
+      "initial": "token",
+      "maintenance": "token"
+     },
+     "tier1": {
+      "initial": "token",
+      "maintenance": "token"
+     },
+     "tier2": {
+      "initial": "perp",
+      "maintenance": "perp"
+     }
+    },
+    "shortfall": {
+     "initial": 67,
+     "maintenance": 28
+    }
+   },
+   "WEEKEND": {
+    "R": {
+     "initial": 3556,
+     "maintenance": 1117
+    },
+    "R_model": {
+     "initial": 3556,
+     "maintenance": 1117
+    },
+    "U_up": {
+     "initial": 2446,
+     "maintenance": 1314
+    },
+    "exit_session": "NIGHT",
+    "hedge_margin": {
+     "initial": 2696,
+     "maintenance": 1564
+    },
+    "lambda_perp": [
+     17,
+     30,
+     250
+    ],
+    "shortfall": {
+     "initial": 168,
+     "maintenance": 56
+    }
+   }
+  },
+  "beta_bps": 63,
+  "lambda_perp_round_trip_bps": 72,
+  "liq_bonus_bps": 84,
+  "source": "risk/out/risk-params.json (hashed part, read only)"
+ },
+ "decisions_proposed": [
+  "R and U on a 24/7 or calendar-priced perp: the 15-minute move at the level's quantile, floored at the 1-hour move at the whole-interval level (the missed-check analogue).",
+  "Raw returns of the perp's own mark, not z-scores times today's sigma (the tables carry the sample period's volatility).",
+  "JitoSOL: every row equal; EVENT does not apply and takes the same values.",
+  "Gold: weekday rows from GOLD's moves inside CME active hours (Phoenix's cme_commodities calendar); WEEKEND from the GC=F weekend gap with calibrate's gap rule; EVENT = NIGHT.",
+  "Token sale cost: against the mid of the $1k purchase and sale quotes, and for XAUt0 also against the GOLD mark (k = 1); the higher cost is used.",
+  "XAUt0 pool-wide deposit cap of $61,000 (largest size whose sale stays within 250 bps on this pass).",
+  "Perp path only (calibrate's OPEN direct token sale is not used).",
+  "The band on GOLD's WEEKEND row = max(1 / max leverage, the measured radius); both are 400 bps."
+ ],
+ "assumptions": [
+  "JitoSOL beta = 0: the token-to-(rate x SOL index) basis is not measured.",
+  "XAUt0 beta = 97.9 bps: calibrate's fallback, the worst p1 basis of the measured equity tokens; gold's own basis is not measured.",
+  "Perp lambdas from one pass (Wed 2 Dec 19:13 ET) apply to every row; tier 2 = 10 x the $100k cost (calibrate's rule) although $1M was measured.",
+  "GC=F: the Monday bar's open is the Sunday 18:00 open; the Friday bar's close is the Friday close (possibly the 13:30 settlement); front-month rolls over a weekend add the carry to that gap.",
+  "Phoenix's calendar times are New York time (the next transition 22:00 UTC on 3 Dec = 17:00 EST).",
+  "Phoenix's GOLD history (since 4 May 2026) and SOL's (since 18 Nov 2025) stand for their future moves."
+ ],
+ "not_measured": [
+  "JitoSOL: the stake-pool rate and its staleness; the basis between JitoSOL's price and rate x index.",
+  "XAUt0: the basis against the GOLD index beyond one snapshot; escrow simulation of the mint.",
+  "Perp exit costs in other sessions, on a weekend reopen, or on more than one pass; SOL or GOLD at $1M beyond one pass.",
+  "Token exit costs beyond one pass (depth changes through the day and at the weekend).",
+  "Whether Phoenix flags GOLD internal during the daily 17:00 to 18:00 break (the mark keeps moving there).",
+  "USDY: a readable price account on Solana and who can write it.",
+  "JitoSOL: a fall of the stake-pool rate (a loss in the pool); R and U cover the SOL index only."
+ ]
+}

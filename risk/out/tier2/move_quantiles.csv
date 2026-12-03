@@ -1,0 +1,25 @@
+sample,level_name,p,side,value_bps,method,n
+phoenix SOL 15m,maintenance,0.990,down,99.026,empirical,36465
+phoenix SOL 15m,maintenance,0.990,up,104.131,empirical,36465
+phoenix SOL 15m,initial,0.999,down,201.492,empirical,36465
+phoenix SOL 15m,initial,0.999,up,203.399,empirical,36465
+phoenix SOL 1h,maintenance,0.950,down,105.780,empirical,9116
+phoenix SOL 1h,maintenance,0.950,up,100.045,empirical,9116
+phoenix SOL 1h,initial,0.990,down,195.783,empirical,9116
+phoenix SOL 1h,initial,0.990,up,200.581,empirical,9116
+phoenix GOLD 15m (CME active hours),maintenance,0.990,down,39.574,empirical,13850
+phoenix GOLD 15m (CME active hours),maintenance,0.990,up,41.469,empirical,13850
+phoenix GOLD 15m (CME active hours),initial,0.999,down,77.147,empirical,13850
+phoenix GOLD 15m (CME active hours),initial,0.999,up,86.821,empirical,13850
+phoenix GOLD 1h (CME active hours),maintenance,0.950,down,46.860,empirical,3349
+phoenix GOLD 1h (CME active hours),maintenance,0.950,up,45.778,empirical,3349
+phoenix GOLD 1h (CME active hours),initial,0.990,down,88.719,empirical,3349
+phoenix GOLD 1h (CME active hours),initial,0.990,up,85.850,empirical,3349
+yahoo GC=F weekend gaps,maintenance,0.990,down,148.843,gpd,788
+yahoo GC=F weekend gaps,maintenance,0.990,up,179.818,gpd,788
+yahoo GC=F weekend gaps,initial,0.999,down,377.536,gpd,788
+yahoo GC=F weekend gaps,initial,0.999,up,326.655,gpd,788
+yahoo GC=F 3-day closures only,maintenance,0.990,down,128.387,gpd,669
+yahoo GC=F 3-day closures only,maintenance,0.990,up,166.558,gpd,669
+yahoo GC=F 3-day closures only,initial,0.999,down,290.634,gpd,669
+yahoo GC=F 3-day closures only,initial,0.999,up,271.333,gpd,669
