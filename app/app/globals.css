@@ -978,6 +978,16 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
   fill: var(--fg);
 }
 
+/* Asleep, the whole symbol leans: tilted, never reshaped. */
+.mascot-body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.mascot[data-state="asleep"] .mascot-body {
+  transform: rotate(-7deg);
+}
+
 /* The eyes are holes in the symbol: painted with the ground so they can move. */
 .mascot-eyes path:not(.mascot-shut) {
   fill: var(--bg);
@@ -1015,7 +1025,13 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 
 /* Blinking is for the calm states only: worried, asleep and unavailable stay still. */
 @media (prefers-reduced-motion: no-preference) {
-  .mascot:is([data-state="relaxed"], [data-state="lamp"], [data-state="alert"]) .mascot-eyes {
+  .mascot:is(
+      [data-state="relaxed"],
+      [data-state="coffee"],
+      [data-state="lamp"],
+      [data-state="alert"]
+    )
+    .mascot-eyes {
     animation: blink 6s linear infinite;
   }
 }
@@ -1586,6 +1602,7 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 
   .mascot:is(
     [data-state="relaxed"],
+    [data-state="coffee"],
     [data-state="lamp"],
     [data-state="alert"],
     [data-state="asleep"]
@@ -1601,8 +1618,13 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
     animation: flicker 1.2s ease-in-out infinite;
   }
 
-  .mascot[data-state="asleep"] > .mascot-line {
+  .mascot[data-state="asleep"] > .mascot-line,
+  .mascot-steam {
     animation: float 3s ease-in-out infinite;
+  }
+
+  .mascot-body {
+    transition: transform 600ms var(--ease-out);
   }
 
   .panel:popover-open,

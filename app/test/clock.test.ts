@@ -51,7 +51,7 @@ void describe("clock home", () => {
   void it("an unknown session or an uncovered account wins over a pleasant face", () => {
     assert.equal(mascotState(null, true, "uncovered"), "neutral");
     assert.equal(mascotState("OPEN", true, "uncovered"), "worried");
-    assert.equal(mascotState("WEEKEND", false, "no-wallet"), "lamp");
+    assert.equal(mascotState("WEEKEND", false, "no-wallet"), "asleep");
   });
 
   void it("inside the PRE window, now already counts the lower of both sessions", () => {

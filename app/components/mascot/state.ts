@@ -1,6 +1,7 @@
 import type { Session } from "@vigil/client";
 
-export type MascotState = "relaxed" | "lamp" | "alert" | "worried" | "asleep" | "neutral";
+export type MascotState =
+  "relaxed" | "coffee" | "lamp" | "alert" | "worried" | "asleep" | "neutral";
 
 /** What the connected wallet has: no wallet, nothing to watch, or an account. */
 export type Watched = "no-wallet" | "nothing" | "covered" | "uncovered";
@@ -10,12 +11,18 @@ export function mascotState(session: Session | null, pre: boolean, watched: Watc
   if (session === null) return "neutral";
   if (watched === "uncovered") return "worried";
   if (pre) return "alert";
-  if (watched === "nothing") return "asleep";
-  return session === "NIGHT" || session === "WEEKEND" ? "lamp" : "relaxed";
+  if (watched === "nothing" || (watched === "no-wallet" && session === "WEEKEND")) return "asleep";
+  if (session === "NIGHT" || session === "WEEKEND") return "lamp";
+  return session === "EXTENDED" ? "coffee" : "relaxed";
 }
+
+/** The calm poses nod off when nobody is around; a warning never does. */
+export const dozes = (state: MascotState): boolean =>
+  state === "relaxed" || state === "coffee" || state === "lamp";
 
 export const MASCOT_LABEL: Readonly<Record<MascotState, string>> = {
   relaxed: "Vigil, relaxed",
+  coffee: "Vigil, having a coffee",
   lamp: "Vigil, lamp on",
   alert: "Vigil, alert",
   worried: "Vigil, worried",
