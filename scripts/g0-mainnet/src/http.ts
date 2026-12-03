@@ -45,18 +45,39 @@ export async function postJson(
   label: string,
   options: PostJsonOptions = {},
 ): Promise<unknown> {
+  return requestJson(url, { method: "POST", body: JSON.stringify(body) }, label, options);
+}
+
+/** GET `url` and return the parsed JSON response; errors classified as for `postJson`. */
+export async function getJson(
+  url: string,
+  label: string,
+  options: PostJsonOptions = {},
+): Promise<unknown> {
+  return requestJson(url, { method: "GET" }, label, options);
+}
+
+async function requestJson(
+  url: string,
+  request: { readonly method: "GET" | "POST"; readonly body?: string },
+  label: string,
+  options: PostJsonOptions,
+): Promise<unknown> {
   const doFetch: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
   let response: Response;
   let text: string;
   try {
+    const headers: Record<string, string> = {
+      accept: "application/json",
+      "user-agent": HTTP_USER_AGENT,
+    };
+    if (request.body !== undefined) {
+      headers["content-type"] = "application/json";
+    }
     response = await doFetch(url, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json",
-        "user-agent": HTTP_USER_AGENT,
-      },
-      body: JSON.stringify(body),
+      method: request.method,
+      headers,
+      ...(request.body === undefined ? {} : { body: request.body }),
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS),
     });
     text = await response.text();

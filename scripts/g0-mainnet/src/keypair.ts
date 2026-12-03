@@ -14,7 +14,7 @@ import {
   getSignatureFromTransaction,
   partiallySignTransaction,
 } from "@solana/kit";
-import type { Address, Transaction } from "@solana/kit";
+import type { Address, KeyPairSigner, Transaction } from "@solana/kit";
 import { z } from "zod";
 
 import { bytesEqual } from "./bytes.ts";
@@ -39,22 +39,21 @@ export interface FeePayerSigner {
 }
 
 /**
- * Read the keypair file and return a signer for it.
- *
- * Throws `KeypairError` unless the file holds exactly the key of
- * `expectedFeePayer`: a transaction validated and simulated for one fee payer
- * is never signed by another key.
+ * Read a `solana-keygen` keypair file and import it as a non-extractable
+ * signer. `label` names the file's origin in errors (an environment variable
+ * or a command-line option); nothing read from the file ever reaches an error,
+ * a log line or the output. The byte arrays are zeroed once imported.
  */
-export async function loadFeePayerSigner(
+export async function readKeyPairSigner(
   path: string,
-  expectedFeePayer: Address,
+  label: string,
   logger: Logger,
-): Promise<FeePayerSigner> {
+): Promise<KeyPairSigner> {
   let text: string;
   try {
     const stats = statSync(path);
     if (!stats.isFile()) {
-      throw new KeypairError("WALLET_KEYPAIR_PATH is not a regular file");
+      throw new KeypairError(`${label} is not a regular file`);
     }
     if ((stats.mode & 0o077) !== 0) {
       logger.warn(
@@ -72,7 +71,7 @@ export async function loadFeePayerSigner(
         ? error.code
         : "unknown error";
     // The cause is not attached: nothing read from or about the file content may leak.
-    throw new KeypairError(`cannot read the keypair file at WALLET_KEYPAIR_PATH (${code})`);
+    throw new KeypairError(`cannot read the keypair file at ${label} (${code})`);
   }
 
   let parsed: unknown;
@@ -88,9 +87,8 @@ export async function loadFeePayerSigner(
   }
 
   const secret = Uint8Array.from(bytes.data);
-  let signer: Awaited<ReturnType<typeof createKeyPairSignerFromBytes>>;
   try {
-    signer = await createKeyPairSignerFromBytes(secret);
+    return await createKeyPairSignerFromBytes(secret);
   } catch {
     throw new KeypairError(
       "the keypair file does not hold a valid ed25519 keypair (public and private halves disagree)",
@@ -99,6 +97,21 @@ export async function loadFeePayerSigner(
     secret.fill(0);
     bytes.data.fill(0);
   }
+}
+
+/**
+ * Read the keypair file and return a signer for it.
+ *
+ * Throws `KeypairError` unless the file holds exactly the key of
+ * `expectedFeePayer`: a transaction validated and simulated for one fee payer
+ * is never signed by another key.
+ */
+export async function loadFeePayerSigner(
+  path: string,
+  expectedFeePayer: Address,
+  logger: Logger,
+): Promise<FeePayerSigner> {
+  const signer = await readKeyPairSigner(path, "WALLET_KEYPAIR_PATH", logger);
 
   if (signer.address !== expectedFeePayer) {
     throw new KeypairError(
