@@ -55,6 +55,7 @@ describe("view_health against the LiteSVM fixture", () => {
     const health = decodeViewHealth(getBase64Encoder().encode(call?.return_data_base64 ?? ""));
     expect(health.positions).toHaveLength(1);
     expect(health.linked).toBe(true);
+    expect(health.healthy).toBe(health.creditMaint + health.equity >= health.debt);
     expect(health.debt).toBeGreaterThan(0n);
     expect(health.buyingPower).toBe(health.creditInit + health.equity - health.debt);
   });

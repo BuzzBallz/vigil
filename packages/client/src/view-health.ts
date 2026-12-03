@@ -70,6 +70,8 @@ export interface HealthView {
   readonly session: Session | null;
   readonly nextSession: Session | null;
   readonly linked: boolean;
+  /** `creditMaint + equity >= debt`: below it, the account is de-risked. */
+  readonly healthy: boolean;
   readonly unixTimestamp: bigint;
   readonly slot: bigint;
   /** Micro-USD. `buyingPower` is the initial excess `creditInit + equity - debt`; negative: no new risk. */
@@ -116,6 +118,7 @@ export function decodeViewHealth(data: ReadonlyUint8Array): HealthView {
     session: now,
     nextSession,
     linked: (status & 4) !== 0,
+    healthy: (status & 2) !== 0,
     unixTimestamp: r.i64(),
     slot: r.u64(),
     creditInit: r.u64(),
