@@ -19,7 +19,16 @@ import numpy as np
 import polars as pl
 
 from .. import calibrate as C
-from .engine import INIT, MAINT, N_ROWS, ROW_EVENT, ROW_EVENT_WEEKEND, ROW_WEEKDAY, ROW_WEEKEND, bracket_credit
+from .engine import (
+    INIT,
+    MAINT,
+    N_ROWS,
+    ROW_EVENT,
+    ROW_EVENT_WEEKEND,
+    ROW_WEEKDAY,
+    ROW_WEEKEND,
+    bracket_credit,
+)
 
 log = logging.getLogger("vigil_risk.backtest.weights")
 
@@ -89,6 +98,13 @@ def _scaled(d: dict[str, dict[str, dict[str, float]]], s: float) -> dict[str, di
 def daily_table(ym: YearModel, token: str, sigma: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(W[4, 3, 2], WH[4, 2], HM[4]) as fractions, from `Model._table` at this sigma (kappa layer, OPEN row as the
     weekday level). Rows: weekday, WEEKEND, EVENT, EVENT+WEEKEND (cellwise min; margin: the max)."""
+    W, WH, HM, _ = daily_table_full(ym, token, sigma)
+    return W, WH, HM
+
+
+def daily_table_full(ym: YearModel, token: str, sigma: float
+                     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """daily_table plus HMM[4], the hedge margin at the maintenance level (the program's top-up trigger)."""
     if not (np.isfinite(sigma) and sigma > 0):
         raise C.CalibrationError(f"{token}: sigma {sigma}")
     res = ym.results[token]
@@ -98,6 +114,7 @@ def daily_table(ym: YearModel, token: str, sigma: float) -> tuple[np.ndarray, np
     W = np.zeros((N_ROWS, 3, 2))
     WH = np.zeros((N_ROWS, 2))
     HM = np.zeros(N_ROWS)
+    HMM = np.zeros(N_ROWS)
     for idx, name in ((ROW_WEEKDAY, "OPEN"), (ROW_WEEKEND, "WEEKEND"), (ROW_EVENT, "EVENT")):
         for k in range(3):
             W[idx, k, INIT] = rows[name]["tiers"][k]["initial"] / 1e4
@@ -105,10 +122,12 @@ def daily_table(ym: YearModel, token: str, sigma: float) -> tuple[np.ndarray, np
         WH[idx, INIT] = rows[name]["hedged"]["initial"] / 1e4
         WH[idx, MAINT] = rows[name]["hedged"]["maintenance"] / 1e4
         HM[idx] = rf[name]["hedged"]["initial"]["hedge_margin"]
+        HMM[idx] = rf[name]["hedged"]["maintenance"]["hedge_margin"]
     W[ROW_EVENT_WEEKEND] = np.minimum(W[ROW_WEEKEND], W[ROW_EVENT])
     WH[ROW_EVENT_WEEKEND] = np.minimum(WH[ROW_WEEKEND], WH[ROW_EVENT])
     HM[ROW_EVENT_WEEKEND] = max(HM[ROW_WEEKEND], HM[ROW_EVENT])
-    return W, WH, HM
+    HMM[ROW_EVENT_WEEKEND] = max(HMM[ROW_WEEKEND], HMM[ROW_EVENT])
+    return W, WH, HM, HMM
 
 
 def flat_tables(n: int, w: float, spread: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

@@ -130,6 +130,9 @@ pub struct HealthPos {
     pub hedged_init: u64,
     pub hedged_maint: u64,
     pub flags: u16,
+    /// Byte 114 bit 0: the hedge exceeds the owner's floor; only the floor's
+    /// share of the value earned relief in `credit_init` (rule of 3 Dec).
+    pub relief_capped: bool,
 }
 
 /// `view_health`'s answer, decoded by the documented layout.
@@ -142,6 +145,8 @@ pub struct HealthView {
     pub initial_ok: bool,
     pub healthy: bool,
     pub linked: bool,
+    /// Status bit 3: some position's hedge relief was capped at its floor.
+    pub relief_capped: bool,
     pub ts: i64,
     pub slot: u64,
     pub credit_init: u64,
@@ -165,12 +170,13 @@ pub fn decode_health(data: &[u8]) -> HealthView {
         VIEW_HEALTH_HEADER_LEN + count * VIEW_HEALTH_POSITION_LEN,
         "view_health length"
     );
-    assert_eq!(data[7] & !0b111, 0, "reserved status bits");
+    assert_eq!(data[7] & !0b1111, 0, "reserved status bits");
     let positions = (0..count)
         .map(|i| {
             let p = &data[VIEW_HEALTH_HEADER_LEN + i * VIEW_HEALTH_POSITION_LEN..]
                 [..VIEW_HEALTH_POSITION_LEN];
-            assert_eq!(&p[114..120], &[0; 6], "reserved position bytes");
+            assert_eq!(p[114] & !1, 0, "reserved bits of the position byte 114");
+            assert_eq!(&p[115..120], &[0; 5], "reserved position bytes");
             HealthPos {
                 mint: Pubkey::new_from_array(p[..32].try_into().expect("32 bytes")),
                 amount: u64_at(p, 32),
@@ -184,6 +190,7 @@ pub fn decode_health(data: &[u8]) -> HealthView {
                 hedged_init: u64_at(p, 96),
                 hedged_maint: u64_at(p, 104),
                 flags: u16::from_le_bytes([p[112], p[113]]),
+                relief_capped: p[114] & 1 != 0,
             }
         })
         .collect();
@@ -195,6 +202,7 @@ pub fn decode_health(data: &[u8]) -> HealthView {
         initial_ok: data[7] & 1 != 0,
         healthy: data[7] & 2 != 0,
         linked: data[7] & 4 != 0,
+        relief_capped: data[7] & 8 != 0,
         ts: u64_at(data, 8) as i64,
         slot: u64_at(data, 16),
         credit_init: u64_at(data, 24),

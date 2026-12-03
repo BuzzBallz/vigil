@@ -30,6 +30,24 @@ pub mod size {
 
 pub const SCENARIOS: [&str; 4] = ["bootstrap", "onboard", "hedge", "wind-down"];
 
+/// The guarded launch's amounts (scripts/mainnet/GUARDED-LAUNCH.md, sized
+/// 2026-12-03 to the smallest that exercises every step; proven on LiteSVM
+/// by `tests/minimal_launch.rs`). USDC in whole units.
+pub const LAUNCH_LEND_USDC: u64 = 25;
+/// Both debt caps: the 10 USDC borrow, the hedge margin (about 0.62 USDC at
+/// a 25% floor on TSLAx) and room for a top-up.
+pub const LAUNCH_DEBT_CAP_USDC: u64 = 11;
+pub const LAUNCH_BORROW_USDC: u64 = 10;
+pub const LAUNCH_FLOOR_BPS: u16 = 2_500;
+pub const LAUNCH_REPAY_FROM_TRADE_USDC: u64 = 9;
+
+// 25 USDC lent, at most 11 owed: utilisation 44% at the caps, under the 50%
+// ceiling, so the caps bind before the ceiling; the borrow fits the caps and
+// the repayment from the trading account fits the borrow.
+const _: () = assert!(LAUNCH_DEBT_CAP_USDC * 2 < LAUNCH_LEND_USDC);
+const _: () = assert!(LAUNCH_BORROW_USDC < LAUNCH_DEBT_CAP_USDC);
+const _: () = assert!(LAUNCH_REPAY_FROM_TRADE_USDC < LAUNCH_BORROW_USDC);
+
 struct Step {
     command: String,
     effect: &'static str,
@@ -74,13 +92,13 @@ fn steps(scenario: &str, owner: &str, token: &str) -> CliResult<Vec<Step>> {
             read("vigil program-check", "the deployed binary is the one built (hash), the upgrade authority is the wallet"),
             read("vigil markets", "the token's perp is found in Phoenix's map, fresh, external outside weekends"),
             step("vigil init-pool --send", "pool, USDC vault, PhUSD transit; guarded; 200 USDC lending cap; no borrowing (debt caps 0)", &[Kind::InitPool], &[POOL, TOKEN_ACCOUNT, TOKEN_ACCOUNT]),
+            step(&format!("vigil set-lending --max-total-lent {LAUNCH_LEND_USDC} --max-total-debt {LAUNCH_DEBT_CAP_USDC} --max-debt-per-account {LAUNCH_DEBT_CAP_USDC} --send"), "lending capped at 25 USDC; debt caps 11 USDC for the pool and per account (the 10 USDC borrow, the hedge margin and a top-up); borrowing ceiling 50% unchanged", &[Kind::SetLendingParams], &[]),
             step("vigil init-calendar --send", "NYSE closures and early closes 2026-12-01 to 2027-12-31", &[Kind::InitCalendar], &[CALENDAR]),
-            step("vigil set-lending --max-total-lent 200 --max-total-debt 50 --max-debt-per-account 20 --send", "debt caps opened: 50 USDC for the pool, 20 per account", &[Kind::SetLendingParams], &[]),
-            step(&format!("vigil list-asset {token} --cap 0.5 --send"), "the token listed on its perp, deposit cap 0.5 token, weights zero", &[Kind::ListAsset], &[ASSET]),
+            step(&format!("vigil list-asset {token} --cap <the deposit rounded up to 0.001 {token}> --send"), "the token listed on its perp, deposit cap just above the deposit, weights zero", &[Kind::ListAsset], &[ASSET]),
             step(&format!("vigil set-weights {token} --send"), "the calibration's table and hedge margins; the pool's risk-params hash = the file's", &[Kind::SetWeightTable], &[]),
             step(&format!("vigil allow {owner} --send"), "the one owner allowlisted (lend, open, deposit, borrow)", &[Kind::AllowOwner], &[ALLOWED]),
-            step("vigil lend 100 --send", "100 USDC lent; lender position created", &[Kind::Lend], &[LENDER]),
-            read("vigil status", "pool cash 100 USDC, 100,000,000 shares minus rounding"),
+            step(&format!("vigil lend {LAUNCH_LEND_USDC} --send"), "25 USDC lent (the cap: one atom more is refused, 6078); lender position created", &[Kind::Lend], &[LENDER]),
+            read("vigil status", "pool cash 25 USDC, 25,000,000,000 shares"),
         ],
         "onboard" => vec![
             Step {
@@ -94,22 +112,22 @@ fn steps(scenario: &str, owner: &str, token: &str) -> CliResult<Vec<Step>> {
             },
             step("vigil open-account --send", "margin account and trade PhUSD account", &[Kind::OpenMarginAccount], &[MARGIN, TOKEN_ACCOUNT]),
             step("vigil link-phoenix --send", "both accounts verified; the wallet becomes position authority of the trading account", &[Kind::LinkPhoenix], &[]),
-            step(&format!("vigil deposit {token} 0.2 --send"), "0.2 token in the escrow (created on the first deposit)", &[Kind::DepositFirst], &[TOKEN_2022_ESCROW]),
+            step(&format!("vigil deposit {token} <about 25 USD: ceil(25 x 10^decimals / mark) raw units, written in {token}> --send"), "about 25 USD of the token in the escrow (created on the first deposit)", &[Kind::DepositFirst], &[TOKEN_2022_ESCROW]),
             read("vigil clock", "buying power now and in each session"),
-            step("vigil borrow 5 --send", "5 USDC from the pool into the trading account, health-checked", &[Kind::Borrow], &[]),
-            step(&format!("vigil trade {} --side buy --lots 1 --limit-usd <ask + 1%> --send", "<PERP>"), "the wallet buys natively on Phoenix (Vigil not in the path)", &[Kind::PhoenixMarketOrder], &[]),
-            read("vigil status", "debt 5 USDC, the trading account holds the position"),
+            step(&format!("vigil borrow {LAUNCH_BORROW_USDC} --send"), "10 USDC from the pool into the trading account (utilisation 40%, under the 50% ceiling), health-checked", &[Kind::Borrow], &[]),
+            step(&format!("vigil trade {} --side buy --lots 2 --limit-usd <ask + 1%> --send", "<PERP>"), "the wallet buys natively on Phoenix (Vigil not in the path)", &[Kind::PhoenixMarketOrder], &[]),
+            read("vigil status", "debt 10 USDC, the trading account holds the position"),
         ],
         "hedge" => vec![
-            step(&format!("vigil set-hedge-floor {token} 2500 --send"), "carry floor 25% of the position's value (raising needs the pool able to lend the margin now); sized so the margin is above 1 USDC, else the release cannot return it", &[Kind::SetHedgeFloor], &[]),
+            step(&format!("vigil set-hedge-floor {token} {LAUNCH_FLOOR_BPS} --send"), "carry floor 25% of the position's value: about 6.35 USD, 15 TSLA lots, margin about 0.62 USDC (raising needs the pool able to lend the margin now)", &[Kind::SetHedgeFloor], &[]),
             step(&format!("vigil rebalance-hedge --owner {owner} {token} --send"), "short to the floor on the perp; margin lent by the pool into the hedge account, booked as debt; IOC sell within the slippage cap", &[Kind::RebalanceHedge], &[TOKEN_ACCOUNT]),
             read("vigil status", "hedged notional in the health view; a second rebalance is refused NothingToRebalance (6096)"),
             step(&format!("vigil set-hedge-floor {token} 0 --send"), "floor lowered (always allowed)", &[Kind::SetHedgeFloor], &[]),
-            step(&format!("vigil rebalance-hedge --owner {owner} {token} --send"), "release: buy reduce-only to 0, margin back to the pool, debt down by what arrived (Phoenix's withdrawal fee may apply)", &[Kind::RebalanceHedge], &[]),
+            step(&format!("vigil rebalance-hedge --owner {owner} {token} --send"), "release: buy reduce-only to 0, all the margin Phoenix lets go back to the pool (no minimum), debt down by what arrived (Phoenix's withdrawal fee may apply)", &[Kind::RebalanceHedge], &[]),
         ],
         "wind-down" => vec![
-            step("vigil trade <PERP> --side sell --lots 1 --limit-usd <bid - 1%> --reduce-only --send", "the wallet's own position closed", &[Kind::PhoenixMarketOrder], &[]),
-            step("vigil repay 1 --from trade --send", "1 USDC of the debt repaid from the trading account's cash (Phoenix withdraw, Ember, the pool)", &[Kind::RepayTrade], &[]),
+            step("vigil trade <PERP> --side sell --lots 2 --limit-usd <bid - 1%> --reduce-only --send", "the wallet's own position closed", &[Kind::PhoenixMarketOrder], &[]),
+            step(&format!("vigil repay {LAUNCH_REPAY_FROM_TRADE_USDC} --from trade --send"), "9 USDC of the debt repaid from the trading account's cash (Phoenix withdraw, Ember, the pool)", &[Kind::RepayTrade], &[]),
             step("vigil repay all --send", "the rest of the debt (interest, the hedge margin not returned) repaid from the wallet, capped at the debt", &[Kind::RepayWallet], &[]),
             step("vigil withdraw-cash all --send", "trading-account cash back to the wallet through the pool", &[Kind::WithdrawFromTrade], &[]),
             step(&format!("vigil withdraw {token} all --send"), "collateral back to the wallet (no debt: no health read)", &[Kind::WithdrawNoDebt], &[]),
@@ -230,5 +248,22 @@ mod tests {
         let bytes = [472u64, 165, 165, 311, 534, 73, 89];
         let expected: u64 = bytes.iter().map(|b| (b + 128) * 6_960).sum();
         assert_eq!(v["rentLamports"], expected);
+    }
+
+    #[test]
+    fn the_plan_carries_the_launch_amounts() {
+        let text = |s: &str| {
+            let mut out = Vec::new();
+            plan(&mut out, s, "W", "TSLAx", 5_080).expect("plan");
+            String::from_utf8_lossy(&out).into_owned()
+        };
+        let bootstrap = text("bootstrap");
+        assert!(bootstrap.contains(
+            "set-lending --max-total-lent 25 --max-total-debt 11 --max-debt-per-account 11 --send"
+        ));
+        assert!(bootstrap.contains("vigil lend 25 --send"));
+        assert!(text("onboard").contains("vigil borrow 10 --send"));
+        assert!(text("hedge").contains("vigil set-hedge-floor TSLAx 2500 --send"));
+        assert!(text("wind-down").contains("vigil repay 9 --from trade --send"));
     }
 }

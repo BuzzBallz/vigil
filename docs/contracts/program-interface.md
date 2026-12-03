@@ -425,7 +425,7 @@ signed by the margin account PDA. Never blocked by the allowlist, the pool's swi
 asset's status. **With no debt it always succeeds** (the health accounts are not read). **While
 debt is owed** (health slice, replacing the interim rule): the asset must be outside every
 corporate-action window, the admin's or the detected one (6091), and `C_init + E >= D` must hold
-after the withdrawal (6089). A position that reaches 0 frees its slot (its carry floor returns to
+after the withdrawal (6089), `C_init` the borrowing measure ("Health", rule of 3 Dec). A position that reaches 0 frees its slot (its carry floor returns to
 0); the escrow account stays open. Discriminator `7387a86a8bd68a96`.
 
 | # | Account | w | s | Derivation / rule |
@@ -773,9 +773,27 @@ through these functions on `Pool`
 
 ### Health (spec 4.3; code `programs/vigil/src/health.rs`)
 
+**Rule of 3 Dec: three measures.** A hedge the program placed to protect an account gives that
+account no new borrowing power.
+
+| Measure | Definition | Judges |
+|---|---|---|
+| maintenance `C_maint` | full hedge relief, every position | `healthy`; `rebalance_hedge`'s trigger, `sweep`, `liquidate` (unhealthy) |
+| restoring (`credit_init_all`) | initial weights, full hedge relief, frozen collateral counted | `rebalance_hedge`'s target and shrink, its unreliable-price shrink check (6100), the liquidation cap |
+| borrowing `C_init` | initial weights, frozen collateral 0, and per position the hedged notional earning the hedged weight capped at the owner's floor: `min(H_init, floor(V_init · hedge_floor_bps / 10,000))`; the rest of the hedge earns nothing | every action by which the owner adds risk: `borrow`, `withdraw_from_trade`, `withdraw_collateral` with debt, `restore_delegate`; `view_health`'s `C_init`, initial excess and status bit 0 |
+
+The cap rounds down (against the borrower), so the up to one lot by which a floor's hedge exceeds
+the floor (`ceil` in the floor's lots) earns no borrowing relief either. The borrowing measure never
+exceeds the restoring one, equals it when no position is hedged beyond its floor and none is
+frozen, and is non-decreasing in the floor. Lowering a floor is always allowed: if debt was drawn
+against the floor's relief, the account is then below its borrowing measure, which blocks the four
+risk-adding actions and nothing else; the hedge stays as long as the restoring measure needs it.
+Below, `C_init` is the borrowing measure.
+
 ```
-C_init  = Σ credit_init  of each position; 0 for a position whose BORROWING_FROZEN flag is set,
-          and for every position while pool.borrowing_paused
+C_init  = Σ credit_init  of each position, the hedge relief capped at the owner's floor; 0 for a
+          position whose BORROWING_FROZEN flag is set, and for every position while
+          pool.borrowing_paused
 C_maint = Σ credit_maint of each position (frozen or not)
 D       = the account's debt after accrual, rounded up (Pool::debt_of)
 E       = effective_collateral of Hawkeye ViewMargin on the HEDGE account (signed; negative counts
@@ -854,8 +872,8 @@ One account list (`OwnerCash`). Discriminators `e4fd83cacf745912` (`borrow`), `e
 **`borrow`.** Checks and effects, in order: `amount > 0` (6000); allowlisted while guarded (6034);
 the cash path (6003, 6004, 6007); no sweep open or done (6104, recovery slice); the lists (6026 to 6029, 6072); accrue and book the debt
 (`add_debt`: 6083 paused, 6081 cash, 6084/6085 caps); the borrowing ceiling on the utilisation after
-(6088); the USDC to the **trading** account; then `C_init + E ≥ D` (6089, and the health-account
-errors). Event `Borrowed`.
+(6088); the USDC to the **trading** account; then `C_init + E ≥ D` on the borrowing measure (6089,
+and the health-account errors). Event `Borrowed`.
 
 **`repay`.** `amount > 0` (6000); from the trading account the cash path and the lists, from the
 wallet the pool's USDC account and mint (6003); accrue; a debt above 0 (6093). The amount is
@@ -870,7 +888,7 @@ Event `Repaid`.
 **`withdraw_from_trade`.** `amount > 0` (6000); the cash path; no sweep open or done (6104,
 recovery slice); `owner_usdc` is a USDC account of the
 owner (6046); the lists; Phoenix withdraw, Ember, the pool's USDC account, then on to `owner_usdc`
-(the pool's books never hold it); then `C_init + E ≥ D` (6089). Spec 4.3: that cash was never
+(the pool's books never hold it); then `C_init + E ≥ D` on the borrowing measure (6089). Spec 4.3: that cash was never
 counted, so its departure changes no health figure; it is refused only when the account is already
 below the initial level. Event `WithdrawnFromTrade`.
 
@@ -907,14 +925,19 @@ non-empty position in slot order (at most 8: 1,024 bytes, the maximum):
 | 4 | session | u8 | 0 `OPEN`, 1 `EXTENDED`, 2 `NIGHT`, 3 `WEEKEND`, 255 calendar does not cover now; under an override, the forced session |
 | 5 | next_session | u8 | the same codes; under an override, the forced session |
 | 6 | override | u8 | the override code, 255 when none |
-| 7 | status | u8 | bit 0 initial ok (`C_init + E ≥ D`), bit 1 healthy (`C_maint + E ≥ D`), bit 2 linked; other bits 0 |
+| 7 | status | u8 | bit 0 initial ok (`C_init + E ≥ D`, the borrowing measure), bit 1 healthy (`C_maint + E ≥ D`), bit 2 linked, bit 3 relief capped (since 3 Dec: some position's hedge exceeds its owner's floor, so part of it earned no relief in `C_init`; the OR of the positions' byte 114 bit 0); other bits 0 |
 | 8..16 | now | i64 | the Clock's unix time |
 | 16..24 | slot | u64 | the Clock's slot |
-| 24..32 | `C_init` | u64 | micro-USD, frozen collateral excluded |
-| 32..40 | `C_maint` | u64 | micro-USD |
+| 24..32 | `C_init` | u64 | micro-USD, the **borrowing measure** (since 3 Dec): frozen collateral excluded, hedge relief capped at each position's floor. What the front end shows as buying power, under a session override too |
+| 32..40 | `C_maint` | u64 | micro-USD (full hedge relief: what a keeper reads) |
 | 40..48 | `E` | i64 | micro-USD (quote lots), signed |
 | 48..56 | `D` | u64 | USDC atoms, rounded up |
-| 56..64 | initial excess | i64 | `C_init + E − D`, saturated to the i64 range (negative: below the initial level) |
+| 56..64 | initial excess | i64 | `C_init + E − D` on the borrowing measure, saturated to the i64 range (negative: the owner can add no risk): the buying power |
+
+Size and offsets are those of version 1; the version byte did not change. The restoring measure
+(full relief, frozen counted) is **not** in the record: the header has no reserved byte and a
+position has 5 reserved bytes, too few for a u64. A reader that needs it recomputes it from each
+position's `value_init`, `hedged_init` (uncapped) and the asset's weight table.
 
 Per position, at `64 + 120·i`:
 
@@ -927,12 +950,13 @@ Per position, at `64 + 120·i`:
 | 56..64 | price_maint | u64 | `P_maint`, micro-USD per share |
 | 64..72 | value_init | u64 | value at `P_init`, micro-USD |
 | 72..80 | value | u64 | value at `P_maint`, micro-USD |
-| 80..88 | credit_init | u64 | the position's own initial credit (counted in `C_init` only if not frozen) |
+| 80..88 | credit_init | u64 | the position's own initial credit on the borrowing measure (relief capped at its floor; counted in `C_init` only if not frozen) |
 | 88..96 | credit_maint | u64 | maintenance credit |
-| 96..104 | hedged_init | u64 | `H` used by the initial credit (0 when withheld) |
+| 96..104 | hedged_init | u64 | `H` at `P_init`: the short's notional, **not** capped by the floor (0 when withheld); only `min(hedged_init, floor(value_init · floor_bps / 10,000))` earns the hedged weight in `credit_init` |
 | 104..112 | hedged_maint | u64 | `H` used by the maintenance credit |
 | 112..114 | flags | u16 | below |
-| 114..120 | reserved | | zero |
+| 114 | relief | u8 | bit 0: relief capped (`hedged_init` above the floor's cap); other bits 0 (since 3 Dec; was reserved, zero) |
+| 115..120 | reserved | | zero |
 
 Flags (u16): bits 0 to 11 and 15 as in "Valuation" (`STALE` 0, `DEVIATION` 1,
 `TWO_CLOCK_DISAGREEMENT` 2, `BAND_SATURATED` 3, `EVENT_ACTIVE` 4, `CORPORATE_ACTION` 5,
@@ -991,8 +1015,8 @@ units" below).
 1. Checks: the cash path (linked 6007, recorded addresses 6003/6004), the asset hedgeable (6095),
    the lists (6026 to 6029), the health accounts (as `borrow`).
 2. **Before**: accrue; health with the position captured: `E` and Phoenix's withdrawable collateral
-   from Hawkeye, `D`, every credit (`C_init` both with frozen collateral excluded, as
-   `view_health`, and counted, the hedge's measure), the position's prices, rows and flags, the
+   from Hawkeye, `D`, every credit (`C_init` on the borrowing measure, as
+   `view_health`, and the restoring measure: full relief, frozen counted, the hedge's), the position's prices, rows and flags, the
    short on its perp. An earlier position on the same perp holds that perp's short (health gives
    it to the first in slot order): refused (6099). An account holding no position of the asset
    (an orphaned short) has target 0: the short can only be closed.
@@ -1056,7 +1080,7 @@ account's cash plus its virtual quote lots, so Phoenix's fee is included), `avg_
 micro-USD per share, all-in, rounded down), `limit_ticks` (u64, 0 when no order); `hedged_before,
 hedged_after` (u64, notional at the index); `equity_before, equity_after` (i64, `E`); `debt_before,
 debt_after` (u64); `credit_init_before, credit_init_after, credit_maint_before, credit_maint_after`
-(u64; `C_init` with frozen collateral excluded, as `view_health`); `margin_added, margin_returned,
+(u64; `C_init` on the borrowing measure, as `view_health`: since 3 Dec a keeper's hedge beyond the floor adds nothing to `credit_init_after`); `margin_added, margin_returned,
 fee` (u64, USDC atoms; `margin_returned` is what reached the pool); `position_flags` (u16, the
 position's `view_health` flags before); `flags` (u8, below). Figures after are Phoenix's, re-read.
 
@@ -1198,8 +1222,8 @@ linked, 6047 when it is not migrated. Events: `SweepProgress` (A, B, C) or `Debt
 
 Discriminator `e39aa0d682dd3abb`. Accounts: exactly `borrow`'s (`OwnerCash`; `owner_usdc` and
 `allowed` unused), remaining accounts the pairs then the GTI and ATB lists (read-only accepted).
-Allowed in `Sweeping` or `Swept` (6111 in `Active`) when `C_init + E ≥ D` with frozen collateral
-excluded (6089). `DelegateTrader(trade authority → owner)`, read back (6019); state `Active`. Event
+Allowed in `Sweeping` or `Swept` (6111 in `Active`) when `C_init + E ≥ D` on the borrowing measure:
+frozen collateral excluded, hedge relief capped at each floor (6089; rule of 3 Dec). `DelegateTrader(trade authority → owner)`, read back (6019); state `Active`. Event
 `DelegateRestored`. Anchor 2006 when signed by another wallet (it names its own margin account).
 
 ### `liquidate(repay_amount: u64)` — anyone
@@ -1253,8 +1277,8 @@ finally `C_maint + E − D` must not be lower than before (6118). Event `Liquida
 |---|---|
 | `SweepProgress` | margin_account, caller (pubkey), step (u8: 1 A, 2 B, 3 C), asset_id (u32, B), base_before, base_after (i64, B), limit_ticks (u64, B; 0 when nothing to close), withdrawable, requested, received (u64, C), debt_before, debt_after (u64), maint_margin, maint_margin_fully_hedged (i64, A; 0 otherwise) |
 | `DebtWrittenOff` | margin_account, caller (pubkey), debt, absorbed_by_reserve (rounded down), borne_by_lenders (rounded up) (u64) |
-| `DelegateRestored` | margin_account, position_authority (pubkey), initial_excess (i64) |
-| `Liquidated` | margin_account, liquidator, mint (pubkey), repay, received, cap (u64), restores_initial (bool), seized, position_after, price_maint, multiplier, debt_before, debt_after (u64), maint_margin_before, maint_margin_after, initial_excess_before, initial_excess_after (i64; the last after the trim) |
+| `DelegateRestored` | margin_account, position_authority (pubkey), initial_excess (i64; the borrowing measure since 3 Dec) |
+| `Liquidated` | margin_account, liquidator, mint (pubkey), repay, received, cap (u64), restores_initial (bool), seized, position_after, price_maint, multiplier, debt_before, debt_after (u64), maint_margin_before, maint_margin_after, initial_excess_before, initial_excess_after (i64; the restoring measure, the last after the trim) |
 
 ### Compute units
 
@@ -1467,6 +1491,12 @@ the IDL, sizes in "Collateral side". `LenderPosition` (`a562f4ccd19e5813`, 89 by
 IDL: layout in "Lender pool".
 
 ## Compute units and the limit a client should set
+
+**Borrowing measure [E, 2026-12-03, `vigil.so` 699,008 B].** The floor cap adds a few hundred units to
+every health evaluation (one more credit computation on a capped position): on the contract fixtures'
+flows `borrow` +261, `view_health` +287, `withdraw_from_trade` +261, `rebalance_hedge` (grow) +1,788,
+`sweep` A +279, `liquidate` +280. The tables below were measured before; the recommended limits are
+unchanged.
 
 **Order of instructions for the views [E, 2026-12-02, found with the operator tool].** A transaction's
 return data is that of the **last** instruction that set it or ran after it: when `view_collateral` or

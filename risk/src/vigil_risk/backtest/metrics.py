@@ -18,7 +18,8 @@ BOOT_SEED = 20261202
 EVENT_COLS = ("label", "account", "cohort", "date", "t", "phase", "kind", "reason", "v_before", "d_before", "seized",
               "repaid", "proceeds", "shortfall", "writeoff", "bad_debt", "amount", "on_margin", "frac", "notional",
               "margin", "open_cost", "close_cost", "absorbed_by_phoenix", "equity_left", "row", "session", "health",
-              "d_trade", "v")
+              "d_trade", "v", "traded", "check", "flags", "phi", "excess_after", "margin_limited")
+CLOSE_COST_KINDS = ("hedge_release", "hedge_shrink", "hedge_trim")
 
 
 def events_frame(accounts: list[Account], label: str) -> pl.DataFrame:
@@ -28,14 +29,16 @@ def events_frame(accounts: list[Account], label: str) -> pl.DataFrame:
             rows.append({c: e.get(c) for c in EVENT_COLS if c != "label"} | {"label": label})
     schema: dict[str, pl.DataType] = {c: pl.Float64 for c in EVENT_COLS}
     schema.update({"label": pl.Utf8, "account": pl.Utf8, "cohort": pl.Utf8, "date": pl.Date, "t": pl.Int64,
-                   "phase": pl.Utf8, "kind": pl.Utf8, "reason": pl.Utf8, "row": pl.Utf8, "session": pl.Utf8})
+                   "phase": pl.Utf8, "kind": pl.Utf8, "reason": pl.Utf8, "row": pl.Utf8, "session": pl.Utf8,
+                   "check": pl.Utf8})
     return pl.DataFrame(rows, schema=schema).select(list(EVENT_COLS)) if rows else pl.DataFrame(schema=schema)
 
 
 def daily_frame(accounts: list[Account], label: str) -> pl.DataFrame:
     rows = [d | {"label": label} for a in accounts for d in a.daily]
     df = pl.DataFrame(rows, schema={"account": pl.Utf8, "t": pl.Int64, "date": pl.Date, "d_trade": pl.Float64,
-                                    "m_out": pl.Float64, "v": pl.Float64, "hedged": pl.Boolean, "label": pl.Utf8})
+                                    "m_out": pl.Float64, "v": pl.Float64, "hedged": pl.Boolean,
+                                    "h_notional": pl.Float64, "relief": pl.Float64, "label": pl.Utf8})
     # weight of a close-of-day record: calendar days until the next trading date of the account's grid
     return (df.sort("account", "date")
             .with_columns(((pl.col("date").shift(-1).over("account") - pl.col("date")).dt.total_days()
@@ -56,7 +59,7 @@ def summarise(ev: pl.DataFrame, daily: pl.DataFrame, by_account: bool) -> pl.Dat
     liq = ev.filter(pl.col("kind") == "liquidation")
     bad = liq.filter(pl.col("bad_debt") > 0)
     hed = ev.filter(pl.col("kind") == "hedge")
-    rel = ev.filter(pl.col("kind") == "hedge_release")
+    rel = ev.filter(pl.col("kind").is_in(list(CLOSE_COST_KINDS)))
     agg = [
         bad.group_by(keys).agg(pl.len().alias("bad_debt_events"), pl.col("bad_debt").sum().alias("bad_debt_usd"),
                                pl.col("bad_debt").max().alias("worst_usd"),
@@ -68,12 +71,24 @@ def summarise(ev: pl.DataFrame, daily: pl.DataFrame, by_account: bool) -> pl.Dat
                                (pl.col("seized") / pl.col("v_before")).mean().alias("mean_seized_share")),
         hed.group_by(keys).agg(pl.len().alias("hedges"), pl.col("open_cost").sum().alias("hedge_open_cost"),
                                pl.col("notional").mean().alias("mean_hedge_notional")),
-        rel.group_by(keys).agg(pl.col("close_cost").sum().alias("hedge_close_cost")),
+        rel.group_by(keys).agg(pl.col("close_cost").sum().alias("hedge_close_cost"),
+                               pl.col("close_cost").filter(pl.col("check") == "settle").sum()
+                               .alias("hedge_close_cost_settle")),
         ev.filter(pl.col("kind") == "interest").group_by(keys).agg(
             pl.col("amount").sum().alias("interest_usd"), pl.col("on_margin").sum().alias("margin_interest_usd")),
         ev.filter(pl.col("kind") == "funding").group_by(keys).agg(pl.col("amount").sum().alias("funding_usd")),
         ev.filter(pl.col("kind") == "short_liquidated").group_by(keys).agg(pl.len().alias("shorts_liquidated")),
         ev.filter(pl.col("kind") == "keeper_miss").group_by(keys).agg(pl.len().alias("keeper_misses")),
+        ev.filter(pl.col("kind") == "hedge_shrink").group_by(keys).agg(pl.len().alias("hedge_shrinks")),
+        hed.group_by(keys).agg((pl.col("flags").fill_null(0.0).cast(pl.Int64) % 2 == 1).sum()
+                               .alias("hedges_full_not_enough"),
+                               ((pl.col("flags").fill_null(0.0).cast(pl.Int64) // 2) % 2 == 1).sum()
+                               .alias("hedges_margin_limited")),
+        ev.filter(pl.col("kind") == "hedge_refused").group_by(keys).agg(pl.len().alias("hedges_refused")),
+        ev.filter(pl.col("kind") == "margin_topup").group_by(keys).agg(pl.len().alias("margin_topups")),
+        ev.filter(pl.col("kind") == "borrow_capped").group_by(keys).agg(pl.len().alias("borrows_capped")),
+        daily.group_by(keys).agg(pl.col("hedged").cast(pl.Int64).sum().alias("hedged_closes"),
+                                 (pl.col("relief") * pl.col("dt")).sum().alias("relief_days")),
     ]
     out = loans
     for a in agg:
@@ -90,10 +105,13 @@ def summarise(ev: pl.DataFrame, daily: pl.DataFrame, by_account: bool) -> pl.Dat
         (pl.col("loan_days") / pl.col("v_days")).alias("utilisation"),
         hedge_cost.alias("hedge_cost_usd"),
         (hedge_cost / (pl.col("loan_days") / 365)).alias("hedge_cost_per_loan_year"),
+        ((hedge_cost - pl.col("hedge_close_cost_settle")) / (pl.col("loan_days") / 365))
+        .alias("hedge_cost_ex_settle_per_loan_year"),
         ((pl.col("interest_usd") - pl.col("bad_debt_usd")) / (pl.col("all_loan_days") / 365))
         .alias("lender_net_return"),
         (pl.col("interest_usd") / (pl.col("all_loan_days") / 365)).alias("lender_gross_return"),
         (pl.col("seized_usd") / (pl.col("days") / 365.25)).alias("seized_usd_per_year"),
+        (pl.col("relief_days") / pl.col("v_days")).alias("hedge_relief_per_dollar"),
     ).sort(keys)
 
 
@@ -208,7 +226,7 @@ def episode(accounts: dict[str, Account], day: date) -> pl.DataFrame:
         ev_close = [e for e in acc.events if e["t"] == i - 1 and e["phase"] == "close"]
         ev_open = [e for e in acc.events if e["t"] == i and e["phase"] == "open" and e["kind"] != "interest"]
         liq_c = [e for e in ev_close if e["kind"] == "liquidation"]
-        hed = [e for e in ev_close if e["kind"] == "hedge"]
+        hed = [e for e in ev_close if e["kind"] == "hedge"]     # regime P may grow twice: the last one counts
         liq_o = [e for e in ev_open if e["kind"] == "liquidation"]
         after = rec.get(i)
         rows.append({
@@ -220,7 +238,7 @@ def episode(accounts: dict[str, Account], day: date) -> pl.DataFrame:
             "prev_close_action": ",".join(e["kind"] + (f":{e['reason']}" if "reason" in e else "")
                                           for e in ev_close) or "none",
             "sold_at_prev_close_usd": sum(e["seized"] for e in liq_c),
-            "hedge_frac": hed[0]["frac"] if hed else 0.0,
+            "hedge_frac": hed[-1]["frac"] if hed else 0.0,
             "gap": float(p.gap[i]),
             "open_outcome": ",".join(e["kind"] for e in ev_open) or "none",
             "seized_at_open_usd": sum(e["seized"] for e in liq_o),

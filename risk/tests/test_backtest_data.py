@@ -161,3 +161,66 @@ def test_equal_capacity_match_on_the_real_weights(inputs: MK.Inputs) -> None:
         RN.run_book(w, cfg, flat=flat, accounts=acc)          # flat weights only go with regime A
     shifted = replace(cfg, regime="B")
     assert [x.events for x in RN.run_book(w, shifted, accounts=acc)] != [x.events for x in a1]
+
+
+# ------------------------------------------------------------------------------------------- regime P on the real data
+
+@need_data
+def test_liquidation_bonus_is_the_one_risk_params_publishes(inputs: MK.Inputs,
+                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    w = RN.build_world(inputs)
+    published = MK.risk_params_liq_bonus()
+    assert {t: round(c.liq_bonus * 1e4) for t, c in w.costs.items()} == {t: published[t] for t in MK.TOKENS}
+    # positive control: a file that says otherwise stops the world from being built
+    monkeypatch.setattr(MK, "risk_params_liq_bonus", lambda: {**published, "NVDAx": published["NVDAx"] + 1})
+    with pytest.raises(E.BacktestError):
+        RN.build_world(inputs, year_models=w.year_models)
+
+
+@need_data
+def test_regime_p_on_real_data_reconciles_and_a_matches_its_capacity(inputs: MK.Inputs) -> None:
+    w = RN.build_world(inputs)
+    cfg = E.SimConfig(regime="P", behaviour="max", p_miss=0.01, pool_mult=2.0, pool_ceiling=0.5)
+    acc = [("NVDAx", ("NVDAx",)), ("SPYx", ("SPYx",)), ("NVDAx+SPYx", ("NVDAx", "SPYx"))]
+    a1 = RN.run_book(w, cfg, accounts=acc)                   # Account.check ran after every step
+    a2 = RN.run_book(w, cfg, accounts=acc)
+    assert [x.events for x in a1] == [x.events for x in a2]
+    for x in a1:
+        interest = sum(e["amount"] for e in x.events if e["kind"] == "interest")
+        bad = sum(float(e.get("bad_debt") or 0.0) for e in x.events)
+        assert x.pool_cash + x.D == pytest.approx(interest - bad, abs=1e-4)
+    assert any(e["kind"] == "hedge" and e.get("check") == "predark" for e in a1[0].events)
+    pools = {id(x.pool): x.pool for x in a1 if getattr(x, "pool", None) is not None}
+    assert len(pools) == 2                                    # singles and pairs on their own pools
+    # A's match: zero relief gives the table match; a positive relief a higher flat weight
+    zero = {t: 0.0 for t in MK.TOKENS}
+    assert RN.flat_matched(w, zero) == RN.flat_by_class(w)
+    more = RN.flat_matched(w, {t: 0.02 for t in MK.TOKENS})
+    assert all(more[t] > RN.flat_by_class(w)[t] for t in MK.TOKENS)
+
+
+@need_data
+def test_c_prog_relief_reproduces_the_committed_c_prog_rows(inputs: MK.Inputs) -> None:
+    """The superseded run (borrowing against the keeper's hedge) is the C_prog committed on 3 Dec: the single-asset
+    book, max borrower, 1% keeper miss, pool 2 x collateral, ceiling 50%, gives the committed figures to 12
+    significant digits (headline.csv, label C_prog|max then). Positive control: the rule of 3 Dec does not."""
+    from vigil_risk.backtest import metrics as MT
+    w = RN.build_world(inputs)
+    singles = [(t, (t,)) for t in MK.TOKENS]
+
+    def head(**kw: object) -> dict[str, float]:
+        cfg = E.SimConfig(regime="P", behaviour="max", p_miss=0.01, pool_mult=2.0, pool_ceiling=0.5, **kw)  # type: ignore[arg-type]
+        accs = RN.run_book(w, cfg, accounts=singles)
+        return MT.summarise(MT.events_frame(accs, "x"), MT.daily_frame(accs, "x"), by_account=False).row(0, named=True)
+
+    r = head()
+    committed = {"bad_debt_events": 4, "bad_debt_usd": 1449.97808875, "liquidations": 287, "pre_dark_sales": 86,
+                 "seized_usd": 6256134.12251, "hedges": 1285, "hedge_shrinks": 1043,
+                 "hedge_open_cost": 111586.812324, "hedge_close_cost": 110434.175994,
+                 "margin_interest_usd": 28349.3661236, "shorts_liquidated": 120, "borrows_capped": 481,
+                 "keeper_misses": 20, "hedged_closes": 10974, "loan_days": 1378742786.94,
+                 "relief_days": 35053791.0875}
+    for k, v in committed.items():
+        assert float(r[k]) == pytest.approx(v, rel=1e-11), k
+    new = head(borrow_measure="floor", shrink_policy="every")
+    assert new["relief_days"] == 0.0 and new["hedged_closes"] != committed["hedged_closes"]

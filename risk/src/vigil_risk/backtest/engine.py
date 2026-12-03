@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -41,7 +42,7 @@ ROW_NAMES: tuple[str, ...] = ("weekday", "WEEKEND", "EVENT", "EVENT+WEEKEND")
 N_ROWS = 4
 INIT, MAINT = 0, 1
 THRESHOLDS_USD: tuple[float, float] = (10_000.0, 100_000.0)
-REGIMES: tuple[str, ...] = ("A", "B", "C")
+REGIMES: tuple[str, ...] = ("A", "B", "C", "P")   # P: C as the program applies it (module `program`)
 BEHAVIOURS: dict[str, float | None] = {"max": None, "frac80": 0.8, "frac50": 0.5}
 TOL = 1e-6          # USD tolerance of the accounting identity (relative to $50k accounts)
 BISECT_ITERS = 60
@@ -111,7 +112,9 @@ class AssetPath:
     """One asset on a daily grid. Index t: the interval ending at open t and the session of day t.
 
     W[t, row, tier, level]  unhedged weights (fractions) usable at open t and close t (sigma before open t)
-    WH[t, row, level]       hedged weights; HM[t, row] hedge margin (fraction of notional) for a short held over row
+    WH[t, row, level]       hedged weights; HM[t, row] hedge margin (fraction of notional) for a short held over row,
+                            initial level; HMM[t, row] the same at the maintenance level (the program's top-up
+                            trigger; defaults to HM when not given)
     dark_row[t]             row of the interval ending at open t (0 weekday, 1 WEEKEND, 2 EVENT, 3 EVENT+WEEKEND)
     days[t]                 calendar days from date t-1 to date t (interest); dark_hours[t] hours from close t-1
                             to open t (funding)
@@ -129,17 +132,21 @@ class AssetPath:
     HM: np.ndarray
     basis_u: np.ndarray
     costs: AssetCosts
+    HMM: np.ndarray | None = None
     tr_open: np.ndarray = field(init=False)
     tr_close: np.ndarray = field(init=False)
 
     def __post_init__(self) -> None:
         n = len(self.dates)
+        if self.HMM is None:
+            object.__setattr__(self, "HMM", self.HM.copy())
         shapes = {"gap": (n,), "ret_oc": (n,), "dark_row": (n,), "days": (n,), "dark_hours": (n,),
-                  "W": (n, N_ROWS, 3, 2), "WH": (n, N_ROWS, 2), "HM": (n, N_ROWS), "basis_u": (n, 2)}
+                  "W": (n, N_ROWS, 3, 2), "WH": (n, N_ROWS, 2), "HM": (n, N_ROWS), "HMM": (n, N_ROWS),
+                  "basis_u": (n, 2)}
         for k, s in shapes.items():
             if getattr(self, k).shape != s:
                 raise BacktestError(f"{self.token}: {k} has shape {getattr(self, k).shape}, expected {s}")
-        for k in ("gap", "ret_oc", "W", "WH", "HM"):
+        for k in ("gap", "ret_oc", "W", "WH", "HM", "HMM"):
             if not np.isfinite(getattr(self, k)).all():
                 raise BacktestError(f"{self.token}: non-finite values in {k}")
         if (self.W < 0).any() or (self.W > 1).any() or (self.W[..., INIT] > self.W[..., MAINT] + 1e-12).any():
@@ -172,6 +179,15 @@ class SimConfig:
     hedge_target: str = "maintenance"  # level the pre-dark hedge restores (rule C: healthy = maintenance) [D]
     v0: float = 50_000.0               # collateral of a new account [A]
     keeper_down: tuple[tuple[date, date], ...] = ()   # every boundary missed inside these date ranges (stress)
+    # regime P only (module `program`)
+    pool_mult: float | None = None     # lenders' deposits = pool_mult x v0 x accounts of the book; None: unlimited [A]
+    pool_ceiling: float = 0.5          # ordinary borrowing stops at this utilisation (spec 4.7, launch value)
+    liquidator_first: bool = False     # in OPEN a liquidator acts before the keeper's hedge (sensitivity)
+    shrink_policy: str = "reopen"      # the keeper calls rebalance at reopenings ("reopen") or at every check
+    borrow_measure: str = "full"       # "floor": an owner action is judged on the borrowing measure, where a short
+                                       # earns the hedged weight only up to the owner's floor (rule of 3 Dec);
+                                       # "full": the superseded run, full hedge relief also for borrowing
+    carry_floor: float = 0.0           # the owner's floor, share of each position's value (set_hedge_floor)
 
     def __post_init__(self) -> None:
         if self.regime not in REGIMES or self.behaviour not in BEHAVIOURS:
@@ -179,6 +195,11 @@ class SimConfig:
         if (self.liq_target not in ("initial", "maintenance") or self.hedge_target not in ("initial", "maintenance")
                 or not 0.0 <= self.p_miss <= 1.0):
             raise BacktestError("liq_target or p_miss out of range")
+        if self.shrink_policy not in ("reopen", "every") or not 0.0 < self.pool_ceiling <= 1.0 \
+                or (self.pool_mult is not None and self.pool_mult <= 0):
+            raise BacktestError("shrink_policy, pool_ceiling or pool_mult out of range")
+        if self.borrow_measure not in ("full", "floor") or not 0.0 <= self.carry_floor <= 1.0:
+            raise BacktestError("borrow_measure or carry_floor out of range")
 
 
 # ===================================================================================================== account
@@ -521,7 +542,9 @@ class Account:
     def record(self, t: int) -> None:
         self.daily.append({"account": self.account_id, "t": t, "date": self.paths[0].dates[t],
                            "d_trade": self.D - self.M_out, "m_out": self.M_out, "v": sum(self.values()),
-                           "hedged": self.hedged()})
+                           "hedged": self.hedged(),
+                           "h_notional": sum(n * p for n, p in zip(self.hedge_n, self.px, strict=True)),
+                           "relief": 0.0})
 
     # ------------------------------------------------------------------------------------------- episodes
     def open_new(self, t: int, cohort: str) -> None:
@@ -556,32 +579,71 @@ def month_starts(dates: tuple[date, ...], first: int) -> list[int]:
 def run_account(paths: tuple[AssetPath, ...], cfg: SimConfig, account_id: str, seed: int,
                 start: date, end: date | None = None) -> Account:
     """Simulate monthly cohorts on `paths` (aligned dates) from the first month start on or after `start`."""
-    if len({p.dates for p in paths}) != 1:
-        raise BacktestError(f"{account_id}: paths not aligned")
-    dates = paths[0].dates
-    rng = np.random.default_rng([seed, int.from_bytes(account_id.encode()[:8].ljust(8, b"\0"), "little"), 7])
-    keeper_u = rng.random(len(dates))
-    acc = Account(paths, cfg, account_id, keeper_u)
+    return run_accounts([(paths, account_id)], cfg, seed, start, end)[0]
+
+
+AccountFactory = Callable[[tuple[AssetPath, ...], SimConfig, str, int], Account]
+
+
+def _default_factory(paths: tuple[AssetPath, ...], cfg: SimConfig, account_id: str, seed: int) -> Account:
+    return Account(paths, cfg, account_id, account_rng(seed, account_id).random(len(paths[0].dates)))
+
+
+def account_rng(seed: int, account_id: str) -> np.random.Generator:
+    return np.random.default_rng([seed, int.from_bytes(account_id.encode()[:8].ljust(8, b"\0"), "little"), 7])
+
+
+def run_accounts(specs: list[tuple[tuple[AssetPath, ...], str]], cfg: SimConfig, seed: int, start: date,
+                 end: date | None = None, factory: AccountFactory = _default_factory,
+                 on_close: Callable[[int], None] | None = None,
+                 on_cohort: Callable[[int], None] | None = None) -> list[Account]:
+    """Monthly cohorts of several accounts in lock-step on one calendar (every account's paths share the dates):
+    at each check every account acts in the order given, so accounts can share a pool (regime P). With one account
+    this is the single-account simulation. `on_close(t)` runs after every account's close of day t and
+    `on_cohort(s)` after every account opened its cohort at s (the pool's records and monthly rebase)."""
+    if not specs:
+        return []
+    for paths, account_id in specs:
+        if len({p.dates for p in paths}) != 1:
+            raise BacktestError(f"{account_id}: paths not aligned")
+    dates = specs[0][0][0].dates
+    if any(paths[0].dates != dates for paths, _ in specs):
+        raise BacktestError("accounts run in lock-step must share one calendar")
+    accs = [factory(paths, cfg, account_id, seed) for paths, account_id in specs]
     first = next((i for i, d in enumerate(dates) if d >= start), None)
     if first is None:
-        raise BacktestError(f"{account_id}: no date on or after {start}")
+        raise BacktestError(f"{specs[0][1]}: no date on or after {start}")
     last_i = len(dates) - 1 if end is None else max(i for i, d in enumerate(dates) if d <= end)
     starts = [i for i in month_starts(dates, first) if i < last_i]
     if not starts:
-        return acc
-    acc.px = [p.tr_open[starts[0]] for p in paths]   # nothing is held yet: no wealth moves
+        return accs
+    for acc in accs:
+        acc.px = [p.tr_open[starts[0]] for p in acc.paths]   # nothing is held yet: no wealth moves
     for k, s in enumerate(starts):
         e = starts[k + 1] if k + 1 < len(starts) else last_i   # the previous cohort was settled at this open
-        acc.open_new(s, f"{dates[s].isoformat()[:7]}")
-        acc.borrower_acts(s)
-        acc.check(f"borrow {s}")
-        acc.step_close(s, last=(s == last_i))
+        for acc in accs:
+            acc.open_new(s, f"{dates[s].isoformat()[:7]}")
+        if on_cohort:
+            on_cohort(s)
+        for acc in accs:
+            acc.borrower_acts(s)
+            acc.check(f"borrow {s}")
+        for acc in accs:
+            acc.step_close(s, last=(s == last_i))
+        if on_close:
+            on_close(s)
         for t in range(s + 1, e + 1):
-            acc.step_open(t)
+            for acc in accs:
+                acc.step_open(t)
             if t == e:
-                acc.settle(t)
+                for acc in accs:
+                    acc.settle(t)
                 break
-            acc.borrower_acts(t)
-            acc.check(f"borrow {t}")
-            acc.step_close(t, last=(t == last_i))
-    return acc
+            for acc in accs:
+                acc.borrower_acts(t)
+                acc.check(f"borrow {t}")
+            for acc in accs:
+                acc.step_close(t, last=(t == last_i))
+            if on_close:
+                on_close(t)
+    return accs

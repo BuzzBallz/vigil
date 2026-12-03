@@ -45,7 +45,7 @@ Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `
 
 ## borrower_and_weekend_hedge — borrow
 
-Signer and fee payer: `desk-user`. Vigil compute units: 135505. Args: `{"amount":11500000000}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 135766. Args: `{"amount":11500000000}`.
 
 `borrow`, data `e4fd83cacf745912001374ad02000000`
 
@@ -83,7 +83,7 @@ Signer and fee payer: `desk-user`. Vigil compute units: 135505. Args: `{"amount"
 
 ## borrower_and_weekend_hedge — view_health (budget first, view last)
 
-Signer and fee payer: `desk-user`. Vigil compute units: 71639. Args: `{"session_override":null}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 71926. Args: `{"session_override":null}`.
 
 Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `02c05c1500`.
 
@@ -176,7 +176,7 @@ Signer and fee payer: `desk-user`. Vigil compute units: 95419. Args: `{"amount":
 
 ## borrower_and_weekend_hedge — withdraw_from_trade
 
-Signer and fee payer: `desk-user`. Vigil compute units: 149606. Args: `{"amount":100000000}`.
+Signer and fee payer: `desk-user`. Vigil compute units: 149867. Args: `{"amount":100000000}`.
 
 `withdraw_from_trade`, data `027b9bd71ef6128800e1f50500000000`
 
@@ -214,7 +214,7 @@ Signer and fee payer: `desk-user`. Vigil compute units: 149606. Args: `{"amount"
 
 ## borrower_and_weekend_hedge — rebalance_hedge by a keeper (PRE window, Friday 19:50 ET)
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 329321. Args: `{"caller":"3yFRoDuMNLCinEv3cS87ZkhcBWNp5CVPSwwDiCmFXVzz"}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 331109. Args: `{"caller":"3yFRoDuMNLCinEv3cS87ZkhcBWNp5CVPSwwDiCmFXVzz"}`.
 
 Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `02c0270900`.
 
@@ -276,7 +276,7 @@ Instruction to `ComputeBudget111111111111111111111111111111` (not Vigil), data `
 
 ## recovery — sweep step A: revoke the delegate
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 98743. Args: `{"market":null}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 99022. Args: `{"market":null}`.
 
 `sweep`, data `2817eaaf0e3d9ab100`
 
@@ -390,7 +390,7 @@ Signer and fee payer: `desk-keeper`. Vigil compute units: 110857. Args: `{"marke
 
 ## recovery — liquidate (OPEN), 1,000 USDC repaid
 
-Signer and fee payer: `desk-keeper`. Vigil compute units: 139696. Args: `{"repay_amount":1000000000}`.
+Signer and fee payer: `desk-keeper`. Vigil compute units: 139976. Args: `{"repay_amount":1000000000}`.
 
 `liquidate`, data `dfb3e27d302e274a00ca9a3b00000000`
 

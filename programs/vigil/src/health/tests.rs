@@ -138,7 +138,28 @@ fn hedged(
     amount: u64,
     short: u64,
 ) -> HedgedPosition {
-    apply_hedge(&assessed(a, e, session, amount), a, short, e.tick_size).unwrap()
+    // Floor 100%: every hedge earns relief in the borrowing measure too, so
+    // the tests written before the floor cap see the same credits.
+    hedged_floor(a, e, session, amount, short, BPS)
+}
+
+/// As [`hedged`], with the owner's floor `floor_bps`.
+fn hedged_floor(
+    a: &Asset,
+    e: &PerpPriceEntry,
+    session: Session,
+    amount: u64,
+    short: u64,
+    floor_bps: u16,
+) -> HedgedPosition {
+    apply_hedge(
+        &assessed(a, e, session, amount),
+        a,
+        short,
+        e.tick_size,
+        floor_bps,
+    )
+    .unwrap()
 }
 
 fn rng(state: &mut u64) -> u64 {
@@ -230,8 +251,7 @@ fn more_collateral_never_lowers_health() {
         let debt = rng(&mut seed) % 2_000_000_000_000;
         let health = |amount: u64| {
             let mut h = Health::new(equity, debt, false);
-            h.add(&hedged(&a, &e, session, amount, short).value)
-                .unwrap();
+            h.add(&hedged(&a, &e, session, amount, short)).unwrap();
             h
         };
         let (s, l) = (health(small), health(large));
@@ -361,8 +381,7 @@ fn the_initial_condition_implies_the_maintenance_one() {
             }
             let amount = rng(&mut seed) % 1_000_000_000_000;
             let short = rng(&mut seed) % 5_000_000;
-            h.add(&hedged(&a, &e, session, amount, short).value)
-                .unwrap();
+            h.add(&hedged(&a, &e, session, amount, short)).unwrap();
         }
         assert!(h.credit_init <= h.credit_maint);
         if h.initial_ok() {
@@ -390,8 +409,9 @@ fn frozen_collateral_can_only_lower_the_initial_credit() {
         let short = rng(&mut seed) % 5_000_000;
         let equity = (rng(&mut seed) % 2_000_000_000) as i64 - 1_000_000_000;
         let debt = rng(&mut seed) % 1_000_000_000_000;
-        let live = hedged(&a, &e, Session::Open, amount, short).value;
-        let frozen = hedged(&frozen_asset, &e, Session::Open, amount, short).value;
+        let live_h = hedged(&a, &e, Session::Open, amount, short);
+        let frozen_h = hedged(&frozen_asset, &e, Session::Open, amount, short);
+        let (live, frozen) = (live_h.value, frozen_h.value);
         assert_ne!(frozen.flags & flag::BORROWING_FROZEN, 0);
         assert_eq!(live.flags & flag::BORROWING_FROZEN, 0);
         // The position's own credits do not change; health counts them differently.
@@ -400,11 +420,11 @@ fn frozen_collateral_can_only_lower_the_initial_credit() {
             (live.credit_init, live.credit_maint)
         );
         let mut h_live = Health::new(equity, debt, false);
-        h_live.add(&live).unwrap();
+        h_live.add(&live_h).unwrap();
         let mut h_frozen = Health::new(equity, debt, false);
-        h_frozen.add(&frozen).unwrap();
+        h_frozen.add(&frozen_h).unwrap();
         let mut h_paused = Health::new(equity, debt, true);
-        h_paused.add(&live).unwrap();
+        h_paused.add(&live_h).unwrap();
         for h in [h_frozen, h_paused] {
             assert_eq!(h.credit_init, 0);
             assert_eq!(
@@ -513,4 +533,226 @@ fn a_weekend_what_if_takes_the_weekend_row_without_a_clock_disagreement() {
     let night = assessed(&a, &e, Session::Night, 100_000_000_000);
     assert!(v.with_hedge(&a, 0, 0).credit_init < night.with_hedge(&a, 0, 0).credit_init);
     assert_ne!(v.flags & flag::EVENT_ACTIVE, 0);
+}
+
+// ---------------------------------------------------------------------------
+// The three measures (rule of 3 Dec): a hedge beyond the owner's floor gives
+// no borrowing power.
+// ---------------------------------------------------------------------------
+
+/// 500 shares at $100 (OPEN, tier 0: 80% / 85%, hedged 95% / 98%).
+fn five_hundred_at_100(short: u64, floor_bps: u16) -> HedgedPosition {
+    hedged_floor(
+        &asset(),
+        &entry(10_000, 10_000),
+        Session::Open,
+        50_000_000_000,
+        short,
+        floor_bps,
+    )
+}
+
+#[test]
+fn the_floor_cap_rounds_down_and_never_exceeds_the_value() {
+    assert_eq!(floor_cap(15_000_000_000, 5_000), 7_500_000_000);
+    assert_eq!(floor_cap(3, 5_000), 1, "1.5 rounds down");
+    assert_eq!(floor_cap(9_999, 1), 0, "0.9999 rounds down");
+    assert_eq!(floor_cap(12_345, 0), 0);
+    assert_eq!(floor_cap(12_345, 10_000), 12_345);
+    assert_eq!(
+        floor_cap(12_345, u16::MAX),
+        12_345,
+        "above 100% counts as 100%"
+    );
+    assert_eq!(floor_cap(u64::MAX, 10_000), u64::MAX, "no overflow");
+    assert_eq!(
+        floor_cap(u64::MAX, 9_999),
+        u64::MAX / 10_000 * 9_999 + (u64::MAX % 10_000) * 9_999 / 10_000
+    );
+}
+
+#[test]
+fn a_hedge_beyond_the_floor_earns_no_borrowing_relief_written_out() {
+    // The whole position hedged: 500,000 lots of 0.001 share at $100 = $50,000.
+    let full = 500_000;
+    let keeper = five_hundred_at_100(full, 0);
+    assert_eq!(keeper.value.value_init, 50_000_000_000);
+    assert_eq!(keeper.hedged_init, 50_000_000_000);
+    // Restoring measure (the position's own credit): 95% of $50,000.
+    assert_eq!(keeper.value.credit_init, 47_500_000_000);
+    // Borrowing measure with no floor: the unhedged 80%.
+    assert_eq!(keeper.credit_borrow, 40_000_000_000);
+    assert!(keeper.relief_capped);
+    // A 50% floor: 95% of $25,000 plus 80% of $25,000.
+    let floor = five_hundred_at_100(full, 5_000);
+    assert_eq!(floor.credit_borrow, 23_750_000_000 + 20_000_000_000);
+    assert!(floor.relief_capped);
+    // Exactly the floor's hedge (250,000 lots): nothing capped, full relief.
+    let at_floor = five_hundred_at_100(250_000, 5_000);
+    assert_eq!(at_floor.hedged_init, 25_000_000_000);
+    assert!(!at_floor.relief_capped);
+    assert_eq!(at_floor.credit_borrow, at_floor.value.credit_init);
+    assert_eq!(at_floor.credit_borrow, 43_750_000_000);
+    // One lot beyond the floor (0.001 share, $0.10): in the borrowing measure
+    // it earns 80%, in the restoring one 95% (15,000 micro-USD more).
+    let one_more = five_hundred_at_100(250_001, 5_000);
+    assert!(one_more.relief_capped);
+    assert_eq!(one_more.credit_borrow, 43_750_000_000);
+    assert_eq!(one_more.value.credit_init, 43_750_000_000 + 15_000);
+    // Maintenance keeps the full relief whatever the floor.
+    assert_eq!(keeper.value.credit_maint, floor.value.credit_maint);
+    assert_eq!(keeper.value.credit_maint, 49_000_000_000);
+    // No hedge: nothing to cap.
+    let none = five_hundred_at_100(0, 0);
+    assert!(!none.relief_capped);
+    assert_eq!(none.credit_borrow, 40_000_000_000);
+}
+
+#[test]
+fn the_three_measures_on_random_accounts() {
+    let a = asset();
+    let mut seed = 0x51f1_5eed_0bad_cafe;
+    let (mut capped_lower, mut floor_moved, mut equal_cases) = (0, 0, 0);
+    for _ in 0..3_000 {
+        let equity = (rng(&mut seed) % 2_000_000_000) as i64 - 1_000_000_000;
+        let debt = rng(&mut seed) % 3_000_000_000_000;
+        let paused = rng(&mut seed).is_multiple_of(10);
+        let mut h_lo = Health::new(equity, debt, paused);
+        let mut h_hi = Health::new(equity, debt, paused);
+        let mut h_full = Health::new(equity, debt, paused);
+        let mut any_capped = false;
+        let mut any_frozen = paused;
+        for _ in 0..(1 + rng(&mut seed) % 4) {
+            let session = SESSIONS[(rng(&mut seed) % 4) as usize];
+            let index = 1_000 + rng(&mut seed) % 50_000;
+            let mut e = entry(index - rng(&mut seed) % 200, index);
+            if rng(&mut seed).is_multiple_of(6) {
+                e.mark.ticks = 0; // stale: frozen
+            }
+            let amount = rng(&mut seed) % 1_000_000_000_000;
+            let short = rng(&mut seed) % 5_000_000;
+            let f_lo = (rng(&mut seed) % 10_001) as u16;
+            let f_hi = f_lo + (rng(&mut seed) % (10_001 - u64::from(f_lo))) as u16;
+            let lo = hedged_floor(&a, &e, session, amount, short, f_lo);
+            let hi = hedged_floor(&a, &e, session, amount, short, f_hi);
+            let full = hedged_floor(&a, &e, session, amount, short, BPS);
+            // Per position: maintenance and the restoring credit do not see the floor.
+            assert_eq!(lo.value, full.value);
+            assert_eq!(hi.value, full.value);
+            // Borrowing credit: at most the restoring one, non-decreasing in the floor.
+            assert!(lo.credit_borrow <= hi.credit_borrow);
+            assert!(hi.credit_borrow <= full.value.credit_init);
+            assert_eq!(full.credit_borrow, full.value.credit_init);
+            // Equal exactly when nothing was capped.
+            if !lo.relief_capped {
+                assert_eq!(lo.credit_borrow, lo.value.credit_init);
+            }
+            assert_eq!(
+                lo.relief_capped,
+                lo.hedged_init > floor_cap(lo.value.value_init, f_lo)
+            );
+            if lo.credit_borrow < hi.credit_borrow {
+                floor_moved += 1;
+            }
+            any_capped |= lo.relief_capped;
+            any_frozen |= lo.value.flags & flag::BORROWING_FROZEN != 0;
+            h_lo.add(&lo).unwrap();
+            h_hi.add(&hi).unwrap();
+            h_full.add(&full).unwrap();
+        }
+        // Account level: maintenance and the restoring measure are the same
+        // whatever the floors; the borrowing measure never exceeds the
+        // restoring one and is non-decreasing in the floors.
+        assert_eq!(h_lo.credit_maint, h_full.credit_maint);
+        assert_eq!(h_lo.credit_init_all, h_full.credit_init_all);
+        assert_eq!(h_lo.healthy(), h_full.healthy());
+        assert_eq!(h_lo.hedge_excess(), h_full.hedge_excess());
+        assert!(h_lo.credit_init <= h_hi.credit_init);
+        assert!(h_hi.credit_init <= h_full.credit_init);
+        assert!(h_full.credit_init <= h_full.credit_init_all);
+        assert!(h_lo.initial_excess() <= h_lo.hedge_excess());
+        assert!(!h_lo.initial_ok() || h_hi.initial_ok());
+        assert_eq!(h_lo.relief_capped, any_capped);
+        // Equal to the restoring measure when no position is hedged beyond
+        // its floor and none is frozen (frozen collateral counts there).
+        if !any_capped && !any_frozen {
+            assert_eq!(h_lo.credit_init, h_lo.credit_init_all);
+            equal_cases += 1;
+        }
+        if any_capped && !any_frozen && h_lo.credit_init < h_lo.credit_init_all {
+            capped_lower += 1;
+        }
+    }
+    // Positive controls: the cap really lowers the borrowing measure, the
+    // floor really moves it, and the equality case is reached.
+    assert!(
+        capped_lower > 300,
+        "capped below the restoring measure: {capped_lower}"
+    );
+    assert!(
+        floor_moved > 300,
+        "the floor moved the borrowing credit: {floor_moved}"
+    );
+    assert!(equal_cases > 50, "equality reached: {equal_cases}");
+}
+
+#[test]
+fn a_keepers_hedge_gives_no_borrowing_power_and_the_floor_gives_its_own() {
+    let a = asset();
+    let mut seed = 0x0dd5_eed5_1234_9876;
+    let mut relief = 0;
+    for _ in 0..2_000 {
+        let session = SESSIONS[(rng(&mut seed) % 4) as usize];
+        let index = 1_000 + rng(&mut seed) % 50_000;
+        let e = entry(index - rng(&mut seed) % 50, index);
+        let amount = rng(&mut seed) % 1_000_000_000_000;
+        let short = rng(&mut seed) % 5_000_000;
+        let unhedged = hedged_floor(&a, &e, session, amount, 0, 0);
+        let keeper = hedged_floor(&a, &e, session, amount, short, 0);
+        // No floor: the borrowing credit is the unhedged one, whatever the hedge.
+        assert_eq!(keeper.credit_borrow, unhedged.value.credit_init);
+        assert_eq!(keeper.relief_capped, keeper.hedged_init > 0);
+        // A floor: at most the relief of a hedge exactly at the floor.
+        let floor = (rng(&mut seed) % 10_001) as u16;
+        let with_floor = hedged_floor(&a, &e, session, amount, short, floor);
+        let cap = floor_cap(unhedged.value.value_init, floor);
+        let s = assessed(&a, &e, session, amount);
+        assert_eq!(
+            with_floor.credit_borrow,
+            credit_of(
+                &a.weights,
+                s.rows,
+                s.value_init,
+                with_floor.hedged_init.min(cap),
+                Level::Initial
+            )
+        );
+        assert!(with_floor.credit_borrow >= keeper.credit_borrow);
+        assert!(with_floor.credit_borrow <= with_floor.value.credit_init);
+        if keeper.value.credit_init > unhedged.value.credit_init {
+            relief += 1;
+        }
+    }
+    assert!(
+        relief > 800,
+        "positive control: the hedge does relieve the restoring credit ({relief})"
+    );
+}
+
+#[test]
+fn a_withheld_hedge_is_not_reported_as_capped() {
+    let a = asset();
+    let mut e = entry(14_250, 15_000);
+    e.asset_flags |= ASSET_FLAG_AFTER_HOURS;
+    e.last_known_index_ticks = 15_000;
+    e.last_index_expiry_timestamp = (NOW + 600) as u64;
+    let h = hedged_floor(&a, &e, Session::Weekend, 100_000_000_000, 500_000, 0);
+    assert_ne!(h.value.flags & flag::HEDGE_WITHHELD, 0);
+    assert_eq!(h.hedged_init, 0);
+    assert!(!h.relief_capped);
+    assert_eq!(h.credit_borrow, h.value.credit_init);
+    // Positive control: inside the band the same hedge is capped with no floor.
+    let mut inside = e;
+    inside.mark.ticks = 15_000;
+    assert!(hedged_floor(&a, &inside, Session::Weekend, 100_000_000_000, 500_000, 0).relief_capped);
 }

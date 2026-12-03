@@ -423,11 +423,18 @@ fn scenario_sweep_then_liquidate_and_trim_then_restore_reconcile_to_the_atom() {
         r.margin_returned
     );
     assert_eq!(d.short_lots(sol), r.lots_after);
+    // The account meets the initial condition on the restoring measure (the
+    // liquidation's, `l.initial_excess_after` = the written-out excess, at
+    // least 0 above). Rule of 3 Dec: the short left (about the whole
+    // position) is beyond the owner's 25% floor, so the borrowing measure
+    // view_health reports gives the part above the floor no relief and
+    // stays below the debt (was: initial ok, excess +7.207167 USDC).
     let v = d.health();
     assert!(
-        v.initial_ok && v.healthy,
-        "the account meets the initial condition: {v:?}"
+        v.healthy && !v.initial_ok && v.relief_capped,
+        "restoring measure met, borrowing measure not: {v:?}"
     );
+    assert!(v.positions[0].hedged_init > v.positions[0].value_init / 4);
     assert_eq!(v.debt, r.debt_after);
     let ix = d.liquidate_ix(&tsla, USDC);
     d.refuse(
@@ -437,7 +444,24 @@ fn scenario_sweep_then_liquidate_and_trim_then_restore_reconcile_to_the_atom() {
         VigilError::LiquidationAccountHealthy,
     );
 
-    // 6. The owner takes the delegation back and can trade again.
+    // 6. The delegation is control, judged on the borrowing measure: refused
+    //    until the owner repays the shortfall (repayment is never blocked);
+    //    then the owner takes the delegation back and can trade again.
+    d.refuse(
+        "restore_delegate below the borrowing measure",
+        d.restore_ix(),
+        SEEDS.user,
+        VigilError::InitialHealthViolated,
+    );
+    assert_eq!(margin(&d).recovery, RecoveryState::Swept);
+    let shortfall = u64::try_from(-v.initial_excess).expect("below the borrowing measure");
+    let repaid = shortfall + 2 * USDC;
+    d.fund_user(repaid);
+    d.ok(
+        "repay the shortfall from the wallet",
+        d.repay_ix(repaid, vigil::RepaySource::Wallet),
+        SEEDS.user,
+    );
     let cu_restore = d.ok("restore_delegate", d.restore_ix(), SEEDS.user);
     assert_eq!(
         d.world.trader(&d.keys.trade_trader).position_authority,
@@ -463,7 +487,7 @@ fn scenario_sweep_then_liquidate_and_trim_then_restore_reconcile_to_the_atom() {
     //    11,500 borrowed and 562.50 of floor margin already out).
     let pool = d.pool_state();
     let drawn = USDC;
-    let back = c.received + cap + r.margin_returned;
+    let back = c.received + cap + r.margin_returned + repaid;
     assert_eq!(vault(&d), vault0 - drawn + back);
     assert_eq!(pool.ledger.cash, pool0.ledger.cash - drawn + back);
     assert_eq!(
@@ -489,11 +513,11 @@ fn scenario_sweep_then_liquidate_and_trim_then_restore_reconcile_to_the_atom() {
     assert_eq!(margin(&d).positions[0].amount, left);
     // No interest: the Clock did not move. The debt is what was drawn less
     // what came back (each repayment burns shares rounded down: at most one
-    // atom more per step).
+    // atom more per step; four steps with the wallet repayment).
     let debt = d.health().debt;
     let principal = 11_500 * USDC + floor_margin + drawn - back;
     assert!(
-        debt >= principal && debt <= principal + 3,
+        debt >= principal && debt <= principal + 4,
         "{debt} {principal}"
     );
 
@@ -1305,8 +1329,25 @@ fn an_unswept_delegated_account_is_liquidated_its_hedge_trimmed_its_owner_and_ca
     );
     assert_eq!(d.collateral(&d.keys.trade_trader), trade_cash);
     assert_eq!(margin(&d).recovery, RecoveryState::Active);
+    // The restoring measure is met (`l.initial_excess_after`, above). Rule
+    // of 3 Dec: the trimmed short (about the whole position left) is beyond
+    // the 25% floor, so on the borrowing measure the account stays below
+    // its debt (was: initial ok) and the owner can add no risk: the
+    // trading account's cash stays until the shortfall is repaid.
     let v = d.health();
-    assert!(v.initial_ok && v.healthy, "{v:?}");
+    assert!(v.healthy && !v.initial_ok && v.relief_capped, "{v:?}");
+    d.refuse(
+        "borrow one atom",
+        d.borrow_ix(1),
+        SEEDS.user,
+        VigilError::InitialHealthViolated,
+    );
+    d.refuse(
+        "withdraw_from_trade one atom",
+        d.withdraw_from_trade_ix(1),
+        SEEDS.user,
+        VigilError::InitialHealthViolated,
+    );
     println!(
         "UNSWEPT | full-hedge margin {fully_hedged} | cap {cap} | seized {} | short 2500 -> {} | margin back {}",
         l.seized, r.lots_after, r.margin_returned
