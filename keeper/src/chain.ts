@@ -43,9 +43,14 @@ export interface Chain {
   readonly nowS: () => Promise<number>;
 }
 
-export function connect(rpcUrl: string, callerAddress: string): Chain {
+export function connect(
+  rpcUrl: string,
+  callerAddress: string,
+  lookupTableAddress: string | null,
+): Chain {
   const rpc = createSolanaRpc(rpcUrl);
   const caller = address(callerAddress);
+  const lookupTable = lookupTableAddress === null ? null : address(lookupTableAddress);
   return {
     async readPool() {
       const { address: poolAddress } = await derivePool(programId, MAINNET_USDC_MINT);
@@ -76,7 +81,8 @@ export function connect(rpcUrl: string, callerAddress: string): Chain {
         logTail: (value.logs ?? []).slice(-3),
       };
     },
-    simulateRebalances: (poolAddress, pool) => simulateRebalances(rpc, caller, poolAddress, pool),
+    simulateRebalances: (poolAddress, pool) =>
+      simulateRebalances(rpc, caller, poolAddress, pool, lookupTable),
     probeLiquidations: (poolAddress, pool) => probeLiquidations(rpc, caller, poolAddress, pool),
     async nowS() {
       const slot = await rpc.getSlot().send();

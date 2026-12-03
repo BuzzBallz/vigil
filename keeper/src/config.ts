@@ -5,6 +5,8 @@ export interface Config {
   readonly tickMs: number;
   readonly accrueIntervalS: number;
   readonly stateFile: string;
+  /** Address lookup table for the fixed accounts: `rebalance_hedge` does not fit a packet without one. */
+  readonly lookupTable: string | null;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -34,5 +36,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     tickMs: positiveInt(env, "KEEPER_TICK_MS", 30_000),
     accrueIntervalS: positiveInt(env, "KEEPER_ACCRUE_INTERVAL_S", 3_600),
     stateFile: env["KEEPER_STATE_FILE"] ?? "keeper-state.json",
+    lookupTable: env["KEEPER_LOOKUP_TABLE"] === "" ? null : (env["KEEPER_LOOKUP_TABLE"] ?? null),
   };
 }
