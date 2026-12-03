@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  COLLATERAL_FLAGS,
-  creditForRows,
-  nightSession,
-  parseUsdc,
-  sessionState,
-} from "@vigil/client";
+import { creditForRows, nightSession, parseUsdc, sessionState } from "@vigil/client";
 import type { RowName, Session, SessionState } from "@vigil/client";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
@@ -18,34 +12,12 @@ import type { ClockAsset, ClockSource } from "../../lib/clock.ts";
 import { formatBps, formatCountdown, formatNewYork, formatUsd } from "../../lib/format.ts";
 import { useOwnerRead } from "../use-owner-read.ts";
 import { Ahead } from "./ahead.tsx";
+import { accountFigures, Figures, Freeze } from "./figures.tsx";
+import type { Figure } from "./figures.tsx";
 import { SESSION_COPY } from "./session-copy.ts";
 import { WeekStrip } from "./week-strip.tsx";
 
 type Ready = Extract<ClockSource, { status: "ok" }>;
-
-interface Figure {
-  readonly label: string;
-  readonly value: string;
-  readonly note: string;
-}
-
-function accountFigures(account: AccountClock, night: Session | null): Figure[] {
-  const evening = account.EXTENDED.buyingPower;
-  const later = night === null ? null : account[night].buyingPower;
-  return [
-    {
-      label: "Buying power now",
-      value: formatUsd(account.NOW.buyingPower),
-      note: "view_health, as of now",
-    },
-    {
-      label: "Tonight",
-      value: later === null ? "not available" : formatUsd(later < evening ? later : evening),
-      note: night === null ? "not covered" : `the lower of EXTENDED and ${night}`,
-    },
-    { label: "This weekend", value: formatUsd(account.WEEKEND.buyingPower), note: "WEEKEND" },
-  ];
-}
 
 /** Credit of a typed position, or the weight itself while no amount is typed. */
 function simulatedFigures(
@@ -71,20 +43,6 @@ function simulatedFigures(
       : figure("Tonight", ["EXTENDED", night]),
     figure("This weekend", ["WEEKEND"]),
   ];
-}
-
-function Figures({ figures }: { readonly figures: readonly Figure[] }): ReactNode {
-  return (
-    <dl className="power">
-      {figures.map((figure) => (
-        <div key={figure.label}>
-          <dt>{figure.label}</dt>
-          <dd>{figure.value}</dd>
-          <dd className="muted">{figure.note}</dd>
-        </div>
-      ))}
-    </dl>
-  );
 }
 
 function Power({
@@ -155,18 +113,6 @@ function Power({
         before any debt, hedge relief or earnings overlay. {accountNote}
       </p>
     </section>
-  );
-}
-
-function Freeze({ flags }: { readonly flags: number }): ReactNode {
-  if ((flags & COLLATERAL_FLAGS.BORROWING_FROZEN) === 0) return null;
-  return (
-    <p className="error">
-      {(flags & COLLATERAL_FLAGS.TWO_CLOCK_DISAGREEMENT) !== 0
-        ? "The two clocks disagree (calendar and Phoenix price regime): the more conservative weights apply. "
-        : ""}
-      Borrowing is frozen for this account right now.
-    </p>
   );
 }
 
