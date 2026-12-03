@@ -774,6 +774,9 @@ the positions are open, and the price moves of the short and of the native long.
 
 **Phoenix's 0.50 USDC withdrawal fee, if it is charged** (unproven): at most 0.50 on each of the
 three withdrawals from Phoenix (7.2 from the trading account, 6.4's margin return, 7.3), 1.50 USDC.
+Mainnet's withdraw queue holds the fee (500,000 quote lots), but none of the three withdrawals was
+charged it in the rehearsal on a snapshot of mainnet's state with mainnet's Phoenix build [E on
+LiteSVM, `docs/mainnet-state-rehearsal.md`]; whether a real validator does the same is not proven.
 
 Reconciliation on LiteSVM [E]: the wallet ended with 27.922453 of its 28 USDC; the 0.077547 missing
 is exactly the vault's 0.000195 plus the 0.077352 that stayed on Phoenix. Its lamports fell by
@@ -793,7 +796,12 @@ which also makes the vault and escrows unreachable forever: close only after thi
 run simulates the next step only) and `liquidate --owner <OWNER> <TOKEN> --repay cap` (the
 program's cap, read from its own refusal in a simulation, with the hedge trim in the same
 transaction) ran on LiteSVM on the scenario of `tests/recovery.rs` and ended in the same state as
-the tests' builders (`tools/vigil-cli/tests/recovery.rs`; cap 8,645.646941 USDC). `liquidate` with
+the tests' builders (`tools/vigil-cli/tests/recovery.rs`; cap 8,645.646941 USDC). The trim is left
+out when the program would have nothing to rebalance after the liquidation (a partial liquidation
+that leaves the short within the floor): the tool simulates the transaction with it first, and the
+dry run says `trim left out` [E, 2026-12-03, on a snapshot of mainnet's state,
+`docs/mainnet-state-rehearsal.md`; before this the trim made such a liquidation fail with
+`NothingToRebalance` (6096)]. `liquidate` with
 the trim is 1,422 bytes as legacy and needs a lookup table for the owner and the asset (466 bytes as
 v0 through it); `sweep` steps A, B and C (1,079, 1,147, 1,079 bytes) and `restore-delegate` (1,110)
 fit as legacy with one position [E, LiteSVM]. They need an
@@ -845,6 +853,19 @@ After any failure, `./target/debug/vigil status` is read-only and says where thi
 | 8           | sweep and liquidation (X04)                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 ---
+
+### 10.1 What the rehearsal on a snapshot of mainnet's state adds
+
+`docs/mainnet-state-rehearsal.md` [E, 2026-12-03]: sections 4 to 7 ran through the tool, as the
+wallet's address, on LiteSVM loaded with a read-only snapshot of mainnet taken at slot 477,021,309
+(15:28 UTC, `OPEN`): the real TSLA perp entry, order book and spline collection, the real TSLAx
+Token-2022 mint (multiplier 1), the two trader accounts of G0, Ember, the USDC and PhUSD mints, the
+programs mainnet ran then (Phoenix Eternal and Flight are **newer than the pinned 2026-12-01
+dumps**; SPL Token and Token-2022 are mainnet's builds, not LiteSVM's) and mainnet's feature gates.
+Every step was accepted at both sizes it tried (the one above, and 12 USDC lent, $11 of TSLAx, 4
+borrowed, a 50% floor); `liquidate`, `sweep` and `view_health` ran too. It moves 5.2, 5.3, 5.5, 5.6,
+6 and 7 from "only on the fixture exchange" to "on mainnet's state, on LiteSVM"; it does not make
+any of them proven on mainnet: no validator, no RPC, no fees or landing, a frozen instant.
 
 ## 11. The proof on LiteSVM
 

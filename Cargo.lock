@@ -6598,11 +6598,13 @@ dependencies = [
 name = "vigil-cli"
 version = "0.1.0"
 dependencies = [
+ "agave-feature-set",
  "anchor-lang",
  "anyhow",
  "base64 0.22.1",
  "bs58",
  "clap",
+ "flate2",
  "litesvm",
  "phoenix-cpi",
  "phoenix-rise-ix",
@@ -6616,6 +6618,7 @@ dependencies = [
  "solana-hash",
  "solana-instruction",
  "solana-keypair",
+ "solana-last-restart-slot",
  "solana-message",
  "solana-pubkey 3.0.0",
  "solana-signature",

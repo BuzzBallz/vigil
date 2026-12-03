@@ -21,6 +21,7 @@ pub mod pipeline;
 pub mod receipt;
 pub mod rpc;
 pub mod signer;
+pub mod snapshot;
 pub mod state;
 pub mod transaction;
 pub mod units;

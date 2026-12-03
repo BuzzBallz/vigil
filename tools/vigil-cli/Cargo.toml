@@ -14,12 +14,20 @@ path = "src/lib.rs"
 name = "vigil"
 path = "src/main.rs"
 
+[[bin]]
+name = "vigil-snapshot"
+path = "src/bin/vigil_snapshot.rs"
+
 [dependencies]
+# The runtime's list of feature gates, read by the snapshot (same version as litesvm's).
+agave-feature-set = { version = "=4.2.2", features = ["agave-unstable-api"] }
 anchor-lang = { workspace = true }
 anyhow = "1"
 base64 = "0.22"
 bs58 = "0.5"
 clap = { version = "4", features = ["derive"] }
+# Compresses the accounts of a mainnet-state snapshot (src/snapshot.rs).
+flate2 = "1.1"
 phoenix-cpi = { workspace = true }
 phoenix-rise-ix = { workspace = true, features = ["solana"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
@@ -43,5 +51,7 @@ vigil-ix = { path = "../vigil-ix" }
 litesvm = "=0.16.0"
 phoenix-rise-litesvm-test = { workspace = true }
 solana-clock = "3.1"
+# The LastRestartSlot sysvar of the mainnet-state rehearsal (tests/mainnet_rehearsal.rs).
+solana-last-restart-slot = "=3.1.0"
 solana-transaction-error = "3.3"
 vigil-tests = { path = "../../tests" }

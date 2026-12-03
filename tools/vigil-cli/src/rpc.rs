@@ -103,7 +103,8 @@ impl JsonRpcCluster {
     }
 }
 
-fn decode_account(value: &Value) -> CliResult<Option<Account>> {
+/// One account of a JSON-RPC answer (`base64` encoding); `None` for null.
+pub fn decode_account(value: &Value) -> CliResult<Option<Account>> {
     if value.is_null() {
         return Ok(None);
     }
