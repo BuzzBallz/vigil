@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { fetchAccountClock } from "../../lib/chain.ts";
 import { themeFor } from "../../lib/clock.ts";
 import type { ClockSource } from "../../lib/clock.ts";
+import { DEMO, demoAccount } from "../../lib/demo.ts";
 import { formatCountdown, formatNewYork, formatUsd } from "../../lib/format.ts";
 import { Mascot } from "../mascot/mascot.tsx";
 import { mascotState } from "../mascot/state.ts";
@@ -21,6 +22,7 @@ import { Controller } from "./controller.tsx";
 import { Dial } from "./dial.tsx";
 import { Freeze } from "./figures.tsx";
 import { nextChange } from "./next-change.ts";
+import { Roll } from "./roll.tsx";
 import { NextLine } from "./next-line.tsx";
 import type { Segment } from "./segments.ts";
 import { SESSION_COPY } from "./session-copy.ts";
@@ -71,7 +73,8 @@ export function ClockBoard({
   // Read again at each boundary.
   const boundary = state?.nextBoundary;
   const read = useOwnerRead(useCallback((owner) => fetchAccountClock(owner), [boundary]));
-  const account = read.status === "done" ? read.value : null;
+  const real = read.status === "done" ? read.value : null;
+  const [showDemo, setShowDemo] = useState(false);
 
   if (state === null) {
     return (
@@ -85,8 +88,11 @@ export function ClockBoard({
     );
   }
 
+  const asset = source.assets.find((candidate) => candidate.mint === mint);
+  const demo = DEMO && showDemo && real === null && asset !== undefined;
+  const account = demo ? demoAccount(asset.weights, state) : real;
   const watched: Watched =
-    read.status === "no-wallet" || read.status === "error" || read.status === "loading"
+    account === null && read.status !== "done"
       ? "no-wallet"
       : account === null || account.NOW.debt === 0n
         ? "nothing"
@@ -100,7 +106,6 @@ export function ClockBoard({
     : mascotState(state.session, state.pre, watched);
 
   const night = nightSession(source.calendar, now);
-  const asset = source.assets.find((candidate) => candidate.mint === mint);
   const typed = parseUsdc(amount);
   const value = typed === 0n ? null : typed;
   const cards =
@@ -140,7 +145,10 @@ export function ClockBoard({
 
       <div className="scene">
         <Dial calendar={source.calendar} now={now} onPreview={setPreview}>
-          <Mascot state={face} />
+          {/* Remounted on a new token: the character hops to say it heard. */}
+          <div key={mint} className="hop">
+            <Mascot state={face} />
+          </div>
         </Dial>
         <p className="countdown" aria-live="off">
           {previewing ? (
@@ -150,7 +158,9 @@ export function ClockBoard({
           ) : (
             <>
               {SESSION_COPY[state.nextSession].name} in{" "}
-              <strong className="figures">{formatCountdown(state.nextBoundary - now)}</strong>
+              <strong className="figures">
+                <Roll text={formatCountdown(state.nextBoundary - now)} />
+              </strong>
               <span className="muted figures">
                 {" "}
                 {formatNewYork(state.nextBoundary)}
@@ -167,6 +177,22 @@ export function ClockBoard({
       </div>
 
       <div className="deck">
+        {DEMO && real === null && (
+          <div className="switch" role="group" aria-label="What the cards show">
+            {[false, true].map((value) => (
+              <button
+                key={String(value)}
+                type="button"
+                aria-pressed={showDemo === value}
+                onClick={() => {
+                  setShowDemo(value);
+                }}
+              >
+                {value ? "Demo account" : "My simulation"}
+              </button>
+            ))}
+          </div>
+        )}
         {uncovered && (
           <p className="error" role="alert">
             Your account is not covered: debt is above its maintenance credit. It can be de-risked.
@@ -183,7 +209,11 @@ export function ClockBoard({
           />
         ) : (
           <section className="controller">
-            <p className="chip">Your margin account, valued on chain</p>
+            <p className="chip">
+              {demo
+                ? `Demo account, fictional: $10,000 of ${asset.token}, $8,300 borrowed`
+                : "Your margin account, valued on chain"}
+            </p>
             {account.NOW.debt > 0n && (
               <div className="life">
                 <p>
@@ -220,7 +250,7 @@ export function ClockBoard({
               <WalletButton />
               <Link href="/judge">Try with a portfolio</Link>
             </>
-          ) : account === null ? (
+          ) : real === null ? (
             <Link className="button primary" href="/judge">
               Try with a portfolio
             </Link>
@@ -229,7 +259,7 @@ export function ClockBoard({
               Go to Borrow
             </Link>
           )}
-          <Sources source={source} account={account !== null} />
+          <Sources source={source} account={demo ? "demo" : real === null ? "none" : "chain"} />
         </div>
       </div>
     </div>
