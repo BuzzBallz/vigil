@@ -29,6 +29,9 @@ import { WeekStrip } from "./week-strip.tsx";
 
 type Ready = Extract<ClockSource, { status: "ok" }>;
 
+/** Below zero there is simply nothing to borrow: a smaller deficit is not a higher limit. */
+const borrowable = (power: bigint): bigint => (power > 0n ? power : 0n);
+
 const subscribeNever = (): (() => void) => () => undefined;
 
 export function ClockBoard({
@@ -108,7 +111,7 @@ export function ClockBoard({
         : simulatedCards(asset.weights, value, state, night);
   const figure =
     account !== null
-      ? (of: Session): bigint => account[of].buyingPower
+      ? (of: Session): bigint => borrowable(account[of].buyingPower)
       : asset === undefined || value === null
         ? null
         : (of: Session): bigint => creditForRows(asset.weights, [of], value, "initial");
@@ -142,8 +145,7 @@ export function ClockBoard({
         <p className="countdown" aria-live="off">
           {previewing ? (
             <strong>
-              Preview: {SESSION_COPY[preview.session].name}, {formatNewYork(preview.from)} to{" "}
-              {formatNewYork(preview.to)}
+              Preview: {SESSION_COPY[preview.session].name}, from {formatNewYork(preview.from)}
             </strong>
           ) : (
             <>

@@ -21,7 +21,7 @@ export function NextLine({
   }
   const falls = change.after < change.before;
   const weights = `${SESSION_COPY[change.to].name.toLowerCase()} weights`;
-  const limit = formatUsd(change.after < 0n ? 0n : change.after);
+  const limit = formatUsd(change.after);
   const due: Session | null = account !== null && !account[change.to].healthy ? change.to : null;
   return (
     <p className="next">
