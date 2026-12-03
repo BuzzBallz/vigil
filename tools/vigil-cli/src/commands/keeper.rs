@@ -340,15 +340,22 @@ pub fn liquidate(
     let keys = MarginKeys::derive(&net.pool().pool, owner);
     // Probe: the cap (from the program's own refusal), and the positions
     // the liquidation leaves (for the trim's account list).
-    let probe = |env: &mut Env<'_>, amount: u64| -> CliResult<crate::cluster::Simulation> {
+    let probe = |env: &mut Env<'_>,
+                 amount: u64,
+                 trim: Option<&solana_instruction::Instruction>|
+     -> CliResult<crate::cluster::Simulation> {
         let mut ixs = Vec::new();
         if create {
             ixs.push(create_ix.clone());
         }
         ixs.push(liquidate_ix(amount));
+        let mut kinds = vec![Kind::CreateTokenAccount, Kind::Liquidate];
+        if let Some(ix) = trim {
+            ixs.push(ix.clone());
+            kinds.push(Kind::RebalanceHedge);
+        }
         let blockhash = env.cluster.latest_blockhash()?;
-        let limit =
-            crate::cu::transaction_limit(&[Kind::CreateTokenAccount, Kind::Liquidate], held.len());
+        let limit = crate::cu::transaction_limit(&kinds, held.len());
         let compiled = compile(
             env.cluster,
             env.config.lookup_table.as_ref(),
@@ -363,7 +370,7 @@ pub fn liquidate(
         Repay::Amount(a) => a,
         Repay::Cap => {
             let debt = super::borrower::debt_now(env, &margin)?;
-            let sim = probe(env, debt.saturating_mul(2).max(1))?;
+            let sim = probe(env, debt.saturating_mul(2).max(1), None)?;
             match (sim.error, logged_cap(&sim.logs)) {
                 (_, Some(cap)) => cap,
                 (None, None) => debt.saturating_mul(2).max(1),
@@ -381,7 +388,7 @@ pub fn liquidate(
             }
         }
     };
-    let sim = probe(env, amount)?;
+    let sim = probe(env, amount, None)?;
     let held_after = sim
         .post_accounts
         .first()
@@ -393,7 +400,35 @@ pub fn liquidate(
         .unwrap_or_else(|| held.clone());
     let entry = linked_entry(env, &asset)?;
     let short = hedge_base_lots(env, owner, entry.asset_id)?;
-    let do_trim = trim && short < 0;
+    // The trim is a `rebalance_hedge` after the liquidation. When the
+    // liquidation leaves the short within the floor and the margin within
+    // tolerance (a partial liquidation of a lightly hedged position), the
+    // program refuses that rebalance with `NothingToRebalance`, which would
+    // refuse the liquidation with it: probe the whole transaction and leave
+    // the trim out in that case only.
+    let trim_ix = if trim && short < 0 {
+        Some(rebalance_ix(env, owner, &mint, &held_after)?)
+    } else {
+        None
+    };
+    let mut trim_note = None;
+    let trim_ix = match trim_ix {
+        Some(ix) => {
+            let with_trim = probe(env, amount, Some(&ix))?;
+            let last = u8::try_from(usize::from(create) + 2).unwrap_or(u8::MAX);
+            let nothing = vigil_ix::error_code(vigil::error::VigilError::NothingToRebalance);
+            if with_trim.custom_error == Some((last, nothing)) {
+                trim_note = Some(
+                    "left out: after this liquidation the program has nothing to rebalance (6096 NothingToRebalance)",
+                );
+                None
+            } else {
+                Some(ix)
+            }
+        }
+        None => None,
+    };
+    let do_trim = trim_ix.is_some();
     let mut action = Action::new(
         "liquidate",
         format!(
@@ -406,15 +441,25 @@ pub fn liquidate(
     )
     .detail("repay", format!("{} USDC from {liquidator_usdc}", usdc(amount)))
     .detail("position", format!("{} {token}", human(position, asset.decimals)))
-    .detail("hedge short", format!("{} base lots{}", -short.min(0), if do_trim { ": trimmed by rebalance_hedge" } else { "" }))
+    .detail(
+        "hedge short",
+        format!(
+            "{} base lots{}",
+            -short.min(0),
+            match (do_trim, trim_note) {
+                (true, _) => ": trimmed by rebalance_hedge".to_string(),
+                (false, Some(note)) => format!("; trim {note}"),
+                (false, None) => String::new(),
+            }
+        ),
+    )
     .usdc("repay amount", amount)
     .watch("liquidator collateral account", collateral_account, WatchKind::Token(asset.decimals));
     if create {
         action = action.ix(create_ix, Kind::CreateTokenAccount);
     }
     action = action.ix(liquidate_ix(amount), Kind::Liquidate);
-    if do_trim {
-        let ix = rebalance_ix(env, owner, &mint, &held_after)?;
+    if let Some(ix) = trim_ix {
         action = action.ix(ix, Kind::RebalanceHedge);
     }
     for (k, v) in super::asset_labels(&net, &asset, token) {
