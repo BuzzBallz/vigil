@@ -279,3 +279,44 @@ export function chunk<T>(items: readonly T[], size: number): T[][] {
   }
   return out;
 }
+
+/**
+ * `MAX_ENTRIES` of the SlotHashes sysvar: the cool-down of a deactivated table,
+ * in slots.
+ */
+export const SLOT_HASHES_MAX_ENTRIES = 512;
+
+/** Activation status of a table, as the program computes it before closing. */
+export type LookupTableStatus =
+  | { readonly kind: "active" }
+  | { readonly kind: "deactivating"; readonly remainingSlots: number }
+  | { readonly kind: "deactivated" };
+
+/**
+ * The program's own rule (`solana-program/address-lookup-table`,
+ * `program/src/processor.rs`, `get_lookup_table_status`, read on 3 Dec 2026)
+ * [R]: active while `deactivation_slot` is `u64::MAX`; deactivating with
+ * `MAX_ENTRIES + 1` slots left in the slot of the deactivation itself, and with
+ * `MAX_ENTRIES − position` while the slot is still in the SlotHashes sysvar
+ * (newest first); deactivated, hence closable, once it has left it.
+ *
+ * `slotHashes` are the sysvar's slots, newest first. A deactivation slot newer
+ * than the newest entry is the program's "same slot" case.
+ */
+export function lookupTableStatus(
+  deactivationSlot: bigint,
+  slotHashes: readonly bigint[],
+): LookupTableStatus {
+  if (deactivationSlot === 0xffff_ffff_ffff_ffffn) {
+    return { kind: "active" };
+  }
+  const newest = slotHashes[0];
+  if (newest === undefined || deactivationSlot > newest) {
+    return { kind: "deactivating", remainingSlots: SLOT_HASHES_MAX_ENTRIES + 1 };
+  }
+  const position = slotHashes.indexOf(deactivationSlot);
+  if (position !== -1) {
+    return { kind: "deactivating", remainingSlots: SLOT_HASHES_MAX_ENTRIES - position };
+  }
+  return { kind: "deactivated" };
+}

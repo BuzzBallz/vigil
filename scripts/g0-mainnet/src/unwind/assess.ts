@@ -45,6 +45,8 @@ export function assertNotBelowValuation(discountBps: bigint, maxBps: number): vo
 
 const VIGIL_ERRORS: Readonly<Record<number, string>> = {
   6000: "an amount is zero",
+  6021: "Phoenix paid out nothing: the hedge account has nothing to withdraw",
+  6046: "a token account is not the owner's account for its mint",
   6044: "the position holds less than the amount asked",
   6089: "health after the transaction would be below the initial level (C_init + E < D): sell more, or repay more",
   6090: "Hawkeye returned no usable margin view of the hedge account",
@@ -53,6 +55,8 @@ const VIGIL_ERRORS: Readonly<Record<number, string>> = {
   6119: "begin_unwind was not a top-level instruction",
   6120: "begin_unwind found no later end_unwind for this margin account",
   6121: "begin_unwind refuses a transaction that carries a sweep",
+  6123: "the hedge account holds a position or an order",
+  6124: "the signer is not the margin account's owner",
 };
 
 /** `{"InstructionError":[index,{"Custom":code}]}` in plain words, with the instruction's label. */

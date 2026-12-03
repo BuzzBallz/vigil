@@ -11,7 +11,8 @@ import { receiptsDirectory } from "../receipt.ts";
  * never overwrites an existing file. Returns the path written.
  */
 export function writeJsonReceipt(
-  prefix: "unwind" | "lookup-table",
+  prefix:
+    "unwind" | "lookup-table" | "lookup-table-deactivate" | "lookup-table-close" | "hedge-cash",
   signature: string,
   receipt: unknown,
   directory: string = receiptsDirectory(),

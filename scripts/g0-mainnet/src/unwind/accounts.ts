@@ -432,3 +432,21 @@ export function decodeHealthRecord(data: Bytes): HealthRecord {
     positions,
   };
 }
+
+/** The SlotHashes sysvar's slots, newest first: a u64 count, then (u64 slot, 32-byte hash). */
+export function decodeSlotHashes(data: Bytes): bigint[] {
+  const bytes = Uint8Array.from(data);
+  const r = new Reader(bytes, "SlotHashes");
+  const count = r.u64();
+  if (BigInt(bytes.length) < 8n + count * 40n) {
+    throw new AccountDecodeError(
+      `SlotHashes: ${count.toString()} entries do not fit ${bytes.length} bytes`,
+    );
+  }
+  const slots: bigint[] = [];
+  for (let i = 0n; i < count; i += 1n) {
+    slots.push(r.u64());
+    r.skip(32);
+  }
+  return slots;
+}

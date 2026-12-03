@@ -17,6 +17,9 @@ export const COMPUTE_BUDGET_PROGRAM_ID: Address = address(
 export const INSTRUCTIONS_SYSVAR_ID: Address = address(
   "Sysvar1nstructions1111111111111111111111111",
 );
+export const SLOT_HASHES_SYSVAR_ID: Address = address(
+  "SysvarS1otHashes111111111111111111111111111",
+);
 export const ADDRESS_LOOKUP_TABLE_PROGRAM_ID: Address = address(
   "AddressLookupTab1e1111111111111111111111111",
 );
