@@ -12,3 +12,5 @@ export {
   PHOENIX_PROGRAM_ID,
 } from "../../../scripts/g0-mainnet/src/constants.ts";
 export * from "./cash.ts";
+export * from "./sessions.ts";
+export * from "./view-health.ts";
