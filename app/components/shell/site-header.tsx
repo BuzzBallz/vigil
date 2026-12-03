@@ -1,0 +1,49 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+
+import { WalletButton } from "../wallet.tsx";
+
+const PAGES = [
+  ["/", "Clock"],
+  ["/judge", "Judge mode"],
+  ["/borrow", "Borrow"],
+  ["/risk", "Risk"],
+  ["/lend", "Lend"],
+] as const;
+
+export function SiteHeader(): ReactNode {
+  const path = usePathname();
+  return (
+    <header className="site-header">
+      <div className="bar">
+        <Link href="/" className="logo" aria-label="Vigil, home">
+          <img
+            className="on-cream"
+            src="/brand/vigil-lockup-ink.svg"
+            alt=""
+            width={104}
+            height={38}
+          />
+          <img
+            className="on-ink"
+            src="/brand/vigil-lockup-cream.svg"
+            alt=""
+            width={104}
+            height={38}
+          />
+        </Link>
+        <nav aria-label="Main">
+          {PAGES.map(([href, label]) => (
+            <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <WalletButton />
+      </div>
+    </header>
+  );
+}
