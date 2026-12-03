@@ -8,6 +8,7 @@ import {
   dayNumber,
   decodeCalendar,
   fromNewYork,
+  nightSession,
   sessionState,
   toNewYork,
 } from "../src/sessions.ts";
@@ -91,6 +92,17 @@ describe("sessionState", () => {
     expect(sessionState(empty, et(12, 2, 12))).toBeNull();
     // The Saturday is a closed day, but its end depends on an uncovered Monday.
     expect(sessionState(empty, et(12, 5, 12))).toBeNull();
+  });
+});
+
+describe("nightSession", () => {
+  it("is WEEKEND from the day that precedes a closure, NIGHT otherwise", () => {
+    expect(nightSession(calendar, et(12, 3, 12))).toBe("NIGHT");
+    expect(nightSession(calendar, et(12, 4, 2))).toBe("NIGHT");
+    expect(nightSession(calendar, et(12, 4, 19, 50))).toBe("WEEKEND");
+    expect(nightSession(calendar, et(12, 5, 12))).toBe("WEEKEND");
+    expect(nightSession(calendar, et(12, 6, 2))).toBe("WEEKEND");
+    expect(nightSession(calendar, et(12, 6, 12))).toBe("NIGHT");
   });
 });
 

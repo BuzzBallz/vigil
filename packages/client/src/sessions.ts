@@ -135,3 +135,13 @@ export function sessionState(calendar: Calendar, ts: number): SessionState | nul
   }
   return null;
 }
+
+/**
+ * The session of the coming night, or of the one under way: NIGHT before a trading day, WEEKEND
+ * before a closed one. Null: not covered.
+ */
+export function nightSession(calendar: Calendar, ts: number): Session | null {
+  const { day, second } = toNewYork(ts);
+  const night = second < EXTENDED_START ? ts : fromNewYork(day, EXTENDED_END);
+  return sessionState(calendar, night)?.session ?? null;
+}
