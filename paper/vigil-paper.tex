@@ -31,7 +31,7 @@
 
 \title{Credit that follows the clock:\\[0.3em]
 \large session-aware collateral weights and a hedge before the dark\\ for tokenized stocks as perp margin}
-\author{Vigil\\[0.2em]\normalsize Working paper, draft of 2 December 2026}
+\author{Vigil\\[0.2em]\normalsize Working paper, draft of 3 December 2026}
 \date{}
 
 \begin{document}
@@ -47,11 +47,14 @@ exit that exists at its end, the token-to-perp basis, the liquidation bonus, and
 policy. We give a closed form for the weight of a slice hedged by a short on the perp, and a rule that hedges before
 a period whose weight is lower instead of selling. Calibrated on \NUnderlyings{} underlyings from \GapsFirst{} to
 \GapsLast{} and on Phoenix's perps, \NTokensListed{} of \NTokensTested{} tokens pass a mechanical listing rule. Out
-of sample from \OosFirst{} to \OosLast{}, against a flat weight matched to the same borrowing capacity, the product's
-bad debt is \BadC{} of loans a year against \BadAclass{}, a difference that is not distinguishable at 95\%. Against
-session-aware weights without the hedge, the hedge replaces \PreDarkB{} forced sales before a dark period by
-\PreDarkC{}, at a cost of \HedgeCostC{} of the loan a year to a borrower who stays at the limit. We list what this
-evidence supports and what it does not.
+of sample from \OosFirst{} to \OosLast{}, under the hedge, margin and liquidation rules the program applies, bad
+debt is \BadCprog{} of loans a year, against \BadA{} for a flat weight lending as much and \BadB{} for the same
+session-aware weights without the hedge, on \EventsCprog{} loss events in \NYears{} years; liquidations fall from
+\LiqA{} to \LiqCprog{}, mostly because the keeper hedges an account before liquidating it. The hedge costs a
+borrower who stays at the limit \HedgeCostCprog{} of the loan a year, its margin peaks at \MarginPeakCprog{} of that
+borrower's loans, it does not trigger before an ordinary weekend for an account at the weekday limit, and without
+its keeper the result is worse than the flat weight. We list what this evidence supports and what it does
+not.
 \end{abstract}
 
 \paragraph{Status of this paper.} It is a working paper written during a one-week build, and it says so. Every
@@ -91,9 +94,9 @@ the initial condition, instead of selling the collateral; because the next sessi
 15 minutes before a boundary, this places the hedge before the dark, while the perp is externally priced
 (rule C). Sections~\ref{sec:setting} and~\ref{sec:model} define the
 setting and derive the weights; section~\ref{sec:data} describes the data and estimators;
-section~\ref{sec:calibration} gives the calibrated table; section~\ref{sec:backtest} tests the three rules out of
-sample against a flat weight and against session-aware weights without the hedge; section~\ref{sec:limits} lists the
-limits.
+section~\ref{sec:calibration} gives the calibrated table; section~\ref{sec:backtest} tests the program's rules out
+of sample against a flat weight, against the same weights without the hedge, and against the hedge of the first
+specification; section~\ref{sec:limits} lists the limits.
 
 \section{Setting}\label{sec:setting}
 
@@ -422,10 +425,12 @@ is the common \row{OPEN}, \row{EXTENDED} and \row{NIGHT} row. Calibration versio
 
 \paragraph{Who pays for a hedge.} The short's margin is USDC the pool lends: over an earnings night at the initial
 level it is \NvdaEventMargin{} bps of notional for \tok{NVDAx} and \SpcxEventMargin{} for \tok{SPCX-BP}. In the
-backtest (section~\ref{sec:backtest}) that margin averaged \MarginAvgC{} of the loans and peaked at \MarginPeakC{},
-so ordinary borrowing stops at a utilisation ceiling and the pool keeps liquidity for hedges \labD{}. For the
-borrower the cost is mostly the perp legs, not the margin: \LegsC{} of legs against \MarginInterestC{} of interest
-on the margin over the backtest, for the borrower at the limit.
+backtest of the program's rules (section~\ref{sec:backtest}) that margin averaged \MarginAvgCprog{} of the loans
+of a borrower at the limit and peaked at \MarginPeakCprog{} (\MarginPeakCprogEighty{} for a borrower at 80\% of the
+limit, whose book needed \PoolMarginPeakEighty{} of margin at its peak against \PoolMarginPeak), so ordinary
+borrowing stops at a utilisation ceiling and the pool keeps liquidity
+for hedges \labD{}. For the borrower the cost is mostly the perp legs, not the margin: \LegsCprog{} of legs against
+\MarginInterestCprog{} of interest on the margin over the backtest, for the borrower at the limit.
 
 \begin{table}[h]
 \centering\small
@@ -439,13 +444,31 @@ weight over the five rows, against the \HedgeCostBps{} bps cost rate \labE{}.}
 
 \subsection{Design}
 
-Three regimes on the same history and the same borrowers. \textbf{A}: one flat weight per class at all times,
-maintenance \FlatSpreadPoints{} points above, liquidation only in the session, matched to C's average borrowing capacity
-(\FlatSingle{} for single names, \FlatEtf{} for ETFs); a per-asset match is also reported. \textbf{B}: the
-session-aware weights; before a dark period, an account that would fail the next row's maintenance condition is
-liquidated down to its initial condition.
-\textbf{C}: the same weights with the hedge before the dark; a sale happens only when the account is below
-maintenance in \row{OPEN}, or when no hedge can make it healthy.
+Four rules on the same history and the same borrowers.
+\begin{itemize}
+\item \textbf{A}: one flat weight per class at all times, maintenance \FlatSpreadPoints{} points above, liquidation
+only in the session. Its weight is matched to C$_{\text{prog}}$'s average borrowing capacity, the hedge's relief
+included (\FlatSingle{} for single names, \FlatEtf{} for ETFs). Two other matches are reported: to the table's
+capacity without the relief (\FlatTableSingle{} and \FlatTableEtf{}), and one weight per asset.
+\item \textbf{B}: the session-aware weights. Before a dark period, an account that would fail the next row's
+maintenance condition is liquidated down to its initial condition.
+\item \textbf{C$_{\text{maint}}$}: the same weights with the hedge of the first specification. Before a dark
+period, a short sized to restore the maintenance condition is placed instead of the sale, and it is unwound at the
+next open.
+\item \textbf{C$_{\text{prog}}$}: the rules the program applies (section~\ref{sec:ruleC}). The keeper calls
+\texttt{rebalance\_hedge} when an account fails its maintenance condition, with the next session's rows in the
+\row{PRE} window, and the hedge is sized to restore the initial condition. At each reopening the hedge shrinks only
+as far as the buffer of section~\ref{sec:ruleC} allows. Its margin is drawn from the pool, whose deposits are
+\PoolMult{} times the book's collateral (reset every month, losses made good \labA{}), and borrowing is refused
+above \PoolCeiling{} utilisation. The owner may borrow against the hedge's relief: averaged over the max borrower's
+run, zero while unhedged, it is worth \ReliefLo{} to \ReliefHi{} of the collateral depending on the asset. At every
+check the keeper hedges first and liquidates only what is still below maintenance afterwards, so a gap that breaks
+an account at the open is met first by a short placed after the gap. Liquidation happens only in \row{OPEN}, on any
+account below maintenance, up to the initial condition. A sale before a dark period can therefore only happen at
+the close before an earnings night (the earnings window is taken to open inside \row{OPEN} \labA{}) or in the
+\row{PRE} window of an early close; before an ordinary weekend or holiday that window is in \row{EXTENDED}, and an
+account the hedge cannot save goes into the dark unsold.
+\end{itemize}
 
 The test is out of sample: weights are recalibrated every 1 January from the data strictly before it with the
 calibration's own functions, burn-in \BurnFirst{} to \BurnLast{}, results \OosFirst{} to \OosLast{}. The standard
@@ -454,14 +477,13 @@ their November--December 2026 values; they are a cost structure, not a forecast 
 \row{NIGHT} rows cannot be recalibrated before their data starts (2024 and 2026) and are dropped: the weekday level
 is the \row{OPEN} row. Only earnings nights announced by an 8-K filing are known in advance.
 
-Accounts hold \AccountUsd{} of one of eight tokens with a full history (\tok{NVDAx}, \tok{TSLAx}, \tok{AAPLx},
+One book of eight accounts shares the pool: each holds \AccountUsd{} of one of eight tokens with a full history (\tok{NVDAx}, \tok{TSLAx}, \tok{AAPLx},
 \tok{GOOGLx}, \tok{METAx}, \tok{MU-BP}, \tok{SPYx}, \tok{QQQx}), open at the first open of each month and close a
 month later. The ``max'' borrower draws to the initial limit at every open, the worst case for the lender. The grid
-is daily: a gap, then the session. Weekday nights are treated as dark for every regime, which is conservative for B
-and C. Interest is \LoanRate{} a year on all debt, hedge margin included \labA{}. The keeper misses a hedging boundary
-with probability \PMissHeadline{} in the headline \labA{}; a miss skips both the hedge
-and any pre-close sale. Confidence intervals come from a block bootstrap over calendar years (2,000 resamples,
-paired across regimes).
+is daily: a gap, then the session. Weekday nights are treated as dark for every rule, which is conservative for B
+and both Cs. Interest is \LoanRate{} a year on all debt, hedge margin included \labA{}. The keeper misses a check
+with probability \PMissHeadline{} in the headline \labA{}; a miss skips both the hedge and any sale before a dark
+period. Confidence intervals come from a block bootstrap over calendar years (2,000 resamples, paired across rules).
 
 \subsection{Results}
 
@@ -469,15 +491,16 @@ paired across regimes).
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}
 \resizebox{\textwidth}{!}{\input{generated/tab_backtest.tex}}
-\caption{Max borrower, eight single-asset books, \OosFirst{} to \OosLast{}. Bad debt per year of trading loans
-outstanding with its 95\% year-block bootstrap interval; sales are liquidations, in parentheses those made before a
-dark period; hedge cost is both legs, fees and interest on the margin, as a share of the loan a year; lender net is
-the annual return after losses. Source: \file{risk/out/backtest/} \labE{}.}
+\caption{Max borrower, one book of eight single-asset accounts, \OosFirst{} to \OosLast{}. Bad debt per year of trading loans
+outstanding with its 95\% year-block bootstrap interval; sales are liquidations, in parentheses those made at the
+last check before a dark period; hedge cost is both legs, fees and interest on the margin, as a share of the loan a
+year; margin peak is the hedge margin over loans at its highest; lender net is the annual return after losses.
+Source: \file{risk/out/backtest/} \labE{}.}
 \label{tab:backtest}
 \end{table}
 
 \begin{table}[h]
-\centering\small
+\centering\footnotesize
 \input{generated/tab_differences.tex}
 \caption{Paired differences of bad debt per loan-year, max borrower, year-block bootstrap \labE{}.}
 \label{tab:diff}
@@ -485,34 +508,63 @@ the annual return after losses. Source: \file{risk/out/backtest/} \labE{}.}
 
 \paragraph{What the evidence supports.}
 \begin{itemize}
-\item \emph{The hedge replaces forced sales.} Against B, C makes \PreDarkC{} sales before a dark period instead of
-\PreDarkB{}, \LiqC{} liquidations instead of \LiqB{}, and seizes \SeizedC{} of collateral a year instead of
-\SeizedB{}, with bad debt indistinguishable from B's. A borrower at 80\% of the limit is liquidated \LiqCfrac{} times
-under C and \LiqBfrac{} under B.
-\item \emph{In the largest earnings drop of the sample, the borrower keeps the shares.} On \tok{META}'s \MetaGap{}
-earnings night of 27 October 2022, a fresh account under C ends with \MetaKeptC{} of collateral and no bad debt; under B, \MetaKeptB{} remains
-after a sale the evening before; under A the pool takes \MetaBadA{} of bad debt (Table~\ref{tab:episodes}).
-\item \emph{A borrower who stays below the limit rarely meets the hedge}: at 80\% of the limit it costs
-\HedgeCostCfrac{} of the loan a year.
+\item \emph{Less bad debt than a flat weight lending as much, and than the same weights without the program's
+hedge.} C$_{\text{prog}}$ loses \BadCprog{} of loans a year [\BadCprogLo, \BadCprogHi], against \BadA{} for A
+matched to its capacity and \BadB{} for B. At 95\% the difference with A, \DiffCprogA{} [\DiffCprogALo,
+\DiffCprogAHi], is \DiffCprogADist; with B, \DiffCprogB{} [\DiffCprogBLo, \DiffCprogBHi], \DiffCprogBDist; with
+C$_{\text{maint}}$, \DiffCprogCmaint{}, \DiffCprogCmaintDist. \NDistinguishableWord{} of the \NPairsWord{}
+differences in Table~\ref{tab:diff} are distinguishable. Much of it comes from the order in which the keeper acts:
+liquidating before hedging, with the same instructions, gives \LiquidatorFirstBad{} of bad debt and
+\LiquidatorFirstLiq{} liquidations, so hedging first accounts for \OrderShareOfGainB{} of the gain on B and
+\OrderShareOfLiqDrop{} of the drop in liquidations from A.
+\item \emph{Far fewer forced sales.} C$_{\text{prog}}$ makes \LiqCprog{} liquidations against \LiqA{} under A and
+\LiqB{} under B, \PreDarkCprog{} of them before a dark period against \PreDarkB{}, and seizes \SeizedCprog{} of
+collateral a year against \SeizedA{} and \SeizedB{}. The lender's net return is the highest of the rules
+(\LenderNetCprog{} against \LenderNetA{} for A).
+\item \emph{In the large gaps of the sample, the borrower keeps the shares.} On \tok{META}'s \MetaGap{} earnings
+night of 27 October 2022, a fresh account under C$_{\text{prog}}$ ends with \MetaKeptCprog{} of collateral and no
+bad debt; under B, \MetaKeptB{} remains after a sale the evening before; under A the pool takes \MetaBadA{} of bad
+debt. Over the weekend of 13 to 16 March 2020, eight fresh accounts keep \CovidKeptCprog{} under C$_{\text{prog}}$,
+\CovidKeptB{} under B and \CovidKeptA{} under A (Table~\ref{tab:episodes}); \CovidUnhedgedBefore{} of the
+\CovidAccounts{} were not hedged before the weekend, and were shorted at Monday's open, after the gap, instead of
+sold.
+\item \emph{A borrower who stays below the limit barely meets any of it.} At 80\% of the limit the hedge costs
+\HedgeCostCprogfrac{} of the loan a year, and the liquidations number \LiqCprogfrac{} under C$_{\text{prog}}$,
+\LiqBfrac{} under B and \LiqAfrac{} under A. Bad-debt events summed over the seven rows of
+Table~\ref{tab:backtest}: \EventsEightyAll{} at 80\% of the limit, \EventsFiftyAll{} at 50\%.
 \end{itemize}
 
 \paragraph{What it does not support.}
 \begin{itemize}
-\item \emph{Less bad debt than a flat weight.} The point estimate is \RatioAC{} times lower (\BadC{} against
-\BadAclass{}), but the difference, \DiffCA{} [\DiffCALo, \DiffCAHi], is not distinguishable at 95\%; it rests on
-\EventsAclass{} bad-debt events for A in \NYears{} years. \NDistinguishableWord{} of the five differences in
-Table~\ref{tab:diff} is distinguishable.
-\item \emph{Cheaper.} A borrower at the limit pays \HedgeCostC{} of the loan a year in hedge legs (\FundingPayCost{}
-if shorts paid 20\% funding, \FundingRecvCost{} if they keep receiving 16\%), and C seizes more collateral than A:
-at equal hour-weighted capacity, its weekday limit lends more where it lends (utilisation \UtilC{} against
-\UtilAclass{}).
-\item \emph{Safe without its keeper.} If the keeper misses every boundary, bad debt is \KeeperNever{} a year, worse
+\item \emph{A precise number.} The headline rests on \EventsCprog{} bad-debt events in \NYears{} years; the interval
+runs up to \BadCprogHi, and C$_{\text{prog}}$'s worst single loss, \WorstCprog, is larger than B's, \WorstB. In the
+NVDA episode of 23 November 2026 every rule loses at the Friday close, before the +33\% reopening, and
+C$_{\text{prog}}$ the most (\NvdaUpBadCprog{} against \NvdaUpBadB{} for B and \NvdaUpBadA{} for A). Against A matched to the table's own capacity, which lends less because it ignores the
+hedge's relief, the difference (\DiffCprogAtable{} [\DiffCprogAtableLo, \DiffCprogAtableHi]) is not distinguishable.
+\item \emph{A cheap hedge at the limit.} A borrower who stays at the limit pays \HedgeCostCprog{} of the loan a year
+(\LegsCprog{} of legs and \MarginInterestCprog{} of interest on the margin over the run), because it borrows
+against the hedge's relief and then stays hedged: it is hedged at \HedgedClosesShareCprog{} of all closes, and
+\RunHedgedAll{} of those before a weekend, holiday or earnings. \SettleCostCprog{} of the legs is the buy-back of
+shorts when the backtest's monthly accounts close, an artefact of the cohorts; without it the cost is
+\HedgeCostExSettleCprog. If shorts paid 20\% funding the cost would be \FundingPayCost{}; if they keep receiving
+16\%, it is \FundingRecvCost. The margin peaks at \MarginPeakCprog{} of loans on \MarginPeakDateCprog{}
+(\MarginPeakCmaint{} for C$_{\text{maint}}$, \MarginPeakCprogEighty{} for a borrower at 80\% of the limit); the pool's utilisation peaks at \PoolUtilPeak{} and is above the borrowing ceiling at
+\PoolClosesAbove{} of \PoolCloses{} closes.
+\item \emph{That the hedge covers the weekend.} An account exactly at the weekday limit keeps a median headroom of
+\WeekendHeadroomLo{} to \WeekendHeadroomHi{} points of its value above its maintenance trigger (the lower of the
+weekday and \row{WEEKEND} credit) at the last check before a weekend, so before an ordinary weekend the hedge
+triggers \AtLimitHedgedWeekend{} of the time; before earnings, where the row sits \EarningsHeadroomLo{}
+to \EarningsHeadroomHi{} points below, it triggers \AtLimitHedgedEarnings{} of the time (Figure~\ref{fig:weekend}).
+A borrower who stays at the limit is nevertheless hedged at \WeekendClosesHedged{} of the \WeekendCloses{} weekend
+closes of the run (\RunHedgedWeekendLo{} to \RunHedgedWeekendHi{} by token), while hedges grow at only
+\WeekendHedgesGrown{} of them: the rest are hedges grown earlier and kept. \FullNotEnoughCprog{} of the
+\HedgesCprog{} hedges are full hedges that still leave the account below its initial condition. Under a synthetic
+weekend gap of 1.5 times each name's worst, every rule loses, C$_{\text{prog}}$ more than B: \SynthBadCprog{}
+against \SynthBadB{}, and \SynthBadA{} for A, over eight fresh accounts.
+\item \emph{Safety without the keeper.} If the keeper misses every check, bad debt is \KeeperNever{} a year, worse
 than A; at a 5\% miss rate \KeeperFive{}, at 25\% \KeeperQuarter{} (Table~\ref{tab:keeper}). With the keeper down
-for \NBadWeeks{} named bad weeks it is \KeeperDownBad{}.
-\item \emph{Covers the weekend.} At these weights the \row{WEEKEND} maintenance row sits above the debt ratio of an
-account at the weekday limit, so before an ordinary weekend the hedge is not triggered at all. It acts before
-earnings nights and on accounts that have drifted. Under a synthetic weekend gap of 1.5 times each name's worst, C
-loses more than A (\SynthBadC{} against \SynthBadA{} over eight fresh accounts).
+during \NBadWeeks{} named bad periods (one three-week window and four single days) it is \KeeperDownBad{}. On the \tok{META} night of 2022, a missed check turns the
+kept \MetaKeptCprog{} into \MetaBadCprogMissed{} of bad debt.
 \end{itemize}
 
 \begin{table}[h]
@@ -525,53 +577,64 @@ after the event's open \labE{}.}
 
 \begin{figure}[h]
 \centering
+\includegraphics[width=\textwidth]{28_weekend.png}
+\caption{A borrower at the weekday limit, at the last check before each dark interval: the share of checks at which
+C$_{\text{prog}}$ hedges (left), and the median headroom of the next row's maintenance credit over the debt, as a
+share of the collateral (right; below zero the hedge triggers) \labE{}.}
+\label{fig:weekend}
+\end{figure}
+
+\begin{figure}[h]
+\centering
 \includegraphics[width=0.66\textwidth]{22_flat_frontier.png}
-\caption{Bad debt against utilisation: the flat weight swept from 40\% to 90\% (A), and the three regimes at equal
-capacity with their 95\% intervals \labE{}.}
+\caption{Bad debt against utilisation: the flat weight swept from 40\% to 90\% (A), and the rules at equal capacity
+with their 95\% intervals \labE{}.}
 \label{fig:frontier}
 \end{figure}
 
 \begin{table}[h]
 \centering\small
 \input{generated/tab_keeper.tex}
-\caption{Keeper miss rate, regime C, max borrower: bad debt per loan-year, mean over seeds \labE{}.}
+\caption{Keeper miss rate, C$_{\text{prog}}$, max borrower: bad debt per loan-year, mean over seeds \labE{}.}
 \label{tab:keeper}
 \end{table}
 
 \begin{table}[h]
 \centering\small
 \input{generated/tab_kappa.tex}
-\caption{The model-risk margin $\kappa$ as a multiple of the policy values, max borrower; A re-matched to C's
-capacity at each multiple; bad debt per loan-year \labE{}.}
+\caption{The model-risk margin $\kappa$ as a multiple of the policy values, max borrower: the table's capacity, which
+is also A's flat weight at each multiple (at 1, A is the headline's A matched to the table), and bad debt per
+loan-year; the C columns are without keeper misses \labE{}.}
 \label{tab:kappa}
 \end{table}
 
-\subsection{Two caveats on the headline}
+\subsection{Robustness}
 
-\paragraph{The headline seed is unfavourable to C.} The headline run of C uses one seed for the keeper's misses
-(\Seed); across \NSeeds{} other seeds at the same 1\% miss rate, C's bad debt averages \KeeperOneMean{}, from
-\KeeperOneLo{} to \KeeperOneHi{} between the 5th and 95th percentiles. The headline \BadC{} is
-\HeadlineSeedPosition{} of that range. We keep it as the headline because it was fixed before the run; the
-seed-averaged figure is the better central estimate.
+\paragraph{Seeds.} The headline uses one seed for the keeper's misses (\Seed); across \NSeeds{} other seeds at the
+same \PMissHeadline{} miss rate, C$_{\text{prog}}$'s bad debt averages \KeeperOneMean{}, from \KeeperOneLo{} to
+\KeeperOneHi{} between the 5th and 95th percentiles. The headline \BadCprog{} is \HeadlineSeedPosition.
 
-\paragraph{The program targets the initial condition; the headline backtest does not.} The backtest was designed with
-rule C restoring the \emph{maintenance} condition. After it, the program was built so that, once a maintenance
-breach triggers it, it sizes the hedge to restore the \emph{initial} condition, because a hedge to maintenance leaves
-the account one gap away from a loss \labD{}. The backtest's
-variant ``hedge to initial'' gives \HedgeInitBad{} of bad debt for \HedgeInitCost{} a year of hedge cost, not lower
-than the \BadCzero{} of C without misses. That variant is not the program either: when a full hedge cannot restore
-the initial condition, it sells before the close (\HedgeInitPreDark{} such sales), whereas the program hedges fully
-and sells only if the account is still below maintenance in \row{OPEN}. The program's exact rule has not been
-backtested.
+\paragraph{The program's choices.} Shrinking the hedge at every check instead of at reopenings gives
+\ShrinkEveryBad{} of bad debt. A pool whose deposits equal the book's collateral gives \PoolEvenBad{}, but only
+because lending collapses: utilisation falls to \PoolEvenUtil{} and \PoolEvenCapped{} borrows are refused. With the
+borrowing ceiling at 90\%, \PoolNinetyBad{}; an unlimited pool, \PoolUnlimitedBad{}. A standard deviation known only
+monthly gives \SigmaMonthlyCprog{} (A matched to the table: \SigmaMonthlyA).
+
+\paragraph{The model-risk margin.} The size of every result depends on $\kappa$ (Table~\ref{tab:kappa}); the order
+mostly does not. A has the most bad debt at every multiple, and C$_{\text{prog}}$ the least up to 1.5 times the
+policy values. Without $\kappa$ every rule loses heavily (A \KappaZeroA, C$_{\text{prog}}$ \KappaZeroCprog); at twice
+the policy values the three session-aware rules meet (C$_{\text{prog}}$ \KappaTwoCprog, B \KappaTwoB,
+C$_{\text{maint}}$ \KappaTwoCmaint) while A is at \KappaTwoA.
 
 \section{Limits}\label{sec:limits}
 
 \begin{itemize}
 \item \emph{Daily grid.} Liquidations happen at the open or the close, not at the breach; weekday nights are dark for
-every regime; the weekend hedge is held to Monday's open rather than released on Sunday at 20:00. A separate
+every rule; the weekend hedge is held to Monday's open rather than released on Sunday at 20:00. A separate
 in-sample experiment on Phoenix's minute marks (\NIntradayNights{} weekday nights of the eight perps, an account at
 the weekday limit) found \IntradayDailyLosses{} losses on the daily grid and \IntradayPathLosses{} when the keeper
-hedges 15 minutes after the first breach: the daily grid is conservative for B and C.
+hedges the whole position 15 minutes after the first breach, gross of bonus and costs: for a rule that hedges on a
+breach the daily grid looks conservative, on very few events; it says nothing about B.
 \item \emph{One venue with a short history.} There was no Phoenix perp in 2016; its costs, band, leverage and fee are
 applied to 2016--2026. Exit costs come from one afternoon, one evening and one calm night of simulated sells of at
 most \$100k. Weekend depth, the band's behaviour while the internal regime is live, and funding at weekends are
@@ -579,12 +642,17 @@ scheduled to be measured on the weekend of 5 to 7 December 2026.
 \item \emph{Assumptions.} Negative equity of a hedge account after a gap against the short is absorbed by Phoenix,
 not by the program \labA{}; funding is zero in the headline \labA{}; perp cost above \$100k and token cost above
 \$1M are linear in size \labA{}; the basis distribution is interpolated through three published quantiles \labA{}.
+\item \emph{What the program's rule leaves out on the grid.} An earnings window is taken to open inside
+\row{OPEN}, so the close before an earnings night can liquidate \labA{}; the pool's deposits are reset every month
+with its losses made good \labA{}. C$_{\text{prog}}$ does not model the trading
+account's cash and its sweep, the carry floor, open-interest caps, Phoenix refusing or partly filling an order, a
+stale price or a saturated band, or the \$0.50 withdrawal fee; one lot is one dollar of notional, and a hedge leg
+costs the modelled perp cost rather than the program's worst-case allowance.
 \item \emph{Survivorship and scope.} Eight names that exist and are tokenized today; the pooled samples are today's
 \NUnderlyings{} names. No corporate actions, issuer freezes or open-interest caps in the backtest.
 \item \emph{Policy, not measurement.} $\kappa$ (\KappaUInit/\KappaUMaint{} bps unhedged, \KappaHInit/\KappaHMaint{}
-hedged) and the \ListingMaxBps{} bps listing threshold are choices, and they show how much the
-ranking of the regimes depends on $\kappa$ (Table~\ref{tab:kappa}): at 1.5 times the policy values, B (\KappaOneHalfB) is below C without keeper misses
-(\KappaOneHalfC).
+hedged) and the \ListingMaxBps{} bps listing threshold are choices, and the ranking of the rules depends on
+$\kappa$ (Table~\ref{tab:kappa}).
 \end{itemize}
 
 \section{Reproduction}\label{sec:repro}

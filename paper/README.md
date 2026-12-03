@@ -20,7 +20,7 @@ outputs of `risk/`:
 | Input                                                            | Gives                                                   |
 | ---------------------------------------------------------------- | ------------------------------------------------------- |
 | `risk/out/risk-params.json`                                      | weight tables, components, listing, bonus, policy, hash |
-| `risk/out/backtest/*.csv`, `inputs.json`                         | headline, bootstrap intervals, sensitivities, episodes  |
+| `risk/out/backtest/*.csv`, `inputs.json`                         | headline, intervals, sensitivities, episodes, pool      |
 | `risk/out/gap_stats.md`                                          | pooled tail statistics                                  |
 | `risk/inputs/exit_costs.csv`, `perp_markets.csv`, `universe.csv` | perp exit costs, leverage, universe size                |
 

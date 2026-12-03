@@ -563,6 +563,18 @@ def data_outputs(m: Macros) -> dict[str, str]:
     return {"tab_tails.tex": tails, "tab_exit_perp.tex": exits}
 
 
+def one_value(values: dict[str, float], tokens: Iterable[str], what: str) -> float:
+    """The single value `values` gives every token of `tokens`; raises if they differ."""
+    seen = {values[t] for t in tokens}
+    if len(seen) != 1:
+        raise GenerationError(f"{what} differs across {sorted(tokens)}: {sorted(seen)}")
+    return seen.pop()
+
+
+SINGLE_NAMES = ("AAPLx", "GOOGLx", "METAx", "MU-BP", "NVDAx", "TSLAx")
+ETFS = ("QQQx", "SPYx")
+
+
 def backtest_outputs(m: Macros) -> dict[str, str]:
     head = by_key(read_csv(BT / "headline.csv"), "label")
     boot = by_key(read_csv(BT / "bootstrap.csv"), "label")
@@ -571,19 +583,32 @@ def backtest_outputs(m: Macros) -> dict[str, str]:
     kappa = read_csv(BT / "sensitivity_kappa.csv")
     other = by_key(read_csv(BT / "sensitivity_other.csv"), "label")
     episodes = read_csv(BT / "episodes.csv")
+    weekend = read_csv(BT / "weekend_question.csv")
+    pool = read_csv(BT / "pool.csv")
     meta = read_json(BT / "inputs.json")
 
     cap = meta["capacity"]
     m["OosFirst"], m["OosLast"] = cap["oos_first"], cap["oos_last"]
     m["BurnFirst"], m["BurnLast"] = meta["burn_in"]
-    m["FlatSingle"] = pct(math.floor(cap["capacity_single"] * 10_000) / 10_000, 2)
-    m["FlatEtf"] = pct(math.floor(cap["capacity_etf"] * 10_000) / 10_000, 2)
+    # A's flat weights: matched to C_prog's capacity (hedge relief included), and to the table's alone.
+    m["FlatSingle"] = pct(one_value(meta["flat_class"], SINGLE_NAMES, "flat weight"), 2)
+    m["FlatEtf"] = pct(one_value(meta["flat_class"], ETFS, "flat weight"), 2)
+    m["FlatTableSingle"] = pct(one_value(meta["flat_table_class"], SINGLE_NAMES, "table-matched flat weight"), 2)
+    m["FlatTableEtf"] = pct(one_value(meta["flat_table_class"], ETFS, "table-matched flat weight"), 2)
+    relief = meta["c_prog_hedge_relief"].values()
+    m["ReliefLo"], m["ReliefHi"] = pct(min(relief), 1), pct(max(relief), 1)
+    m["PoolMult"] = f"{meta['pool_mult']:g}"
+    m["PoolCeiling"] = pct(meta["pool_ceiling"], 0)
     m["NSeeds"] = meta["n_seeds"]
     m["Seed"] = meta["seed"]
 
-    labels = (("A_class", "A, flat by class", "Aclass"), ("A_asset", "A, flat by asset", "Aasset"),
-              ("B", "B, sessions, no hedge", "B"), ("C", "C, the product", "C"),
-              ("C_p0", "C, keeper never misses", "Czero"))
+    labels = (("A", "A, flat, matched to C$_{\\text{prog}}$", "A"),
+              ("A_table", "A, flat, matched to the table", "Atable"),
+              ("A_asset", "A, flat by asset", "Aasset"),
+              ("B", "B, sessions, no hedge", "B"),
+              ("C_maint", "C$_{\\text{maint}}$, hedge to maintenance", "Cmaint"),
+              ("C_prog", "C$_{\\text{prog}}$, the program's rules", "Cprog"),
+              ("C_prog_p0", "C$_{\\text{prog}}$, keeper never misses", "Cprogzero"))
     rows = []
     for label, name, key in labels:
         h, b = head[f"{label}|max"], boot[f"{label}|max"]
@@ -595,6 +620,7 @@ def backtest_outputs(m: Macros) -> dict[str, str]:
                      usd(f(h, "seized_usd_per_year")),
                      thousands(f(h, "hedges")),
                      pct_plain(f(h, "hedge_cost_per_loan_year"), 2),
+                     pct_plain(f(h, "margin_over_loans_peak"), 1),
                      pct_plain(f(h, "lender_net_return"), 2)])
         m[f"Bad{key}"] = pct(f(b, "bad_debt_per_loan_year"))
         m[f"Bad{key}Lo"] = pct(f(b, "ci95_lo"))
@@ -614,26 +640,44 @@ def backtest_outputs(m: Macros) -> dict[str, str]:
     if len(years) != 1:
         raise GenerationError(f"bootstrap years differ: {years}")
     m["NYears"] = years.pop()
-    c_max = head["C|max"]
-    m["LegsC"] = usd(f(c_max, "hedge_open_cost") + f(c_max, "hedge_close_cost"))
-    m["MarginInterestC"] = usd(f(c_max, "margin_interest_usd"))
-    ratio = f(boot["A_class|max"], "bad_debt_per_loan_year") / f(boot["C|max"], "bad_debt_per_loan_year")
-    m["RatioAC"] = f"{ratio:.1f}"
-    m["MarginPeakC"] = pct(f(head["C|max"], "margin_over_loans_peak"), 1)
-    m["MarginAvgC"] = pct(f(head["C|max"], "margin_over_loans_avg_time"), 2)
-    m["HedgesC"] = thousands(f(head["C|max"], "hedges"))
-    m["HedgeCostCfrac"] = pct(f(head["C|frac80"], "hedge_cost_per_loan_year"), 2)
-    m["LiqCfrac"] = thousands(f(head["C|frac80"], "liquidations"))
+    c_max = head["C_prog|max"]
+    m["LegsCprog"] = usd(f(c_max, "hedge_open_cost") + f(c_max, "hedge_close_cost"))
+    m["MarginInterestCprog"] = usd(f(c_max, "margin_interest_usd"))
+    m["MarginPeakCprog"] = pct(f(c_max, "margin_over_loans_peak"), 1)
+    m["MarginPeakDateCprog"] = c_max["peak_date"]
+    m["MarginAvgCprog"] = pct(f(c_max, "margin_over_loans_avg_time"), 1)
+    m["HedgesCprog"] = thousands(f(c_max, "hedges"))
+    m["HedgedClosesCprog"] = thousands(f(c_max, "hedged_closes"))
+    m["FullNotEnoughCprog"] = thousands(f(c_max, "hedges_full_not_enough"))
+    m["MarginLimitedCprog"] = thousands(f(c_max, "hedges_margin_limited"))
+    m["MarginPeakCmaint"] = pct(f(head["C_maint|max"], "margin_over_loans_peak"), 1)
+    m["MarginPeakCprogEighty"] = pct(f(head["C_prog|frac80"], "margin_over_loans_peak"), 1)
+    m["HedgeCostExSettleCprog"] = pct(f(c_max, "hedge_cost_ex_settle_per_loan_year"), 2)
+    m["SettleCostCprog"] = usd(f(c_max, "hedge_close_cost_settle"))
+    m["WorstCprog"] = usd(f(c_max, "worst_usd"))
+    m["WorstB"] = usd(f(head["B|max"], "worst_usd"))
+    if f(c_max, "worst_usd") <= f(head["B|max"], "worst_usd"):
+        raise GenerationError("the text says C_prog's worst single loss is larger than B's")
+    m["RatioACprog"] = f"{f(boot['A|max'], 'bad_debt_per_loan_year') / f(boot['C_prog|max'], 'bad_debt_per_loan_year'):.0f}"
+    m["RatioBCprog"] = f"{f(boot['B|max'], 'bad_debt_per_loan_year') / f(boot['C_prog|max'], 'bad_debt_per_loan_year'):.1f}"
+    m["HedgeCostCprogfrac"] = pct(f(head["C_prog|frac80"], "hedge_cost_per_loan_year"), 2)
+    m["LiqCprogfrac"] = thousands(f(head["C_prog|frac80"], "liquidations"))
     m["LiqBfrac"] = thousands(f(head["B|frac80"], "liquidations"))
-    headline = table("lrrrrrrrr", ["regime", "events", "bad debt, \\% a year [95\\%]", "util., \\%",
-                                   "sales (pre-dark)", "seized a year", "hedges", "hedge cost, \\%",
-                                   "lender net, \\%"], rows)
+    m["LiqAfrac"] = thousands(f(head["A|frac80"], "liquidations"))
+    for behaviour, word in (("frac80", "Eighty"), ("frac50", "Fifty")):
+        events = sum(f(head[f"{lab}|{behaviour}"], "bad_debt_events") for lab, _, _ in labels)
+        m[f"Events{word}All"] = thousands(events)
+    headline = table("lrrrrrrrrr", ["regime", "events", "bad debt, \\% a year [95\\%]", "util., \\%",
+                                    "sales (pre-dark)", "seized a year", "hedges", "hedge cost, \\%",
+                                    "margin peak, \\%", "lender net, \\%"], rows)
 
-    pairs = (("C|max - A_class|max", "C $-$ A (flat by class)", "DiffCA"),
-             ("C|max - A_asset|max", "C $-$ A (flat by asset)", "DiffCAasset"),
-             ("B|max - A_class|max", "B $-$ A (flat by class)", "DiffBA"),
-             ("C|max - B|max", "C $-$ B", "DiffCB"),
-             ("C_p0|max - B|max", "C, no miss, $-$ B", "DiffCzeroB"))
+    pairs = (("C_prog|max - A|max", "C$_{\\text{prog}}$ $-$ A (matched to C$_{\\text{prog}}$)", "DiffCprogA"),
+             ("C_prog|max - A_table|max", "C$_{\\text{prog}}$ $-$ A (matched to the table)", "DiffCprogAtable"),
+             ("C_prog|max - A_asset|max", "C$_{\\text{prog}}$ $-$ A (flat by asset)", "DiffCprogAasset"),
+             ("C_prog|max - B|max", "C$_{\\text{prog}}$ $-$ B", "DiffCprogB"),
+             ("C_prog|max - C_maint|max", "C$_{\\text{prog}}$ $-$ C$_{\\text{maint}}$", "DiffCprogCmaint"),
+             ("B|max - A|max", "B $-$ A", "DiffBA"),
+             ("C_maint|max - A|max", "C$_{\\text{maint}}$ $-$ A", "DiffCmaintA"))
     rows = []
     for pair, name, macro in pairs:
         d = diffs[pair]
@@ -647,10 +691,12 @@ def backtest_outputs(m: Macros) -> dict[str, str]:
         m[f"{macro}Lo"] = f"{f(d, 'ci95_lo') * 100:+.3f}"
         m[f"{macro}Hi"] = f"{f(d, 'ci95_hi') * 100:+.3f}"
         m[f"{macro}Below"] = f"{f(d, 'share_of_resamples_below_zero') * 100:.0f}\\%"
+        m[f"{macro}Dist"] = "distinguishable" if dist == "true" else "not distinguishable"
     n_dist = sum(diffs[p]["distinguishable"].lower() == "true" for p, _, _ in pairs)
+    words = ("None", "One", "Two", "Three", "Four", "Five", "Six", "Seven")
     m["NDistinguishable"] = n_dist
-    words = ("None", "One", "Two", "Three", "Four", "Five")
     m["NDistinguishableWord"] = words[n_dist]
+    m["NPairsWord"] = words[len(pairs)].lower()
     differences = table("lrrrl", ["pair", "difference, \\% a year", "95\\% interval", "resamples $<0$",
                                   "distinguishable"], rows)
 
@@ -663,7 +709,7 @@ def backtest_outputs(m: Macros) -> dict[str, str]:
             m["KeeperOneMean"] = pct(f(r, "bad_debt_per_loan_year_mean"))
             m["KeeperOneLo"] = pct(f(r, "p05"))
             m["KeeperOneHi"] = pct(f(r, "p95"))
-            headline_c = f(head["C|max"], "bad_debt_per_loan_year")
+            headline_c = f(c_max, "bad_debt_per_loan_year")
             m["HeadlineSeedPosition"] = ("above the 95th percentile" if headline_c > f(r, "p95") else
                                          "below the 5th percentile" if headline_c < f(r, "p05") else
                                          "inside the 5th to 95th percentile range")
@@ -679,18 +725,39 @@ def backtest_outputs(m: Macros) -> dict[str, str]:
     by_mult: dict[float, dict[str, dict[str, str]]] = {}
     for r in kappa:
         by_mult.setdefault(f(r, "kappa_mult"), {})[r["regime"]] = r
+    # At the policy values the A row of this sensitivity is matched to C_prog's capacity; at every other multiple
+    # to the table's. Put the policy row on the table's basis too: it is A_table of the headline.
+    flat_table_single = one_value(meta["flat_table_class"], SINGLE_NAMES, "table-matched flat weight")
+    a_table = {"capacity_single": by_mult[1.0]["A"]["capacity_single"],
+               "flat_weight_single": str(flat_table_single),
+               "bad_debt_per_loan_year": boot["A_table|max"]["bad_debt_per_loan_year"]}
+    if not 0 <= f(a_table, "capacity_single") - flat_table_single < 1e-4:  # the flat weight is floored to 4 digits
+        raise GenerationError("kappa = 1: the table's capacity is not A_table's flat weight")
+    by_mult[1.0]["A"] = a_table
+    for mult, regs in by_mult.items():
+        bad = {k: f(v, "bad_debt_per_loan_year") for k, v in regs.items()}
+        if max(bad, key=bad.get) != "A":
+            raise GenerationError(f"kappa {mult}: the text says A has the most bad debt at every multiple")
+        if mult <= 1.5 and min(bad, key=bad.get) != "C_prog":
+            raise GenerationError(f"kappa {mult}: the text says C_prog has the least up to 1.5 times")
     rows = []
     for mult in sorted(by_mult):
         regs = by_mult[mult]
         rows.append([f"{mult:g}", pct_plain(f(regs["A"], "capacity_single")),
                      pct_plain(f(regs["A"], "bad_debt_per_loan_year"), 3),
                      pct_plain(f(regs["B"], "bad_debt_per_loan_year"), 3),
-                     pct_plain(f(regs["C"], "bad_debt_per_loan_year"), 3)])
-        if mult == 1.5:
-            m["KappaOneHalfB"] = pct(f(regs["B"], "bad_debt_per_loan_year"))
-            m["KappaOneHalfC"] = pct(f(regs["C"], "bad_debt_per_loan_year"))
-    kappa_tab = table("rrrrr", ["$\\kappa$ multiple", "capacity, \\%", "A, \\%", "B, \\%",
-                                "C, no miss, \\%"], rows)
+                     pct_plain(f(regs["C_maint"], "bad_debt_per_loan_year"), 3),
+                     pct_plain(f(regs["C_prog"], "bad_debt_per_loan_year"), 3)])
+        if mult == 2.0:
+            m["KappaTwoA"] = pct(f(regs["A"], "bad_debt_per_loan_year"))
+            m["KappaTwoB"] = pct(f(regs["B"], "bad_debt_per_loan_year"))
+            m["KappaTwoCprog"] = pct(f(regs["C_prog"], "bad_debt_per_loan_year"))
+            m["KappaTwoCmaint"] = pct(f(regs["C_maint"], "bad_debt_per_loan_year"))
+        if mult == 0.0:
+            m["KappaZeroA"] = pct(f(regs["A"], "bad_debt_per_loan_year"), 2)
+            m["KappaZeroCprog"] = pct(f(regs["C_prog"], "bad_debt_per_loan_year"), 2)
+    kappa_tab = table("rrrrrr", ["$\\kappa$ multiple", "table capacity, \\%", "A, \\%",
+                                  "B, \\%", "C$_{\\text{maint}}$, \\%", "C$_{\\text{prog}}$, \\%"], rows)
 
     nights = read_csv(BT / "intraday_nights.csv")
     summary = read_csv(BT / "intraday_summary.csv")
@@ -701,17 +768,74 @@ def backtest_outputs(m: Macros) -> dict[str, str]:
         raise GenerationError("intraday summary and nights disagree")
     m["NBadWeeks"] = len(meta["bad_weeks"])
 
-    hti = other["hedge_to_init_C|max"]
-    m["HedgeInitBad"] = pct(f(hti, "bad_debt_per_loan_year"))
-    m["HedgeInitCost"] = pct(f(hti, "hedge_cost_per_loan_year"), 2)
-    m["HedgeInitPreDark"] = thousands(f(hti, "pre_dark_sales"))
-    pay = other["funding_pay20_C|max"]
-    recv = other["funding_recv16_C|max"]
-    m["FundingPayCost"] = pct(f(pay, "hedge_cost_per_loan_year"), 2)
+    # Sensitivities of the program's regime (rows ending in _P).
+    pay, recv = other["funding_pay20_P|max"], other["funding_recv16_P|max"]
+    m["FundingPayCost"] = pct(f(pay, "hedge_cost_per_loan_year"), 1)
     m["FundingRecvCost"] = pct(f(recv, "hedge_cost_per_loan_year"), 2)
-    down = other["keeper_down_bad_weeks_C|max"]
+    down = other["keeper_down_bad_weeks_P|max"]
     m["KeeperDownBad"] = pct(f(down, "bad_debt_per_loan_year"), 2)
     m["KeeperDownWorst"] = usd(f(down, "worst_usd"))
+    first = other["liquidator_first_P|max"]
+    m["LiquidatorFirstBad"] = pct(f(first, "bad_debt_per_loan_year"))
+    m["LiquidatorFirstLiq"] = thousands(f(first, "liquidations"))
+    gain_b = f(boot["B|max"], "bad_debt_per_loan_year") - f(boot["C_prog|max"], "bad_debt_per_loan_year")
+    from_order = f(first, "bad_debt_per_loan_year") - f(boot["C_prog|max"], "bad_debt_per_loan_year")
+    liq_drop = f(head["A|max"], "liquidations") - f(c_max, "liquidations")
+    liq_from_order = f(first, "liquidations") - f(c_max, "liquidations")
+    if not (from_order > gain_b / 2 and liq_from_order > liq_drop / 2):
+        raise GenerationError("the text says most of C_prog's gain comes from hedging before liquidating")
+    m["OrderShareOfGainB"] = f"{from_order / gain_b * 100:.0f}\\%"
+    m["OrderShareOfLiqDrop"] = f"{liq_from_order / liq_drop * 100:.0f}\\%"
+    pool_even = other["pool_m1.0_c0.5_P|max"]
+    m["PoolEvenUtil"] = pct(f(pool_even, "utilisation"), 0)
+    m["PoolEvenCapped"] = thousands(f(pool_even, "borrows_capped"))
+    m["ShrinkEveryBad"] = pct(f(other["shrink_every_check_P|max"], "bad_debt_per_loan_year"))
+    m["SigmaMonthlyCprog"] = pct(f(other["sigma_monthly_P|max"], "bad_debt_per_loan_year"))
+    m["SigmaMonthlyA"] = pct(f(other["sigma_monthly_A|max"], "bad_debt_per_loan_year"))
+    for label, macro in (("pool_m1.0_c0.5_P|max", "PoolEven"), ("pool_m1.0_c0.9_P|max", "PoolNinety"),
+                         ("pool_unlimited_P|max", "PoolUnlimited")):
+        m[f"{macro}Bad"] = pct(f(other[label], "bad_debt_per_loan_year"))
+
+    # The weekend question: a borrower at the weekday limit before each dark interval.
+    def kind_rows(kind: str) -> list[dict[str, str]]:
+        out = [r for r in weekend if r["kind"] == kind]
+        if not out:
+            raise GenerationError(f"weekend question: no {kind!r} rows")
+        return out
+
+    earnings, weekends = kind_rows("earnings"), kind_rows("weekend/holiday")
+    for rows_, word in ((earnings, "Earnings"), (weekends, "Weekend")):
+        shares = {f(r, "share_hedged_at_limit") for r in rows_}
+        if len(shares) != 1:
+            raise GenerationError(f"weekend question: {word} share hedged at the limit differs: {shares}")
+        m[f"AtLimitHedged{word}"] = f"{shares.pop() * 100:.0f}\\%"
+        run = [f(r, "run_share_hedged") * 100 for r in rows_]
+        m[f"RunHedged{word}Lo"], m[f"RunHedged{word}Hi"] = f"{min(run):.0f}\\%", f"{max(run):.0f}\\%"
+        m[f"Checks{word}"] = thousands(sum(f(r, "checks") for r in rows_))
+    m["WeekendHeadroomLo"] = f"{min(f(r, 'headroom_over_v_median') for r in weekends) * 100:.1f}"
+    m["WeekendHeadroomHi"] = f"{max(f(r, 'headroom_over_v_median') for r in weekends) * 100:.1f}"
+    m["EarningsHeadroomLo"] = f"{-max(f(r, 'headroom_over_v_median') for r in earnings) * 100:.1f}"
+    m["EarningsHeadroomHi"] = f"{-min(f(r, 'headroom_over_v_median') for r in earnings) * 100:.1f}"
+    wk_closes = sum(f(r, "run_closes") for r in weekends)
+    m["WeekendCloses"] = thousands(wk_closes)
+    m["WeekendHedgesGrown"] = thousands(sum(f(r, "run_hedges_grown_at_that_close") for r in weekends))
+    m["WeekendClosesHedged"] = f"{sum(f(r, 'run_closes') * f(r, 'run_share_hedged') for r in weekends) / wk_closes * 100:.0f}\\%"
+    all_closes = sum(f(r, "run_closes") for r in weekend)
+    hedged = sum(f(r, "run_closes") * f(r, "run_share_hedged") for r in weekend)
+    m["RunHedgedAll"] = f"{hedged / all_closes * 100:.0f}\\%"
+
+    # The pool funding C_prog's hedge margin, single-asset book.
+    p = by_key([r for r in pool if r["pool"] == "singles"], "label")["C_prog|max"]
+    m["PoolUtilPeak"] = pct(f(p, "utilisation_peak"), 0)
+    m["PoolUtilMean"] = pct(f(p, "utilisation_mean"), 0)
+    m["PoolClosesAbove"] = thousands(f(p, "closes_above_ceiling"))
+    m["PoolCloses"] = thousands(f(p, "closes"))
+    m["PoolMarginPeak"] = usd(f(p, "margin_peak_usd"))
+    p80 = by_key([r for r in pool if r["pool"] == "singles"], "label")["C_prog|frac80"]
+    m["PoolMarginPeakEighty"] = usd(f(p80, "margin_peak_usd"))
+    n_accounts = len(meta["flat_class"])
+    m["HedgedClosesShareCprog"] = f"{f(c_max, 'hedged_closes') / (n_accounts * f(p, 'closes')) * 100:.0f}\\%"
+    m["PoolMarginPeakDate"] = p["margin_peak_date"]
 
     # Episodes: bad debt and collateral kept per regime, summed over the accounts of an episode.
     short_names = {
@@ -723,7 +847,7 @@ def backtest_outputs(m: Macros) -> dict[str, str]:
         "NVDA +33% open of 2026-11-23": "NVDA weekend, 23 Nov 2026",
         "synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16": "synthetic, 1.5\\texttimes{} worst gap",
     }
-    regimes = ("A_class", "B", "C", "C_keeper_missed")
+    regimes = ("A", "B", "C_maint", "C_prog", "C_prog_keeper_missed")
     order: list[str] = []
     agg: dict[tuple[str, str], list[float]] = {}
     for r in episodes:
@@ -740,24 +864,42 @@ def backtest_outputs(m: Macros) -> dict[str, str]:
         cur[2] += 1
     rows = []
     for episode in order:
-        n = int(agg[(episode, "C")][2])
+        n = int(agg[(episode, "C_prog")][2])
         line = [short_names[episode] + (f" ({n} accounts)" if n > 1 else "")]
         for reg in regimes:
             bad, kept, _ = agg[(episode, reg)]
             line.append(f"{usd(bad)} / {usd(kept)}")
         rows.append(line)
-    episodes_tab = table("lrrrr", ["episode", "A, flat", "B", "C", "C, keeper missed"], rows)
+    episodes_tab = table("lrrrrr", ["episode", "A, flat", "B", "C$_{\\text{maint}}$", "C$_{\\text{prog}}$",
+                                    "C$_{\\text{prog}}$, keeper missed"], rows)
     gaps = {(r["episode"], r["account"]): f(r, "gap") for r in episodes}
     m["MetaGap"] = f"{gaps[('largest earnings down gap: META 2022-10-27', 'METAx')] * 100:+.1f}\\%"
     m["NvdaGap"] = f"{gaps[('NVDA +33% open of 2026-11-23', 'NVDAx')] * 100:+.0f}\\%"
-    meta = "largest earnings down gap: META 2022-10-27"
-    m["MetaKeptC"] = usd(agg[(meta, "C")][1])
-    m["MetaKeptB"] = usd(agg[(meta, "B")][1])
-    m["MetaBadA"] = usd(agg[(meta, "A_class")][0])
+    meta_ep = "largest earnings down gap: META 2022-10-27"
+    m["MetaKeptCprog"] = usd(agg[(meta_ep, "C_prog")][1])
+    m["MetaKeptB"] = usd(agg[(meta_ep, "B")][1])
+    m["MetaBadA"] = usd(agg[(meta_ep, "A")][0])
+    m["MetaBadCprogMissed"] = usd(agg[(meta_ep, "C_prog_keeper_missed")][0])
+    covid = "weekend 2020-03-13 to 16"
+    m["CovidKeptCprog"] = usd(agg[(covid, "C_prog")][1])
+    m["CovidKeptB"] = usd(agg[(covid, "B")][1])
+    m["CovidKeptA"] = usd(agg[(covid, "A")][1])
+    covid_prog = [r for r in episodes if r["episode"] == covid and r["label"] == "C_prog"]
+    m["CovidAccounts"] = len(covid_prog)
+    m["CovidUnhedgedBefore"] = sum(r["prev_close_action"] == "none" for r in covid_prog)
+    if not all(r["open_outcome"].startswith("hedge") for r in covid_prog):
+        raise GenerationError("the text says every March 2020 account under C_prog was hedged at the open")
     synthetic = "synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16"
-    m["SynthBadA"] = usd(agg[(synthetic, "A_class")][0])
+    m["SynthBadA"] = usd(agg[(synthetic, "A")][0])
     m["SynthBadB"] = usd(agg[(synthetic, "B")][0])
-    m["SynthBadC"] = usd(agg[(synthetic, "C")][0])
+    m["SynthBadCprog"] = usd(agg[(synthetic, "C_prog")][0])
+    nvda_up = "NVDA +33% open of 2026-11-23"
+    m["NvdaUpBadA"] = usd(agg[(nvda_up, "A")][0])
+    m["NvdaUpBadCprog"] = usd(agg[(nvda_up, "C_prog")][0])
+    m["NvdaUpBadB"] = usd(agg[(nvda_up, "B")][0])
+    nvda_rows = [r for r in episodes if r["episode"] == nvda_up and r["label"] in ("A", "B", "C_prog")]
+    if not all("liquidation" in r["prev_close_action"] for r in nvda_rows):
+        raise GenerationError("the text says the NVDA 2026 losses come from a liquidation at the previous close")
     return {"tab_backtest.tex": headline, "tab_differences.tex": differences, "tab_keeper.tex": keeper_tab,
             "tab_kappa.tex": kappa_tab, "tab_episodes.tex": episodes_tab}
 

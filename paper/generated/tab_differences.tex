@@ -3,10 +3,12 @@
 \toprule
 pair & difference, \% a year & 95\% interval & resamples $<0$ & distinguishable \\
 \midrule
-C $-$ A (flat by class) & -0.307 & [-0.855, +0.082] & 91\% & no \\
-C $-$ A (flat by asset) & -0.302 & [-0.855, +0.090] & 89\% & no \\
-B $-$ A (flat by class) & -0.323 & [-0.923, +0.102] & 89\% & no \\
-C $-$ B & +0.016 & [-0.036, +0.076] & 32\% & no \\
-C, no miss, $-$ B & -0.015 & [-0.049, +0.016] & 82\% & no \\
+C$_{\text{prog}}$ $-$ A (matched to C$_{\text{prog}}$) & -0.754 & [-1.527, -0.179] & 100\% & yes \\
+C$_{\text{prog}}$ $-$ A (matched to the table) & -0.414 & [-1.022, +0.009] & 97\% & no \\
+C$_{\text{prog}}$ $-$ A (flat by asset) & -0.709 & [-1.454, -0.167] & 100\% & yes \\
+C$_{\text{prog}}$ $-$ B & -0.091 & [-0.162, -0.036] & 100\% & yes \\
+C$_{\text{prog}}$ $-$ C$_{\text{maint}}$ & -0.107 & [-0.171, -0.057] & 100\% & yes \\
+B $-$ A & -0.662 & [-1.434, -0.094] & 99\% & yes \\
+C$_{\text{maint}}$ $-$ A & -0.646 & [-1.368, -0.107] & 100\% & yes \\
 \bottomrule
 \end{tabular}
