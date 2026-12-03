@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { provenRows, readReceipts, unprovenItems } from "../lib/receipts.ts";
+
+const RECEIPT = `# Title
+| What | Status |
+|---|---|
+| **Escrow** of \`mint\` | [E] unit |
+| Mainnet | [I] |
+
+## What is not proven
+
+- **Nothing** on mainnet:
+  - fees,
+  - costs.
+- One position
+  only, see [the note](x.md).
+
+## Files
+- not an item
+`.split("\n");
+
+void describe("receipts", () => {
+  void it("keeps the evidenced rows, without Markdown marks", () => {
+    assert.deepEqual(provenRows(RECEIPT), ["Escrow of mint"]);
+  });
+
+  void it("reads the unproven bullets, nested and wrapped lines included", () => {
+    assert.deepEqual(unprovenItems(RECEIPT), [
+      "Nothing on mainnet: · fees, · costs.",
+      "One position only, see the note.",
+    ]);
+  });
+
+  void it("finds an unproven section in every listed receipt", async () => {
+    for (const receipt of await readReceipts()) {
+      assert.ok(receipt.unproven.length > 0, receipt.file);
+    }
+  });
+});
