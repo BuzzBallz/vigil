@@ -1,8 +1,11 @@
 """Backtest of the risk model (plan item R05): flat haircut (A), session-aware weights (B), session-aware weights
-with the hedge before the dark (C), on the same history and the same borrowers.
+with the hedge before the dark (C), on the same history and the same borrowers. C comes in two forms: the first
+spec's rule (C_maint, in `engine`) and the rule the program applies (C_prog, in `program`).
 
-Design: docs/backtest.md section 1. Modules:
+Design: docs/backtest.md, section 00 for the current run and section 1 for the common design. Modules:
   engine    deterministic daily engine of one account (money flows, accounting identity, the three rules)
+  program   the program's own hedge rule on the same engine: trigger below maintenance, target the initial
+            condition, no borrowing against a keeper's hedge, an owner's carry floor, a finite shared pool
   market    daily paths, calendar rows, hours, costs and basis from the cached R01 tables and risk/inputs
   weights   out-of-sample weight tables (yearly expanding-window z-quantiles through the calibration's own
             functions, the day's sigma), flat tables, capacity and the equal-capacity match

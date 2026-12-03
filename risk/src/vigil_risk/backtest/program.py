@@ -34,8 +34,14 @@ What is mirrored (program -> here):
             return run in the same step. Keeper policy: hedge first, then liquidate what is still unhealthy
             (`liquidator_first=True`: the other order). Full seizure: the hedge is closed, its equity repays the
             debt (at most the debt), the rest of the debt is written off (sweep and write-off).
-  borrow    the owner may borrow while C_init + E >= D (hedge relief counts in C_init); refused above the pool's
-            borrowing ceiling (utilisation after the loan, launch value 50%).
+  borrow    rule of 3 Dec (borrow_measure="floor"): an owner action that adds risk is judged on the borrowing
+            measure, the initial credit in which a short earns the hedged weight only up to the floor the owner set
+            (carry_floor; zero by default): a keeper's hedge gives no new borrowing power. The maintenance and the
+            restoring measure (initial, full relief: the hedge target and the liquidation cap) are unchanged.
+            borrow_measure="full" is the superseded run (C_prog_relief), where C_init with full relief also bounded
+            borrowing. Borrowing is refused above the pool's ceiling (utilisation after the loan, 50%).
+  floor     the owner's carry floor: the target is the larger of what health needs and the floor, growing to the
+            floor needs no breach (hedge.md, P12); raising a floor's pool check is not modelled.
 Not modelled: the trading account's cash and its sweep, the carry floor, open-interest caps, Phoenix refusing an
 order (or a partial fill), the stale price and saturated band cases, the 0.50 USD withdrawal fee.
 """
@@ -80,7 +86,7 @@ EPS = 1e-9
 SESSION_HOURS = 6.5         # funding over the session while a short is held [A]
 CHECK_OPEN, CHECK_CLOSE, CHECK_PREDARK = 0, 1, 2
 CHECK_NAMES = ("open", "close", "predark")
-FLAG_FULL, FLAG_MARGIN_LIMITED = 1, 2
+FLAG_FULL, FLAG_MARGIN_LIMITED, FLAG_FLOOR = 1, 2, 8
 EVENT_ROWS = (ROW_EVENT, ROW_EVENT_WEEKEND)
 CLOSED_ROWS = (ROW_WEEKEND, ROW_EVENT_WEEKEND)
 
@@ -175,6 +181,26 @@ class ProgAccount(Account):
             c += w.hedged[a][level] * hh + bracket_credit(tuple(w.tiers[a][:, level]), max(v - hh, 0.0))  # type: ignore[arg-type]
         return c
 
+    def floor_n(self, a: int) -> float:
+        """The owner's floor as a notional in whole lots (set_hedge_floor: ceil(V floor / lot)), at most V."""
+        if self.cfg.carry_floor <= 0:
+            return 0.0
+        v = max(self.values()[a], 0.0)
+        vmax = math.floor(v / LOT_USD) * LOT_USD
+        return float(min(math.ceil(self.cfg.carry_floor * v / LOT_USD - 1e-9) * LOT_USD, vmax))
+
+    def borrow_h(self) -> list[float]:
+        """Hedged notional that earns the hedged weight in the borrowing measure: all of it in the superseded run
+        ("full"); since 3 Dec at most the owner's floor ("floor"), zero when the owner set none."""
+        h = self.hns()
+        if self.cfg.borrow_measure == "full":
+            return h
+        return [min(hh, self.cfg.carry_floor * max(v, 0.0)) for hh, v in zip(h, self.values(), strict=True)]
+
+    def borrow_excess(self, w: Weights) -> float:
+        """The borrowing measure: C_borrow + E - D, on which every owner action that adds risk is judged."""
+        return self.credit_vals(w, INIT, self.values(), self.borrow_h()) + self.E - self.D
+
     def excess(self, w: Weights, level: int, h: list[float] | None = None) -> float:
         return self.credit_vals(w, level, self.values(), self.hns() if h is None else h) + self.E - self.D
 
@@ -221,7 +247,16 @@ class ProgAccount(Account):
 
     def hedge_target(self, w: Weights, a: int, session: str, unhealthy: bool,
                      buffer: bool = True) -> tuple[float, int]:
-        """(target notional in USD, flags) for position a: hedge::hedge_target and the grow permission."""
+        """(target notional in USD, flags) for position a: the larger of what health needs and the owner's floor
+        (hedge::hedge_target, then the floor; growing to the floor needs no breach)."""
+        n, flags = self._health_target(w, a, session, unhealthy, buffer)
+        fl = self.floor_n(a)
+        if fl > n:
+            return fl, flags | FLAG_FLOOR
+        return n, flags
+
+    def _health_target(self, w: Weights, a: int, session: str, unhealthy: bool,
+                       buffer: bool = True) -> tuple[float, int]:
         n0 = self.hn(a)
         v = self.values()[a]
         vmax = float(math.floor(max(v, 0.0) / LOT_USD) * LOT_USD)
@@ -463,15 +498,17 @@ class ProgAccount(Account):
         unhealthy = self.excess(w, MAINT) < -EPS
         topup = any(self.hn(a) > 0 and self.E - self.other_margin(a, hmi) < hmm[a] * self.hn(a) - EPS
                     for a in range(len(self.paths)))
+        below_floor = any(self.hn(a) < self.floor_n(a) - LOT_USD + EPS for a in range(len(self.paths)))
         missed = False
-        if unhealthy or topup or any(ck.reopen) or self.cfg.shrink_policy == "every":
+        if unhealthy or topup or below_floor or any(ck.reopen) or self.cfg.shrink_policy == "every":
             if unhealthy and self.misses(ck.t, ck.protective_col):
                 missed = True
                 self.event(ck.t, "open" if ck.kind == CHECK_OPEN else "close", "keeper_miss",
                            health=self.excess(w, MAINT), d=self.D, v=sum(self.values()),
                            check=CHECK_NAMES[ck.kind])
             else:
-                reason = "maintenance" if unhealthy else ("topup" if topup else "reopen")
+                reason = ("maintenance" if unhealthy else "topup" if topup else "floor" if below_floor
+                          else "reopen")
                 for a in range(len(self.paths)):
                     self.rebalance(ck, a, w, hmi, hmm, reason)
         if not ck.in_open or self.excess(w, MAINT) >= -EPS:
@@ -539,7 +576,7 @@ class ProgAccount(Account):
     def borrower_acts(self, t: int) -> None:
         f = BEHAVIOURS[self.cfg.behaviour]
         w = self.weights_at(t, [ROW_WEEKDAY])
-        limit = self.credit_vals(w, INIT, self.values(), self.hns()) + self.E
+        limit = self.credit_vals(w, INIT, self.values(), self.borrow_h()) + self.E   # the borrowing measure
         target = limit if f is None else f * limit
         if target > self.D:
             x = target - self.D
@@ -573,8 +610,9 @@ class ProgAccount(Account):
         w = self.weights_at(t, [ROW_WEEKDAY])
         h = self.hns()
         vals = self.values()
-        relief = (self.credit_vals(w, INIT, vals, h) - self.credit_vals(w, INIT, vals, [0.0] * len(h))
-                  if any(h) else 0.0)
+        hb = self.borrow_h()                       # relief in the borrowing measure: what the owner may draw on
+        relief = (self.credit_vals(w, INIT, vals, hb) - self.credit_vals(w, INIT, vals, [0.0] * len(h))
+                  if any(hb) else 0.0)
         self.daily.append({"account": self.account_id, "t": t, "date": self.paths[0].dates[t],
                            "d_trade": self.D - self.M_out, "m_out": self.M_out, "v": sum(vals),
                            "hedged": self.hedged(), "h_notional": sum(h), "relief": relief})

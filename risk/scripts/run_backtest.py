@@ -1,8 +1,10 @@
 """R05, the one command: out-of-sample backtest of the regimes, tables and summary, notebook 03.
 
-Regimes: A (flat haircut matched to C_prog's capacity), B (session-aware, forced sales), C_maint (the first spec's
-rule C: hedge to maintenance, released at the reopen), C_prog (the rules the program applies: module
-vigil_risk.backtest.program). C_prog runs first; A is then matched to its capacity, hedge relief included.
+Regimes: A (flat haircut matched to C_prog's borrowing capacity), B (session-aware, forced sales), C_maint (the
+first spec's rule C: hedge to maintenance, released at the reopen), C_prog (the rules the program ships, module
+vigil_risk.backtest.program, with the rule of 3 Dec: a keeper's hedge gives no new borrowing power), C_prog_relief
+(the superseded run of 3 Dec, where the borrower could borrow against the keeper's hedge), C_prog_floor50 (a
+borrower who sets a 50% carry floor on purpose). The C_prog runs go first; A is then matched to their capacity.
 
     cd risk && uv run python scripts/run_backtest.py                # everything, notebook executed
     cd risk && uv run python scripts/run_backtest.py --no-notebook  # tables only
@@ -55,7 +57,11 @@ BEHAVIOURS = ("max", "frac80", "frac50")
 P_MISS_HEADLINE = 0.01
 POOL_MULT = 2.0                                # lenders' deposits = 2 x the book's collateral at each cohort [A]
 POOL_CEILING = 0.5                             # ordinary borrowing stops at 50% utilisation (spec 4.7 launch value)
-PROG: dict[str, Any] = {"pool_mult": POOL_MULT, "pool_ceiling": POOL_CEILING}
+PROG_RELIEF: dict[str, Any] = {"pool_mult": POOL_MULT, "pool_ceiling": POOL_CEILING}   # superseded (3 Dec)
+# the rule of 3 Dec: borrowing judged on the borrowing measure; the keeper calls at every check, so a hedge goes
+# as soon as the restoring measure no longer needs it
+PROG: dict[str, Any] = {**PROG_RELIEF, "borrow_measure": "floor", "shrink_policy": "every"}
+CARRY_FLOOR = 0.5
 POOL_GRID: tuple[tuple[float | None, float], ...] = ((1.0, 0.5), (1.5, 0.5), (3.0, 0.5), (None, 0.5), (1.0, 0.9),
                                                      (1.0, 1.0))
 P_MISS_GRID = (0.01, 0.05, 0.25)
@@ -145,8 +151,10 @@ def run_all(specs: list[dict[str, Any]], workers: int) -> dict[str, Result]:
 
 # ------------------------------------------------------------------------------------------- specs
 
-def prog(label: str, beh: str = "max", world: str = "base", **cfg: Any) -> dict[str, Any]:
-    return {"label": label, "world": world, "regime": "P", "behaviour": beh, "cfg": {**PROG, **cfg}}
+def prog(label: str, beh: str = "max", world: str = "base", base: dict[str, Any] | None = None,
+         **cfg: Any) -> dict[str, Any]:
+    return {"label": label, "world": world, "regime": "P", "behaviour": beh,
+            "cfg": {**(PROG if base is None else base), **cfg}}
 
 
 def specs_prog_main() -> list[dict[str, Any]]:
@@ -154,15 +162,23 @@ def specs_prog_main() -> list[dict[str, Any]]:
     for beh in BEHAVIOURS:
         s.append(prog(f"C_prog|{beh}", beh, p_miss=P_MISS_HEADLINE))
         s.append(prog(f"C_prog_p0|{beh}", beh))
+        s.append(prog(f"C_prog_relief|{beh}", beh, base=PROG_RELIEF, p_miss=P_MISS_HEADLINE))
+        s.append(prog(f"C_prog_relief_p0|{beh}", beh, base=PROG_RELIEF))
+    for beh in ("max", "frac80"):        # the separate experiment: a 50% carry floor set by the owner
+        s.append(prog(f"C_prog_floor50|{beh}", beh, p_miss=P_MISS_HEADLINE, carry_floor=CARRY_FLOOR))
     return s
 
 
-def specs_main(flat_class: dict[str, float], flat_asset: dict[str, float]) -> list[dict[str, Any]]:
-    """Every regime but C_prog (run first, see specs_prog_main); A is matched to C_prog's capacity."""
+def specs_main(flat_class: dict[str, float], flat_asset: dict[str, float],
+               flat_relief: dict[str, float]) -> list[dict[str, Any]]:
+    """Every regime but the C_prog runs (run first, see specs_prog_main); A is matched to C_prog's capacity,
+    A_relief to the superseded run's (hedge relief included), A_table to the weight table alone."""
     s: list[dict[str, Any]] = []
     for beh in BEHAVIOURS:
         s.append({"label": f"A|{beh}", "world": "base", "regime": "A", "behaviour": beh, "flat": flat_class})
         s.append({"label": f"A_asset|{beh}", "world": "base", "regime": "A", "behaviour": beh, "flat": flat_asset})
+        s.append({"label": f"A_relief|{beh}", "world": "base", "regime": "A", "behaviour": beh,
+                  "flat": flat_relief})
         s.append({"label": f"A_table|{beh}", "world": "base", "regime": "A", "behaviour": beh, "flat": "class"})
         s.append({"label": f"B|{beh}", "world": "base", "regime": "B", "behaviour": beh})
         s.append({"label": f"C_maint|{beh}", "world": "base", "regime": "C", "behaviour": beh,
@@ -189,7 +205,7 @@ def specs_prog_sensitivity() -> list[dict[str, Any]]:
           prog("funding_recv16_P|max", funding_short=-0.16),
           prog("keeper_down_bad_weeks_P|max", keeper_down=BAD_WEEKS),
           prog("liquidator_first_P|max", p_miss=P_MISS_HEADLINE, liquidator_first=True),
-          prog("shrink_every_check_P|max", p_miss=P_MISS_HEADLINE, shrink_policy="every")]
+          prog("shrink_at_reopenings_P|max", p_miss=P_MISS_HEADLINE, shrink_policy="reopen")]
     for mult, ceil in POOL_GRID:
         tag = "unlimited" if mult is None else f"m{mult}_c{ceil}"
         s.append(prog(f"pool_{tag}_P|max", p_miss=P_MISS_HEADLINE, pool_mult=mult, pool_ceiling=ceil))
@@ -314,14 +330,17 @@ def fmt_pct(x: float | None, nd: int = 2) -> str:
     return "" if x is None or x != x else f"{100 * x:.{nd}f}%"
 
 
-CORE = ("A", "A_asset", "A_table", "B", "C_maint", "C_maint_p0", "C_prog", "C_prog_p0")
+CORE = ("A", "A_asset", "A_table", "A_relief", "B", "C_maint", "C_maint_p0", "C_prog", "C_prog_p0",
+        "C_prog_relief", "C_prog_relief_p0", "C_prog_floor50")
 HEAD4 = ("A", "B", "C_maint", "C_prog")
 
 
 def boot_pairs(beh: str) -> list[tuple[str, str]]:
     pp = [("C_prog", "A"), ("C_prog", "A_asset"), ("C_prog", "A_table"), ("C_prog", "B"), ("C_prog", "C_maint"),
-          ("C_prog_p0", "A"),
-          ("C_prog_p0", "B"), ("C_prog_p0", "C_maint_p0"), ("B", "A"), ("C_maint", "A")]
+          ("C_prog", "C_prog_relief"), ("C_prog_p0", "B"), ("C_prog_p0", "C_maint_p0"),
+          ("C_prog_p0", "C_prog_relief_p0"), ("C_prog_relief", "A_relief"), ("C_prog_relief", "A_table"),
+          ("C_prog_relief", "B"), ("C_prog_floor50", "C_prog"), ("C_prog_floor50", "A_table"),
+          ("C_prog_floor50", "B"), ("B", "A"), ("C_maint", "A")]
     return [(f"{x}|{beh}", f"{y}|{beh}") for x, y in pp]
 
 
@@ -345,10 +364,11 @@ def pool_summary(pf: pl.DataFrame, ceiling_of: dict[str, float]) -> pl.DataFrame
             .sort("label", "pool"))
 
 
-def weekend_question(w: RN.World, dl_prog: pl.DataFrame, ev_prog: pl.DataFrame) -> pl.DataFrame:
+def weekend_question(w: RN.World, runs: dict[str, tuple[pl.DataFrame, pl.DataFrame]]) -> pl.DataFrame:
     """Per token and kind of dark interval (weekend/holiday, earnings): (1) a borrower exactly at the weekday
     initial limit at the close: share of the pre-dark checks at which the program hedges, the hedged fraction when
-    it does, and what protects it otherwise; (2) the same closes in the C_prog max-borrower runs."""
+    it does, and what protects it otherwise; (2) the same closes in the max-borrower runs of `runs` (tag ->
+    daily, events), before the interval and at the close of the reopening day."""
     rows = []
     for tok, g in w.grids.items():
         st = PG.static_pre_dark(tok, tuple(g.frame["date"].to_list()), g.dark_row, w.W[tok], w.WH[tok],
@@ -373,19 +393,29 @@ def weekend_question(w: RN.World, dl_prog: pl.DataFrame, ev_prog: pl.DataFrame) 
         pl.col("next_gap").min().alias("worst_gap"),
         pl.col("gap_beyond_cushion").sum().alias("gaps_beyond_cushion"),
         pl.col("gap_beyond_next_maint").sum().alias("gaps_beyond_next_maint"))
-    # the runs: the C_prog max borrower's closes before the same intervals (hedged after the close's checks)
-    kinds = stat.select("token", "date", "kind")
-    d = singles(dl_prog).rename({"account": "token"}).join(kinds, on=["token", "date"], how="inner")
-    run = d.group_by("token", "kind").agg(
-        pl.len().alias("run_closes"), pl.col("hedged").mean().alias("run_share_hedged"),
-        (pl.col("h_notional") / pl.col("v")).filter(pl.col("hedged")).mean().alias("run_hedged_frac_mean"),
-        (pl.col("d_trade") / pl.col("v")).median().alias("run_trading_debt_over_v_median"))
-    grew = (singles(ev_prog).filter((pl.col("kind") == "hedge")
-                                    & pl.col("check").is_in(["predark", "close"]))
-            .select(pl.col("account").alias("token"), "date").join(kinds, on=["token", "date"], how="inner")
-            .group_by("token", "kind").agg(pl.len().alias("run_hedges_grown_at_that_close")))
-    return (agg.join(run, on=["token", "kind"], how="left").join(grew, on=["token", "kind"], how="left")
-            .with_columns(pl.col("run_hedges_grown_at_that_close").fill_null(0)).sort("kind", "token"))
+    # the runs: each regime's max borrower at the close before the interval (hedged after that close's checks)
+    # and at the close of the reopening day (after the interval)
+    kinds = stat.select("token", "date", "next_date", "kind")
+    out = agg
+    for tag, (dl, ev) in runs.items():
+        d = singles(dl).select(pl.col("account").alias("token"), "date", "hedged", "h_notional", "v", "d_trade")
+        before = d.join(kinds.drop("next_date"), on=["token", "date"], how="inner").group_by("token", "kind").agg(
+            pl.len().alias(f"{tag}_closes"), pl.col("hedged").mean().alias(f"{tag}_share_hedged_before"),
+            (pl.col("h_notional") / pl.col("v")).filter(pl.col("hedged")).mean()
+            .alias(f"{tag}_hedged_frac_before"),
+            (pl.col("d_trade") / pl.col("v")).median().alias(f"{tag}_trading_debt_over_v_before"))
+        after = (d.rename({"date": "next_date"}).join(kinds.drop("date"), on=["token", "next_date"], how="inner")
+                 .group_by("token", "kind").agg(pl.col("hedged").mean().alias(f"{tag}_share_hedged_after"),
+                                                (pl.col("h_notional") / pl.col("v")).filter(pl.col("hedged")).mean()
+                                                .alias(f"{tag}_hedged_frac_after")))
+        grew = (singles(ev).filter((pl.col("kind") == "hedge") & pl.col("check").is_in(["predark", "close"]))
+                .select(pl.col("account").alias("token"), "date")
+                .join(kinds.drop("next_date"), on=["token", "date"], how="inner")
+                .group_by("token", "kind").agg(pl.len().alias(f"{tag}_hedges_grown_before")))
+        out = (out.join(before, on=["token", "kind"], how="left").join(after, on=["token", "kind"], how="left")
+               .join(grew, on=["token", "kind"], how="left")
+               .with_columns(pl.col(f"{tag}_hedges_grown_before").fill_null(0)))
+    return out.sort("kind", "token")
 
 
 def main() -> int:
@@ -416,9 +446,11 @@ def main() -> int:
     res = run_all(specs1, args.workers)
     log.info("stage 1: %d C_prog runs done (%.0f s)", len(specs1), time.monotonic() - t0)
     relief = relief_by_token(res["C_prog|max"][1])
+    relief_old = relief_by_token(res["C_prog_relief|max"][1])
     flat_c, flat_a = RN.flat_matched(w, relief, "class"), RN.flat_matched(w, relief, "asset")
+    flat_r = RN.flat_matched(w, relief_old, "class")
     flat_table = RN.flat_by_class(w)
-    specs2 = specs_main(flat_c, flat_a) + specs_sensitivity()
+    specs2 = specs_main(flat_c, flat_a, flat_r) + specs_sensitivity()
     res.update(run_all(specs2, args.workers))
     specs = specs1 + specs2
     log.info("stage 2: %d runs done (%.0f s)", len(specs2), time.monotonic() - t0)
@@ -429,7 +461,7 @@ def main() -> int:
         if d.height == 0:
             raise RuntimeError("a run produced no daily record")
 
-    main_labels = [s["label"] for s in specs_prog_main() + specs_main(flat_c, flat_a)]
+    main_labels = [s["label"] for s in specs_prog_main() + specs_main(flat_c, flat_a, flat_r)]
     ev_m = ev_all.filter(pl.col("label").is_in(main_labels))
     dl_m = dl_all.filter(pl.col("label").is_in(main_labels))
 
@@ -440,8 +472,9 @@ def main() -> int:
     pairs = split_label(MT.summarise(pairs_only(ev_m), pairs_only(dl_m), by_account=False)).join(
         MT.pool_liquidity(pairs_only(dl_m)), on="label", how="left")
     yr = MT.yearly(singles(ev_m), singles(dl_m))
-    core = [f"{r}|{b}" for b in BEHAVIOURS for r in CORE]
-    pairs_b = [pp for b in BEHAVIOURS for pp in boot_pairs(b)]
+    present = set(main_labels)
+    core = [f"{r}|{b}" for b in BEHAVIOURS for r in CORE if f"{r}|{b}" in present]
+    pairs_b = [pp for b in BEHAVIOURS for pp in boot_pairs(b) if pp[0] in present and pp[1] in present]
     boot, boot_diff = MT.bootstrap(yr, core, pairs_b)
     worst = MT.worst_events(singles(ev_m.filter(pl.col("label").is_in(core))), singles(dl_m), gaps)
     worst_pairs = MT.worst_events(pairs_only(ev_m.filter(pl.col("label").is_in(core))), pairs_only(dl_m), gaps, n=5)
@@ -455,6 +488,8 @@ def main() -> int:
                                           gap_override=gap_override),
                 "C_prog": RN.run_episode(w, SimConfig(regime="P", behaviour="max", **PROG), tok, day,
                                          gap_override=gap_override),
+                "C_prog_relief": RN.run_episode(w, SimConfig(regime="P", behaviour="max", **PROG_RELIEF), tok, day,
+                                                gap_override=gap_override),
                 "C_prog_keeper_missed": RN.run_episode(w, SimConfig(regime="P", behaviour="max", p_miss=1.0, **PROG),
                                                        tok, day, gap_override=gap_override)}
 
@@ -521,7 +556,8 @@ def main() -> int:
     ceiling_of = {s["label"]: float(s.get("cfg", {}).get("pool_ceiling", POOL_CEILING)) for s in specs
                   if s["regime"] == "P"}
     pools = pool_summary(pf_all.filter(pl.col("label").is_in(
-        [*[f"C_prog|{b}" for b in BEHAVIOURS], *[f"C_prog_p0|{b}" for b in BEHAVIOURS],
+        [*[f"{r}|{b}" for b in BEHAVIOURS for r in ("C_prog", "C_prog_p0", "C_prog_relief", "C_prog_relief_p0",
+                                                       "C_prog_floor50")],
          *[x for x in ceiling_of if x.startswith("pool_") or x.startswith("liquidator") or x.startswith("shrink")]])),
         ceiling_of)
     pool_monthly = (pf_all.filter((pl.col("label") == "C_prog|max") & (pl.col("pool") == "singles"))
@@ -531,8 +567,9 @@ def main() -> int:
                          (pl.col("margin") / pl.col("trading")).max().alias("margin_over_trading_max"),
                          (pl.col("cash") / (pl.col("cash") + pl.col("debt"))).min().alias("cash_share_min"))
                     .sort("date"))
-    weekend = weekend_question(w, dl_all.filter(pl.col("label") == "C_prog|max"),
-                               ev_all.filter(pl.col("label") == "C_prog|max"))
+    weekend = weekend_question(w, {tag: (dl_all.filter(pl.col("label") == f"{tag}|max"),
+                                         ev_all.filter(pl.col("label") == f"{tag}|max"))
+                                   for tag in ("C_prog", "C_prog_relief")})
 
     # ---- calibration record, capacity, beyond-window gaps, intraday
     cal = pl.DataFrame(WT.summary_of_year_models(w.year_models))
@@ -542,9 +579,12 @@ def main() -> int:
         cap_rows.append({"token": tok, "capacity_time_avg": RN.capacity_average(w, (tok,)),
                          "c_prog_hedge_relief": relief[tok],
                          "capacity_c_prog": RN.capacity_with_relief(w, (tok,), relief),
+                         "c_prog_relief_hedge_relief": relief_old[tok],
+                         "capacity_c_prog_relief": RN.capacity_with_relief(w, (tok,), relief_old),
                          "p05": float(np.quantile(c, 0.05)), "p50": float(np.quantile(c, 0.5)),
                          "p95": float(np.quantile(c, 0.95)), "min": float(c.min()), "max": float(c.max()),
-                         "flat_class": flat_c[tok], "flat_asset": flat_a[tok], "flat_table_class": flat_table[tok]})
+                         "flat_class": flat_c[tok], "flat_asset": flat_a[tok], "flat_table_class": flat_table[tok],
+                         "flat_relief_class": flat_r[tok]})
     capacity = pl.DataFrame(cap_rows)
     cap_monthly = pl.concat([pl.DataFrame({"token": tok, "date": w.grids[tok].frame["date"],
                                            "capacity": w.capacity[tok],
@@ -556,7 +596,7 @@ def main() -> int:
         pl.all().mean()).sort("token", "date")
     beyond = beyond_window(w, inputs)
     if beyond.height:
-        regs = ("A", "B", "C_maint", "C_prog", "C_prog_p0")
+        regs = ("A", "B", "C_maint", "C_prog", "C_prog_p0", "C_prog_relief")
         bd_on = (ev_m.filter((pl.col("kind") == "liquidation") & pl.col("label").is_in([f"{r}|max" for r in regs]))
                  .group_by("account", "date").agg(
             *[pl.col("bad_debt").filter(pl.col("label") == f"{r}|max").sum().alias(f"bad_debt_{r}") for r in regs]))
@@ -578,7 +618,9 @@ def main() -> int:
             "oos": [desc["oos_first"], desc["oos_last"]], "burn_in": [str(RN.BURN_IN_FIRST), "2015-12-31"],
             "recalibration": "every 1 January, expanding window, data strictly before that date",
             "flat_spread": RN.FLAT_SPREAD, "flat_class": flat_c, "flat_asset": flat_a,
-            "flat_table_class": flat_table, "c_prog_hedge_relief": relief, "v0_usd": RN.V_REF,
+            "flat_table_class": flat_table, "flat_relief_class": flat_r, "c_prog_hedge_relief": relief,
+            "c_prog_relief_hedge_relief": relief_old, "carry_floor_experiment": CARRY_FLOOR,
+            "prog_cfg": PROG, "prog_relief_cfg": PROG_RELIEF, "v0_usd": RN.V_REF,
             "rate": SimConfig(regime="A", behaviour="max").rate, "p_miss_headline": P_MISS_HEADLINE,
             "pool_mult": POOL_MULT, "pool_ceiling": POOL_CEILING,
             "pool_grid": [[m, c] for m, c in POOL_GRID],
@@ -629,6 +671,7 @@ def summary_md(head: pl.DataFrame, boot: pl.DataFrame, diff: pl.DataFrame, worst
 
     hcols = ["regime", "behaviour", "bad_debt_events", "bad_debt_usd", "worst_usd", "bad_debt_per_loan_year",
              "utilisation", "liquidations", "pre_dark_sales", "seized_usd_per_year", "hedges", "hedge_shrinks",
+             "hedged_closes",
              "hedges_full_not_enough", "hedges_margin_limited", "borrows_capped", "hedge_cost_per_loan_year",
              "hedge_cost_ex_settle_per_loan_year", "margin_over_loans_peak", "margin_over_loans_avg_time",
              "shorts_liquidated", "keeper_misses", "lender_net_return"]
@@ -642,10 +685,13 @@ def summary_md(head: pl.DataFrame, boot: pl.DataFrame, diff: pl.DataFrame, worst
         f"Out of sample {meta['oos'][0]} to {meta['oos'][1]}; burn-in {meta['burn_in'][0]} to {meta['burn_in'][1]};"
         f" {meta['recalibration']}. Seed {meta['seed']}. Book: the eight single-asset accounts (monthly cohorts of"
         f" ${meta['v0_usd']:,.0f}); pairs apart. A: flat initial weight, maintenance + {meta['flat_spread']:.0%},"
-        f" matched to C_prog's capacity (hedge relief included): {meta['flat_class']['NVDAx']:.4f} (single names),"
-        f" {meta['flat_class']['SPYx']:.4f} (ETFs). C_maint = the first spec's rule C; C_prog = the program's rules,"
+        f" matched to C_prog's borrowing capacity: {meta['flat_class']['NVDAx']:.4f} (single names),"
+        f" {meta['flat_class']['SPYx']:.4f} (ETFs); A_relief matched to C_prog_relief's"
+        f" ({meta['flat_relief_class']['NVDAx']:.4f}, {meta['flat_relief_class']['SPYx']:.4f}). C_maint = the first"
+        f" spec's rule C; C_prog = the program's rules with no new credit from a keeper's hedge (rule of 3 Dec);"
+        f" C_prog_relief = the superseded run that borrowed against it; C_prog_floor50 = an owner's 50% carry floor;"
         f" pool deposits {meta['pool_mult']} x the book's collateral, borrowing ceiling {meta['pool_ceiling']:.0%};"
-        f" both with a {meta['p_miss_headline']:.0%} keeper miss (the _p0 rows: none).", "",
+        f" all with a {meta['p_miss_headline']:.0%} keeper miss (the _p0 rows: none).", "",
         "## Headline (single-asset book)", "", RP.md_table(hv), "",
         "## Bad debt per loan-year, year block bootstrap (95%)", "",
         RP.md_table(pct(boot, ["bad_debt_per_loan_year", "ci95_lo", "ci95_hi"], 4)), "",
@@ -654,8 +700,10 @@ def summary_md(head: pl.DataFrame, boot: pl.DataFrame, diff: pl.DataFrame, worst
         RP.md_table(pct(weekend, ["share_hedged_at_limit", "hedged_frac_mean_when_hedged",
                                   "hedged_frac_median_when_hedged", "weekday_init_over_v_median",
                                   "next_maint_over_v_median", "next_init_over_v_median", "headroom_over_v_median",
-                                  "cushion_to_bad_debt_median", "worst_gap", "run_share_hedged",
-                                  "run_hedged_frac_mean", "run_trading_debt_over_v_median"], 2)), "",
+                                  "cushion_to_bad_debt_median", "worst_gap"]
+                        + [f"{t}_{c}" for t in ("C_prog", "C_prog_relief")
+                           for c in ("share_hedged_before", "hedged_frac_before", "trading_debt_over_v_before",
+                                     "share_hedged_after", "hedged_frac_after")], 2)), "",
         "## C_prog's pool", "", RP.md_table(pools) if pools.height else "none", "",
         "## Worst ten bad-debt events per regime (single-asset book)", "",
         RP.md_table(worst.select("label", "date", "account", "phase", "reason", "bad_debt_usd",

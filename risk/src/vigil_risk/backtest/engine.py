@@ -184,6 +184,10 @@ class SimConfig:
     pool_ceiling: float = 0.5          # ordinary borrowing stops at this utilisation (spec 4.7, launch value)
     liquidator_first: bool = False     # in OPEN a liquidator acts before the keeper's hedge (sensitivity)
     shrink_policy: str = "reopen"      # the keeper calls rebalance at reopenings ("reopen") or at every check
+    borrow_measure: str = "full"       # "floor": an owner action is judged on the borrowing measure, where a short
+                                       # earns the hedged weight only up to the owner's floor (rule of 3 Dec);
+                                       # "full": the superseded run, full hedge relief also for borrowing
+    carry_floor: float = 0.0           # the owner's floor, share of each position's value (set_hedge_floor)
 
     def __post_init__(self) -> None:
         if self.regime not in REGIMES or self.behaviour not in BEHAVIOURS:
@@ -194,6 +198,8 @@ class SimConfig:
         if self.shrink_policy not in ("reopen", "every") or not 0.0 < self.pool_ceiling <= 1.0 \
                 or (self.pool_mult is not None and self.pool_mult <= 0):
             raise BacktestError("shrink_policy, pool_ceiling or pool_mult out of range")
+        if self.borrow_measure not in ("full", "floor") or not 0.0 <= self.carry_floor <= 1.0:
+            raise BacktestError("borrow_measure or carry_floor out of range")
 
 
 # ===================================================================================================== account

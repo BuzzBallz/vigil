@@ -20,10 +20,14 @@ Four regimes on the same history and the same borrowers (design: `docs/backtest.
   is liquidated before the dark period.
 - **C_maint (first spec)**: before a dark period whose weights fall, the keeper hedges to the next row's
   maintenance level; released at the reopen.
-- **C_prog (the headline)**: the rules the on-chain program applies (`vigil_risk.backtest.program`): grow when
+- **C_prog (the headline)**: the rules the on-chain program ships (`vigil_risk.backtest.program`): grow when
   below maintenance under the applicable rows, target the initial level after the trade's cost, shrink only with a
   rebuild buffer, margin from a pool of finite cash under a 50% borrowing ceiling, liquidation only in `OPEN`, at
-  most to the initial level, with the short trimmed in the same step.
+  most to the initial level, with the short trimmed in the same step; and, since 3 Dec, **a keeper's hedge gives
+  no new borrowing power** (borrowing is judged on a measure where a short earns the hedged weight only up to the
+  owner's floor, zero here), so the hedge goes at the first check where the debt no longer needs it.
+- **C_prog_relief (superseded)**: the run of 3 Dec in which the borrower could borrow against the keeper's hedge.
+- **C_prog_floor50 (separate experiment)**: an owner who sets a 50% carry floor on purpose.
 
 Out of sample only (2016-01-04 to 2026-11-30, recalibrated every 1 January on an expanding window with the
 calibration's own functions, sigma known at the time). This notebook computes nothing new: it reads
@@ -40,8 +44,10 @@ B, FIG = RISK_ROOT / "out" / "backtest", RISK_ROOT / "figures"; FIG.mkdir(exist_
 rd = lambda n: pl.read_csv(B / n, try_parse_dates=True)
 meta = json.loads((B / "inputs.json").read_text())
 head, boot, diff = rd("headline.csv"), rd("bootstrap.csv"), rd("bootstrap_differences.csv")
-COL = {"A": "#eb6834", "A_asset": "#b65a2e", "B": "#2a78d6", "C_maint": "#8f9a3a", "C_maint_p0": "#6b7330",
-       "C_prog": "#1baf7a", "C_prog_p0": "#0d7a54", "C_prog_keeper_missed": "#8a5cd6",
+COL = {"A": "#eb6834", "A_asset": "#b65a2e", "A_table": "#d99a6c", "A_relief": "#a14a1f", "B": "#2a78d6",
+       "C_maint": "#8f9a3a", "C_maint_p0": "#6b7330", "C_prog": "#1baf7a", "C_prog_p0": "#0d7a54",
+       "C_prog_relief": "#9ab8ad", "C_prog_relief_p0": "#7a9a8f", "C_prog_floor50": "#c2a400",
+       "C_prog_keeper_missed": "#8a5cd6",
        "ink": "#0b0b0b", "ink2": "#52514e", "grid": "#e4e3df", "surface": "#fcfcfb"}
 plt.rcParams.update({"figure.facecolor": COL["surface"], "axes.facecolor": COL["surface"], "axes.edgecolor": COL["ink2"],
                      "axes.labelcolor": COL["ink"], "xtick.color": COL["ink2"], "ytick.color": COL["ink2"],
@@ -49,7 +55,8 @@ plt.rcParams.update({"figure.facecolor": COL["surface"], "axes.facecolor": COL["
                      "axes.spines.right": False, "font.size": 9, "lines.linewidth": 2, "savefig.dpi": 160})
 def save(fig, name): fig.savefig(FIG / name, bbox_inches="tight", metadata={"Software": None})
 print("out of sample", meta["oos"], "| burn-in", meta["burn_in"], "|", meta["recalibration"])
-print("A's flat weight, matched to C_prog's capacity (hedge relief included):", {k: meta["flat_class"][k] for k in ("NVDAx", "SPYx")})
+print("A's flat weight, matched to C_prog's borrowing capacity:", {k: meta["flat_class"][k] for k in ("NVDAx", "SPYx")})
+print("  A_relief, matched to the superseded C_prog_relief (hedge relief included):", {k: meta["flat_relief_class"][k] for k in ("NVDAx", "SPYx")})
 print("  matched to the weight table alone (the first receipt):", {k: meta["flat_table_class"][k] for k in ("NVDAx", "SPYx")})
 print("C_prog pool: deposits", meta["pool_mult"], "x the book's collateral, borrowing ceiling", meta["pool_ceiling"])
 print("seed", meta["seed"], "| runs", meta["runs"], "| keeper miss in the headline", meta["p_miss_headline"])"""),
@@ -76,8 +83,8 @@ save(fig, "20_oos_z_by_year.png")"""),
 ("md", """## 2. Weights over time and the equal-capacity match
 
 Capacity = initial credit per dollar of collateral at $50,000, weighted by the hours the program's clock spends on
-each row (weekday, `WEEKEND`, `EVENT`), plus, for C_prog, the hedge relief its max borrower drew on (the shorts'
-initial credit above the unhedged weights, per dollar, time-weighted). A's flat weight equals that average."""),
+each row (weekday, `WEEKEND`, `EVENT`), plus the hedge relief the max borrower could borrow against (zero under
+the rule of 3 Dec; the shorts' relief in the superseded C_prog_relief). A's flat weight equals that average."""),
 ("code", """cap, capm = rd("capacity.csv"), rd("capacity_monthly.csv")
 print(cap)
 fig, ax = plt.subplots(1, 2, figsize=(11, 3.2), sharey=True)
@@ -92,17 +99,19 @@ for a, tok in zip(ax, ("NVDAx", "SPYx")):
     a.set_title(f"{tok}: tier-0 weights, monthly mean"); a.set_ylim(0, 1)
 ax[0].legend(fontsize=7); fig.suptitle("21  Session-aware weights out of sample, and the flat weight of A", x=0.01, ha="left")
 save(fig, "21_weights_over_time.png")"""),
-("md", """## 3. Headline: four regimes at equal capacity (single-asset book)
+("md", """## 3. Headline at equal capacity (single-asset book)
 
-`C_maint` and `C_prog` with a 1% keeper miss at each protective check; the `_p0` rows never miss. Rates are per
+`C_maint`, `C_prog`, `C_prog_relief` and `C_prog_floor50` with a 1% keeper miss at each protective check; the `_p0`
+rows never miss. `hedged_closes` = closes at which the max borrower holds a short. Rates are per
 year of trading loans outstanding. `utilisation` = average trading debt over collateral.
 `hedge_cost_ex_settle` leaves out the closing legs forced by the end of each monthly cohort (a C_prog hedge that
 would otherwise stay open)."""),
 ("code", """cols = ["regime", "behaviour", "bad_debt_events", "bad_debt_usd", "worst_usd", "bad_debt_per_loan_year", "utilisation",
-        "liquidations", "pre_dark_sales", "seized_usd_per_year", "hedges", "hedge_shrinks", "hedges_full_not_enough",
+        "liquidations", "pre_dark_sales", "seized_usd_per_year", "hedges", "hedge_shrinks", "hedged_closes", "hedges_full_not_enough",
         "borrows_capped", "hedge_cost_per_loan_year", "hedge_cost_ex_settle_per_loan_year",
         "margin_over_loans_peak", "margin_over_loans_avg_time", "shorts_liquidated", "keeper_misses", "lender_net_return"]
-core = ["A", "A_asset", "B", "C_maint", "C_maint_p0", "C_prog", "C_prog_p0"]
+core = ["A", "A_asset", "A_table", "A_relief", "B", "C_maint", "C_maint_p0", "C_prog", "C_prog_p0", "C_prog_relief",
+        "C_prog_relief_p0", "C_prog_floor50"]
 print(head.filter(pl.col("regime").is_in(core)).select(cols).sort("behaviour", "regime"))
 print(boot)
 print(diff)
@@ -113,7 +122,7 @@ for r in diff.iter_rows(named=True):
 fig, ax = plt.subplots(figsize=(6.4, 3.8))
 ax.plot(grid["utilisation"] * 100, grid["bad_debt_per_loan_year"] * 100, "o-", color=COL["A"], lw=1.2, ms=3,
         label="A, flat grid 40% to 90%")
-for lab in ("A", "B", "C_maint", "C_prog", "C_prog_p0"):
+for lab in ("A", "A_relief", "B", "C_maint", "C_prog", "C_prog_relief", "C_prog_floor50"):
     r = head.filter((pl.col("regime") == lab) & (pl.col("behaviour") == "max")).row(0, named=True)
     b = boot.filter(pl.col("label") == f"{lab}|max").row(0, named=True)
     ax.errorbar(r["utilisation"] * 100, r["bad_debt_per_loan_year"] * 100,
@@ -123,14 +132,14 @@ ax.set_xlabel("utilisation: trading debt / collateral, %"); ax.set_ylabel("bad d
 ax.set_ylim(bottom=-0.05); ax.legend(fontsize=7)
 ax.set_title("22  Max borrower: bad debt against how much is lent", loc="left")
 save(fig, "22_flat_frontier.png")"""),
-("code", """labs = ("A", "B", "C_maint", "C_prog")
+("code", """labs = ("A", "B", "C_maint", "C_prog", "C_prog_relief")
 yr = rd("yearly.csv").filter(pl.col("label").is_in([f"{r}|max" for r in labs]))
 fig, ax = plt.subplots(figsize=(8, 3.2))
 yrs = sorted(yr["year"].unique().to_list())
 for k, lab in enumerate(labs):
     d = {r["year"]: r for r in yr.filter(pl.col("label") == f"{lab}|max").iter_rows(named=True)}
-    ax.bar(np.array(yrs) + (k - 1.5) * 0.2, [100 * d[y]["bad_debt_usd"] / d[y]["loan_years"] if y in d and d[y]["loan_years"] else 0 for y in yrs],
-           width=0.2, color=COL[lab], label=lab)
+    ax.bar(np.array(yrs) + (k - 2) * 0.16, [100 * d[y]["bad_debt_usd"] / d[y]["loan_years"] if y in d and d[y]["loan_years"] else 0 for y in yrs],
+           width=0.16, color=COL[lab], label=lab)
 ax.set_ylabel("bad debt, % of loans"); ax.legend(fontsize=7)
 ax.set_title("23  Bad debt by year, max borrower (the blocks of the bootstrap)", loc="left")
 save(fig, "23_bad_debt_by_year.png")"""),
@@ -139,14 +148,14 @@ save(fig, "23_bad_debt_by_year.png")"""),
 For every close before a weekend, a holiday or an earnings night: an account whose debt is exactly the weekday
 initial limit at that close (no hedge, $50,000). Is it below maintenance under the next row (the program's trigger)
 and, if so, what hedge restores the initial level? `gaps_beyond_cushion` counts the intervals whose gap was larger
-than `1 - debt / value` (an unhedged borrower at the limit under water). The `run_*` columns are the same closes in
-the C_prog max-borrower runs (accounts that drifted, and hedges carried from earlier days)."""),
+than `1 - debt / value` (an unhedged borrower at the limit under water). The `C_prog_*` and `C_prog_relief_*`
+columns are the max-borrower runs at the same closes (`_before`) and at the close of the reopening day (`_after`)."""),
 ("code", """wq = rd("weekend_question.csv")
 print(wq.select("kind", "token", "checks", "share_hedged_at_limit", "hedged_frac_mean_when_hedged", "full_not_enough",
                 "weekday_init_over_v_median", "next_maint_over_v_median", "next_init_over_v_median", "headroom_over_v_median",
                 "cushion_to_bad_debt_median", "worst_gap", "gaps_beyond_cushion", "gaps_beyond_next_maint"))
-print(wq.select("kind", "token", "run_closes", "run_share_hedged", "run_hedged_frac_mean", "run_hedges_grown_at_that_close",
-                "run_trading_debt_over_v_median"))
+print(wq.select("kind", "token", *[f"{t}_{c}" for t in ("C_prog", "C_prog_relief") for c in ("share_hedged_before",
+      "hedged_frac_before", "hedges_grown_before", "trading_debt_over_v_before", "share_hedged_after", "hedged_frac_after")]))
 fig, ax = plt.subplots(1, 2, figsize=(11, 3.4))
 toks = wq["token"].unique(maintain_order=True).to_list()
 for k, kind in enumerate(("weekend/holiday", "earnings")):
@@ -154,13 +163,19 @@ for k, kind in enumerate(("weekend/holiday", "earnings")):
     x = np.arange(len(toks)) + (k - 0.5) * 0.38
     ax[0].bar(x, [100 * (d[t]["share_hedged_at_limit"] if t in d else np.nan) for t in toks], 0.38,
               color=["#eb6834", "#8a5cd6"][k], label=kind)
-    ax[1].bar(x, [100 * (d[t]["headroom_over_v_median"] if t in d else np.nan) for t in toks], 0.38,
-              color=["#eb6834", "#8a5cd6"][k], label=kind)
+
 for a in ax: a.set_xticks(range(len(toks))); a.set_xticklabels(toks, rotation=25, fontsize=7)
 ax[0].set_ylabel("% of pre-dark checks hedged"); ax[0].legend(fontsize=7)
 ax[0].set_title("28  At the weekday limit: hedged before the dark?", loc="left")
-ax[1].axhline(0, color=COL["ink2"], lw=0.8); ax[1].set_ylabel("median (next-row maint. credit - debt) / value, %")
-ax[1].set_title("headroom above the trigger (< 0: hedged)", loc="left")
+d = {r["token"]: r for r in wq.filter(pl.col("kind") == "weekend/holiday").iter_rows(named=True)}
+x = np.arange(len(toks))
+for j, (col, lab) in enumerate((("C_prog_share_hedged_before", "C_prog, Friday close"), ("C_prog_share_hedged_after", "C_prog, Monday close"),
+                                ("C_prog_relief_share_hedged_before", "C_prog_relief, Friday close"),
+                                ("C_prog_relief_share_hedged_after", "C_prog_relief, Monday close"))):
+    ax[1].bar(x + (j - 1.5) * 0.2, [100 * (d[t][col] or 0.0) for t in toks], 0.2,
+              color=[COL["C_prog"], COL["C_prog_p0"], COL["C_prog_relief"], COL["C_prog_relief_p0"]][j], label=lab)
+ax[1].legend(fontsize=6); ax[1].set_ylabel("% of closes with a short, max borrower")
+ax[1].set_title("around weekends, in the runs", loc="left")
 save(fig, "28_weekend.png")"""),
 ("md", "## 5. The worst events, per regime"),
 ("code", """print(rd("worst_events.csv").select("label", "date", "account", "phase", "reason", "bad_debt_usd", "bad_debt_over_account_loan",
@@ -178,14 +193,14 @@ for name in ep["episode"].unique(maintain_order=True).to_list():
 ("code", """agg = (ep.group_by("episode", "label", maintain_order=True)
        .agg(pl.col("bad_debt_usd").sum(), pl.col("collateral_after_open_close_usd").sum(), pl.len().alias("n")))
 names = agg["episode"].unique(maintain_order=True).to_list()
-labs = ["A", "B", "C_maint", "C_prog", "C_prog_keeper_missed"]
+labs = ["A", "B", "C_maint", "C_prog", "C_prog_relief", "C_prog_keeper_missed"]
 fig, ax = plt.subplots(1, 2, figsize=(12, 3.6))
 for k, lab in enumerate(labs):
     d = {r["episode"]: r for r in agg.filter(pl.col("label") == lab).iter_rows(named=True)}
-    x = np.arange(len(names)) + (k - 2) * 0.16
-    ax[0].bar(x, [d[n]["bad_debt_usd"] if n in d else 0.0 for n in names], width=0.16, color=COL[lab], label=lab)
+    x = np.arange(len(names)) + (k - 2.5) * 0.14
+    ax[0].bar(x, [d[n]["bad_debt_usd"] if n in d else 0.0 for n in names], width=0.14, color=COL[lab], label=lab)
     ax[1].bar(x, [d[n]["collateral_after_open_close_usd"] / (50_000 * d[n]["n"]) * 100 if n in d else np.nan for n in names],
-              width=0.16, color=COL[lab])
+              width=0.14, color=COL[lab])
 for a in ax:
     a.set_xticks(range(len(names))); a.set_xticklabels([n.split(":")[0][:28] for n in names], rotation=25, ha="right", fontsize=7)
 ax[0].set_ylabel("bad debt, USD"); ax[1].set_ylabel("collateral kept after the event, % of $50k")
@@ -198,7 +213,7 @@ base case [A]) + interest on the hedge margin, as an annual percentage of the tr
 USDC: `margin_over_loans_*` is the margin outstanding over the trading loans of the book, per close. C_prog's pool:
 lenders' deposits of 2 x the book's collateral at each monthly cohort [A], ordinary borrowing stops at 50%
 utilisation, the margin may use any cash that exists."""),
-("code", """print(head.filter(pl.col("regime").is_in(["C_maint", "C_maint_p0", "C_prog", "C_prog_p0"])).select("regime", "behaviour", "hedges",
+("code", """print(head.filter(pl.col("regime").is_in(["C_maint", "C_maint_p0", "C_prog", "C_prog_p0", "C_prog_relief", "C_prog_floor50"])).select("regime", "behaviour", "hedges",
       "hedge_shrinks", "mean_hedge_notional", "hedge_open_cost", "hedge_close_cost", "hedge_close_cost_settle", "funding_usd",
       "margin_interest_usd", "hedge_cost_per_loan_year", "hedge_cost_ex_settle_per_loan_year", "margin_topups",
       "hedges_margin_limited", "hedges_refused", "borrows_capped", "hedged_closes", "hedge_relief_per_dollar",
@@ -255,7 +270,7 @@ print(rd("intraday_summary.csv"))"""),
   hedges, see the intraday experiment, but it also makes Phoenix liquidate weekday shorts that the program would
   top up overnight); liquidation at the open or the close price, not at the breach; the weekend PRE window is
   evaluated at the close price.
-- C_prog leaves out the trading account's cash and its sweep, the carry floor, open-interest caps, Phoenix
+- C_prog leaves out the trading account's cash and its sweep, the pool check of raising a carry floor, open-interest caps, Phoenix
   refusing an order, and the 50-cent withdrawal fee; its lot is $1 of notional, its trade cost the modelled leg
   (the program uses a worst-case allowance).
 - Universe of eight tokens whose underlyings exist today (survivorship); pooled samples are also today's names.

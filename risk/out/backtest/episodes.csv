@@ -1,107 +1,128 @@
 label,account,trading_debt_over_collateral_after_prev_close,hedge_margin_over_collateral,prev_close_action,sold_at_prev_close_usd,hedge_frac,gap,open_outcome,seized_at_open_usd,bad_debt_usd,short_liquidated,collateral_after_open_close_usd,episode,day
-A,NVDAx,0.835806537112,0.0,none,0.0,0.0,-0.118045194121,liquidation,29314.6858419,0.0,false,6177.28055105,weekend 2020-03-13 to 16,2020-03-16
+A,NVDAx,0.810157143783,0.0,none,0.0,0.0,-0.118045194121,liquidation,23169.3312452,0.0,false,11112.4264405,weekend 2020-03-13 to 16,2020-03-16
 B,NVDAx,0.822082197547,0.0,none,0.0,0.0,-0.118045194121,liquidation,26655.1205797,0.0,false,8995.62754262,weekend 2020-03-13 to 16,2020-03-16
 C_maint,NVDAx,0.822082197547,0.0,none,0.0,0.0,-0.118045194121,liquidation,26655.1205797,0.0,false,8995.62754262,weekend 2020-03-13 to 16,2020-03-16
 C_prog,NVDAx,0.822082197547,0.0,none,0.0,0.0,-0.118045194121,hedge,0.0,0.0,false,42603.0369625,weekend 2020-03-13 to 16,2020-03-16
+C_prog_relief,NVDAx,0.822082197547,0.0,none,0.0,0.0,-0.118045194121,hedge,0.0,0.0,false,42603.0369625,weekend 2020-03-13 to 16,2020-03-16
 C_prog_keeper_missed,NVDAx,0.822082197547,0.0,none,0.0,0.0,-0.118045194121,"keeper_miss,liquidation",26655.1205797,0.0,false,8995.62754262,weekend 2020-03-13 to 16,2020-03-16
-A,TSLAx,0.8733,0.0,liquidation:maintenance,32111.9207002,0.0,-0.141085245837,liquidation,11872.3768123,402.315604757,false,0.0,weekend 2020-03-13 to 16,2020-03-16
+A,TSLAx,0.8465,0.0,liquidation:maintenance,25053.6539027,0.0,-0.141085245837,liquidation,17934.8263034,47.5944448089,false,0.0,weekend 2020-03-13 to 16,2020-03-16
 B,TSLAx,0.69762288443,0.0,liquidation:pre_dark,26809.7679027,0.0,-0.141085245837,none,0.0,0.0,false,15571.738001,weekend 2020-03-13 to 16,2020-03-16
 C_maint,TSLAx,0.864688649296,0.00896113711206,hedge,0.0,0.0373278489265,-0.141085245837,"hedge_release,liquidation",39453.7792862,703.011387714,false,0.0,weekend 2020-03-13 to 16,2020-03-16
 C_prog,TSLAx,0.864688649296,0.178403857571,hedge:maintenance,0.0,0.743145893209,-0.141085245837,"hedge_shrink,margin_return",0.0,0.0,false,37400.8391116,weekend 2020-03-13 to 16,2020-03-16
+C_prog_relief,TSLAx,0.864688649296,0.178403857571,hedge:maintenance,0.0,0.743145893209,-0.141085245837,"hedge_shrink,margin_return",0.0,0.0,false,37400.8391116,weekend 2020-03-13 to 16,2020-03-16
 C_prog_keeper_missed,TSLAx,0.864688649296,0.0,keeper_miss,0.0,0.0,-0.141085245837,"keeper_miss,liquidation",39453.7792862,941.010210979,false,0.0,weekend 2020-03-13 to 16,2020-03-16
-A,AAPLx,0.832206528678,0.0,none,0.0,0.0,-0.129582343829,liquidation,38709.8376068,0.0,false,6967.53958188,weekend 2020-03-13 to 16,2020-03-16
+A,AAPLx,0.806667613106,0.0,none,0.0,0.0,-0.129582343829,liquidation,29515.6819875,0.0,false,16171.5756321,weekend 2020-03-13 to 16,2020-03-16
 B,AAPLx,0.810365038197,0.0,none,0.0,0.0,-0.129582343829,liquidation,31440.5216136,0.0,false,14244.6674914,weekend 2020-03-13 to 16,2020-03-16
 C_maint,AAPLx,0.810365038197,0.0,none,0.0,0.0,-0.129582343829,liquidation,31440.5216136,0.0,false,14244.6674914,weekend 2020-03-13 to 16,2020-03-16
 C_prog,AAPLx,0.810365038197,0.0,none,0.0,0.0,-0.129582343829,hedge,0.0,0.0,false,45718.9764279,weekend 2020-03-13 to 16,2020-03-16
+C_prog_relief,AAPLx,0.810365038197,0.0,none,0.0,0.0,-0.129582343829,hedge,0.0,0.0,false,45718.9764279,weekend 2020-03-13 to 16,2020-03-16
 C_prog_keeper_missed,AAPLx,0.810365038197,0.0,none,0.0,0.0,-0.129582343829,"keeper_miss,liquidation",31440.5216136,0.0,false,14244.6674914,weekend 2020-03-13 to 16,2020-03-16
-A,GOOGLx,0.845049910887,0.0,none,0.0,0.0,-0.102662531541,liquidation,30274.3051154,0.0,false,15847.1588794,weekend 2020-03-13 to 16,2020-03-16
+A,GOOGLx,0.819116855108,0.0,none,0.0,0.0,-0.102662531541,liquidation,23433.3036377,0.0,false,22583.8765059,weekend 2020-03-13 to 16,2020-03-16
 B,GOOGLx,0.845243441154,0.0,none,0.0,0.0,-0.102662531541,liquidation,31198.313288,0.0,false,14937.2362367,weekend 2020-03-13 to 16,2020-03-16
 C_maint,GOOGLx,0.845243441154,0.0,none,0.0,0.0,-0.102662531541,liquidation,31198.313288,0.0,false,14937.2362367,weekend 2020-03-13 to 16,2020-03-16
 C_prog,GOOGLx,0.845243441154,0.0,none,0.0,0.0,-0.102662531541,hedge,0.0,0.0,false,45659.9641487,weekend 2020-03-13 to 16,2020-03-16
+C_prog_relief,GOOGLx,0.845243441154,0.0,none,0.0,0.0,-0.102662531541,hedge,0.0,0.0,false,45659.9641487,weekend 2020-03-13 to 16,2020-03-16
 C_prog_keeper_missed,GOOGLx,0.845243441154,0.0,none,0.0,0.0,-0.102662531541,"keeper_miss,liquidation",31198.313288,0.0,false,14937.2362367,weekend 2020-03-13 to 16,2020-03-16
-A,METAx,0.838681870788,0.0,none,0.0,0.0,-0.105473288606,liquidation,29403.8924133,0.0,false,16457.3774338,weekend 2020-03-13 to 16,2020-03-16
+A,METAx,0.81294423866,0.0,none,0.0,0.0,-0.105473288606,liquidation,22628.6614487,0.0,false,22951.9374939,weekend 2020-03-13 to 16,2020-03-16
 B,METAx,0.831536796794,0.0,none,0.0,0.0,-0.105473288606,liquidation,28319.9693483,0.0,false,17496.3978721,weekend 2020-03-13 to 16,2020-03-16
 C_maint,METAx,0.831536796794,0.0,none,0.0,0.0,-0.105473288606,liquidation,28319.9693483,0.0,false,17496.3978721,weekend 2020-03-13 to 16,2020-03-16
 C_prog,METAx,0.831536796794,0.0,none,0.0,0.0,-0.105473288606,hedge,0.0,0.0,false,44643.1833904,weekend 2020-03-13 to 16,2020-03-16
+C_prog_relief,METAx,0.831536796794,0.0,none,0.0,0.0,-0.105473288606,hedge,0.0,0.0,false,44643.1833904,weekend 2020-03-13 to 16,2020-03-16
 C_prog_keeper_missed,METAx,0.831536796794,0.0,none,0.0,0.0,-0.105473288606,"keeper_miss,liquidation",28319.9693483,0.0,false,17496.3978721,weekend 2020-03-13 to 16,2020-03-16
-A,MU-BP,0.844454043175,0.0,none,0.0,0.0,-0.131193370182,liquidation,39817.338577,0.0,false,1653.76839068,weekend 2020-03-13 to 16,2020-03-16
+A,MU-BP,0.8185392735,0.0,none,0.0,0.0,-0.131193370182,liquidation,31165.0763726,0.0,false,6246.73973919,weekend 2020-03-13 to 16,2020-03-16
 B,MU-BP,0.824708535833,0.0,none,0.0,0.0,-0.131193370182,liquidation,33372.060789,0.0,false,5199.01294402,weekend 2020-03-13 to 16,2020-03-16
 C_maint,MU-BP,0.824708535833,0.0,none,0.0,0.0,-0.131193370182,liquidation,33372.060789,0.0,false,5199.01294402,weekend 2020-03-13 to 16,2020-03-16
 C_prog,MU-BP,0.824708535833,0.0,none,0.0,0.0,-0.131193370182,"hedge,hedge_trim,margin_return,liquidation",16790.5359701,0.0,false,25964.3441862,weekend 2020-03-13 to 16,2020-03-16
+C_prog_relief,MU-BP,0.824708535833,0.0,none,0.0,0.0,-0.131193370182,"hedge,hedge_trim,margin_return,liquidation",16790.5359701,0.0,false,25964.3441862,weekend 2020-03-13 to 16,2020-03-16
 C_prog_keeper_missed,MU-BP,0.824708535833,0.0,none,0.0,0.0,-0.131193370182,"keeper_miss,liquidation",33372.060789,0.0,false,5199.01294402,weekend 2020-03-13 to 16,2020-03-16
-A,SPYx,0.879571610948,0.0,none,0.0,0.0,-0.104485422112,liquidation,42997.0411122,0.0,false,2823.32825803,weekend 2020-03-13 to 16,2020-03-16
+A,SPYx,0.868337633242,0.0,none,0.0,0.0,-0.104485422112,liquidation,37553.1933998,0.0,false,8237.15588343,weekend 2020-03-13 to 16,2020-03-16
 B,SPYx,0.85751393994,0.0,none,0.0,0.0,-0.104485422112,liquidation,34086.7601837,0.0,false,11684.4734607,weekend 2020-03-13 to 16,2020-03-16
 C_maint,SPYx,0.85751393994,0.0,none,0.0,0.0,-0.104485422112,liquidation,34086.7601837,0.0,false,11684.4734607,weekend 2020-03-13 to 16,2020-03-16
 C_prog,SPYx,0.85751393994,0.0,none,0.0,0.0,-0.104485422112,"hedge,hedge_trim,margin_return,liquidation",17862.8143269,0.0,false,27818.9524015,weekend 2020-03-13 to 16,2020-03-16
+C_prog_relief,SPYx,0.85751393994,0.0,none,0.0,0.0,-0.104485422112,"hedge,hedge_trim,margin_return,liquidation",17862.8143269,0.0,false,27818.9524015,weekend 2020-03-13 to 16,2020-03-16
 C_prog_keeper_missed,SPYx,0.85751393994,0.0,none,0.0,0.0,-0.104485422112,"keeper_miss,liquidation",34086.7601837,0.0,false,11684.4734607,weekend 2020-03-13 to 16,2020-03-16
-A,QQQx,0.875729633991,0.0,none,0.0,0.0,-0.094572126379,liquidation,38138.8059916,0.0,false,8173.78087041,weekend 2020-03-13 to 16,2020-03-16
+A,QQQx,0.864544726404,0.0,none,0.0,0.0,-0.094572126379,liquidation,33054.7018713,0.0,false,13116.2952158,weekend 2020-03-13 to 16,2020-03-16
 B,QQQx,0.846532162186,0.0,none,0.0,0.0,-0.094572126379,liquidation,28063.4129922,0.0,false,17968.5791783,weekend 2020-03-13 to 16,2020-03-16
 C_maint,QQQx,0.846532162186,0.0,none,0.0,0.0,-0.094572126379,liquidation,28063.4129922,0.0,false,17968.5791783,weekend 2020-03-13 to 16,2020-03-16
 C_prog,QQQx,0.846532162186,0.0,none,0.0,0.0,-0.094572126379,hedge,0.0,0.0,false,45250.4400554,weekend 2020-03-13 to 16,2020-03-16
+C_prog_relief,QQQx,0.846532162186,0.0,none,0.0,0.0,-0.094572126379,hedge,0.0,0.0,false,45250.4400554,weekend 2020-03-13 to 16,2020-03-16
 C_prog_keeper_missed,QQQx,0.846532162186,0.0,none,0.0,0.0,-0.094572126379,"keeper_miss,liquidation",28063.4129922,0.0,false,17968.5791783,weekend 2020-03-13 to 16,2020-03-16
-A,METAx,0.885812133076,0.0,none,0.0,0.0,-0.245262688114,liquidation,37203.8308045,7347.48959643,false,0.0,largest earnings down gap: META 2022-10-27,2022-10-27
+A,METAx,0.858628158306,0.0,none,0.0,0.0,-0.245262688114,liquidation,37203.8308045,6007.04904848,false,0.0,largest earnings down gap: META 2022-10-27,2022-10-27
 B,METAx,0.51,0.0,liquidation:pre_dark,38413.264153,0.0,-0.245262688114,none,0.0,0.0,false,8208.5545173,largest earnings down gap: META 2022-10-27,2022-10-27
 C_maint,METAx,0.873579344429,0.359244361102,hedge,0.0,0.784265755941,-0.245262688114,hedge_release,0.0,0.0,false,37188.6421207,largest earnings down gap: META 2022-10-27,2022-10-27
 C_prog,METAx,0.873579344429,0.458057626009,hedge:maintenance,0.0,0.999984827109,-0.245262688114,"hedge_release,margin_return",0.0,0.0,false,37188.6421207,largest earnings down gap: META 2022-10-27,2022-10-27
+C_prog_relief,METAx,0.873579344429,0.458057626009,hedge:maintenance,0.0,0.999984827109,-0.245262688114,"hedge_release,margin_return",0.0,0.0,false,37188.6421207,largest earnings down gap: META 2022-10-27,2022-10-27
 C_prog_keeper_missed,METAx,0.873579344429,0.0,keeper_miss,0.0,0.0,-0.245262688114,"keeper_miss,liquidation",37203.8308045,6744.29134985,false,0.0,largest earnings down gap: META 2022-10-27,2022-10-27
-A,NVDAx,0.863920103091,0.0,none,0.0,0.0,0.261477460052,none,0.0,0.0,false,62859.9812864,largest earnings up gap: NVDA 2023-05-25,2023-05-25
+A,NVDAx,0.837407955189,0.0,none,0.0,0.0,0.261477460052,none,0.0,0.0,false,62859.9812864,largest earnings up gap: NVDA 2023-05-25,2023-05-25
 B,NVDAx,0.619063359587,0.0,liquidation:pre_dark,35930.0175764,0.0,0.261477460052,none,0.0,0.0,false,18173.9492498,largest earnings up gap: NVDA 2023-05-25,2023-05-25
 C_maint,NVDAx,0.883942710313,0.212050475889,hedge,0.0,0.607720000688,0.261477460052,hedge_release,0.0,0.0,false,62859.9812864,largest earnings up gap: NVDA 2023-05-25,2023-05-25
 C_prog,NVDAx,0.883942710313,0.306347403221,hedge:maintenance,0.0,0.877967584442,0.261477460052,"hedge_release,margin_return,borrow_capped",0.0,0.0,false,62859.9812864,largest earnings up gap: NVDA 2023-05-25,2023-05-25
+C_prog_relief,NVDAx,0.883942710313,0.306347403221,hedge:maintenance,0.0,0.877967584442,0.261477460052,"hedge_release,margin_return,borrow_capped",0.0,0.0,false,62859.9812864,largest earnings up gap: NVDA 2023-05-25,2023-05-25
 C_prog_keeper_missed,NVDAx,0.883942710313,0.0,keeper_miss,0.0,0.0,0.261477460052,borrow_capped,0.0,0.0,false,62859.9812864,largest earnings up gap: NVDA 2023-05-25,2023-05-25
-A,TSLAx,0.840920773653,0.0,none,0.0,0.0,-0.148976892959,liquidation,44189.5659297,245.90028843,false,0.0,largest single-name weekend/holiday down gap: TSLA 2020-09-08,2020-09-08
+A,TSLAx,0.815114433639,0.0,none,0.0,0.0,-0.148976892959,liquidation,36211.8001065,0.0,false,3838.31261017,largest single-name weekend/holiday down gap: TSLA 2020-09-08,2020-09-08
 B,TSLAx,0.785918604191,0.0,none,0.0,0.0,-0.148976892959,liquidation,28423.8496603,0.0,false,14623.5878271,largest single-name weekend/holiday down gap: TSLA 2020-09-08,2020-09-08
 C_maint,TSLAx,0.785918604191,0.0,none,0.0,0.0,-0.148976892959,liquidation,28423.8496603,0.0,false,14623.5878271,largest single-name weekend/holiday down gap: TSLA 2020-09-08,2020-09-08
 C_prog,TSLAx,0.785918604191,0.0,none,0.0,0.0,-0.148976892959,hedge,0.0,0.0,false,40988.3057244,largest single-name weekend/holiday down gap: TSLA 2020-09-08,2020-09-08
+C_prog_relief,TSLAx,0.785918604191,0.0,none,0.0,0.0,-0.148976892959,hedge,0.0,0.0,false,40988.3057244,largest single-name weekend/holiday down gap: TSLA 2020-09-08,2020-09-08
 C_prog_keeper_missed,TSLAx,0.785918604191,0.0,none,0.0,0.0,-0.148976892959,"keeper_miss,liquidation",28423.8496603,0.0,false,14623.5878271,largest single-name weekend/holiday down gap: TSLA 2020-09-08,2020-09-08
-A,NVDAx,0.844724645299,0.0,none,0.0,0.0,-0.14179173637,liquidation,41959.6082323,0.0,false,2621.32259331,largest Friday-to-Monday down gap: NVDA 2024-08-05,2024-08-05
+A,NVDAx,0.818801571334,0.0,none,0.0,0.0,-0.14179173637,liquidation,33163.4480852,0.0,false,12219.1314502,largest Friday-to-Monday down gap: NVDA 2024-08-05,2024-08-05
 B,NVDAx,0.829209492075,0.0,none,0.0,0.0,-0.14179173637,liquidation,36259.1249223,0.0,false,8841.32635479,largest Friday-to-Monday down gap: NVDA 2024-08-05,2024-08-05
 C_maint,NVDAx,0.829209492075,0.0,none,0.0,0.0,-0.14179173637,liquidation,36259.1249223,0.0,false,8841.32635479,largest Friday-to-Monday down gap: NVDA 2024-08-05,2024-08-05
 C_prog,NVDAx,0.829209492075,0.0,none,0.0,0.0,-0.14179173637,"hedge,hedge_trim,margin_return,liquidation",25424.1963769,0.0,false,20663.7092375,largest Friday-to-Monday down gap: NVDA 2024-08-05,2024-08-05
+C_prog_relief,NVDAx,0.829209492075,0.0,none,0.0,0.0,-0.14179173637,"hedge,hedge_trim,margin_return,liquidation",25424.1963769,0.0,false,20663.7092375,largest Friday-to-Monday down gap: NVDA 2024-08-05,2024-08-05
 C_prog_keeper_missed,NVDAx,0.829209492075,0.0,none,0.0,0.0,-0.14179173637,"keeper_miss,liquidation",36259.1249223,0.0,false,8841.32635479,largest Friday-to-Monday down gap: NVDA 2024-08-05,2024-08-05
-A,NVDAx,NaN,NaN,liquidation:maintenance,43732.5790978,0.0,0.330677885051,none,0.0,296.714500377,false,0.0,NVDA +33% open of 2026-11-23,2026-11-23
+A,NVDAx,0.8465,0.0,liquidation:maintenance,36545.9310357,0.0,0.330677885051,none,0.0,0.0,false,9449.18582103,NVDA +33% open of 2026-11-23,2026-11-23
 B,NVDAx,NaN,NaN,liquidation:maintenance,43732.5790978,0.0,0.330677885051,none,0.0,634.714500377,false,0.0,NVDA +33% open of 2026-11-23,2026-11-23
 C_maint,NVDAx,NaN,NaN,liquidation:maintenance,43732.5790978,0.0,0.330677885051,none,0.0,634.714500377,false,0.0,NVDA +33% open of 2026-11-23,2026-11-23
 C_prog,NVDAx,NaN,NaN,"hedge:maintenance,hedge_trim,margin_return,liquidation:maintenance",43732.5790978,0.999986758206,0.330677885051,none,0.0,862.472067982,false,0.0,NVDA +33% open of 2026-11-23,2026-11-23
+C_prog_relief,NVDAx,NaN,NaN,"hedge:maintenance,hedge_trim,margin_return,liquidation:maintenance",43732.5790978,0.999986758206,0.330677885051,none,0.0,862.472067982,false,0.0,NVDA +33% open of 2026-11-23,2026-11-23
 C_prog_keeper_missed,NVDAx,NaN,NaN,"keeper_miss,liquidation:maintenance",43732.5790978,0.0,0.330677885051,none,0.0,634.714500377,false,0.0,NVDA +33% open of 2026-11-23,2026-11-23
 C_carry_full_hedge (counterfactual),NVDAx,0.804946809134,0.138628183138,hedge,0.0,1.0,0.330677885051,short_liquidated,0.0,0.0,true,57500.6961184,NVDA +33% open of 2026-11-23: counterfactual full short placed at Friday's close,2026-11-23
-A,NVDAx,0.835806537112,0.0,none,0.0,0.0,-0.289564666695,liquidation,37115.2383373,6902.01363846,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+A,NVDAx,0.810157143783,0.0,none,0.0,0.0,-0.289564666695,liquidation,37115.2383373,5560.69156006,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 B,NVDAx,0.822082197547,0.0,none,0.0,0.0,-0.289564666695,liquidation,37115.2383373,6184.30622786,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_maint,NVDAx,0.822082197547,0.0,none,0.0,0.0,-0.289564666695,liquidation,37115.2383373,6184.30622786,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog,NVDAx,0.822082197547,0.0,none,0.0,0.0,-0.289564666695,"hedge,hedge_trim,margin_return,liquidation",37115.2383373,6369.56316616,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+C_prog_relief,NVDAx,0.822082197547,0.0,none,0.0,0.0,-0.289564666695,"hedge,hedge_trim,margin_return,liquidation",37115.2383373,6369.56316616,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog_keeper_missed,NVDAx,0.822082197547,0.0,none,0.0,0.0,-0.289564666695,"keeper_miss,liquidation",37115.2383373,6184.30622786,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
-A,TSLAx,0.8733,0.0,liquidation:maintenance,32111.9207002,0.0,-0.223465339438,liquidation,10733.6753191,1522.64371687,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+A,TSLAx,0.8465,0.0,liquidation:maintenance,25053.6539027,0.0,-0.223465339438,liquidation,16214.6641309,1740.00114747,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 B,TSLAx,0.69762288443,0.0,liquidation:pre_dark,26809.7679027,0.0,-0.223465339438,liquidation,8170.44049898,0.0,false,6332.92463556,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_maint,TSLAx,0.864688649296,0.00896113711206,hedge,0.0,0.0373278489265,-0.223465339438,"hedge_release,liquidation",35669.69476,4284.69440062,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog,TSLAx,0.864688649296,0.178403857571,hedge:maintenance,0.0,0.743145893209,-0.223465339438,margin_return,0.0,0.0,false,33813.6558529,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+C_prog_relief,TSLAx,0.864688649296,0.178403857571,hedge:maintenance,0.0,0.743145893209,-0.223465339438,margin_return,0.0,0.0,false,33813.6558529,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog_keeper_missed,TSLAx,0.864688649296,0.0,keeper_miss,0.0,0.0,-0.223465339438,"keeper_miss,liquidation",35669.69476,4664.03709619,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
-A,AAPLx,0.832206528678,0.0,none,0.0,0.0,-0.194373515744,liquidation,42270.3730658,2617.02135607,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+A,AAPLx,0.806667613106,0.0,none,0.0,0.0,-0.194373515744,liquidation,42270.3730658,1275.69927768,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 B,AAPLx,0.810365038197,0.0,none,0.0,0.0,-0.194373515744,liquidation,42270.3730658,1469.89068305,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_maint,AAPLx,0.810365038197,0.0,none,0.0,0.0,-0.194373515744,liquidation,42270.3730658,1469.89068305,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog,AAPLx,0.810365038197,0.0,none,0.0,0.0,-0.194373515744,"hedge,hedge_trim,margin_return,liquidation",42270.3730658,1708.29514552,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+C_prog_relief,AAPLx,0.810365038197,0.0,none,0.0,0.0,-0.194373515744,"hedge,hedge_trim,margin_return,liquidation",42270.3730658,1708.29514552,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog_keeper_missed,AAPLx,0.810365038197,0.0,none,0.0,0.0,-0.194373515744,"keeper_miss,liquidation",42270.3730658,1469.89068305,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
-A,GOOGLx,0.845049910887,0.0,none,0.0,0.0,-0.175490203077,liquidation,42603.6614155,1976.6073929,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+A,GOOGLx,0.819116855108,0.0,none,0.0,0.0,-0.175490203077,liquidation,42603.6614155,635.285314507,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 B,GOOGLx,0.845243441154,0.0,none,0.0,0.0,-0.175490203077,liquidation,42603.6614155,1986.61725916,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_maint,GOOGLx,0.845243441154,0.0,none,0.0,0.0,-0.175490203077,liquidation,42603.6614155,1986.61725916,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog,GOOGLx,0.845243441154,0.0,none,0.0,0.0,-0.175490203077,"hedge,hedge_trim,margin_return,liquidation",42603.6614155,2140.03115856,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+C_prog_relief,GOOGLx,0.845243441154,0.0,none,0.0,0.0,-0.175490203077,"hedge,hedge_trim,margin_return,liquidation",42603.6614155,2140.03115856,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog_keeper_missed,GOOGLx,0.845243441154,0.0,none,0.0,0.0,-0.175490203077,"keeper_miss,liquidation",42603.6614155,1986.61725916,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
-A,METAx,0.838681870788,0.0,none,0.0,0.0,-0.367894032171,liquidation,32909.8649281,11569.541041,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+A,METAx,0.81294423866,0.0,none,0.0,0.0,-0.367894032171,liquidation,32909.8649281,10228.2189626,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 B,METAx,0.831536796794,0.0,none,0.0,0.0,-0.367894032171,liquidation,32909.8649281,11197.1740162,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_maint,METAx,0.831536796794,0.0,none,0.0,0.0,-0.367894032171,liquidation,32909.8649281,11197.1740162,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog,METAx,0.831536796794,0.0,none,0.0,0.0,-0.367894032171,"hedge,hedge_trim,margin_return,liquidation",32909.8649281,11436.5975866,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+C_prog_relief,METAx,0.831536796794,0.0,none,0.0,0.0,-0.367894032171,"hedge,hedge_trim,margin_return,liquidation",32909.8649281,11436.5975866,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog_keeper_missed,METAx,0.831536796794,0.0,none,0.0,0.0,-0.367894032171,"keeper_miss,liquidation",32909.8649281,11197.1740162,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
-A,MU-BP,0.844454043175,0.0,none,0.0,0.0,-0.234179845662,liquidation,39599.0016383,4675.05820223,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+A,MU-BP,0.8185392735,0.0,none,0.0,0.0,-0.234179845662,liquidation,39599.0016383,3333.73612384,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 B,MU-BP,0.824708535833,0.0,none,0.0,0.0,-0.234179845662,liquidation,39599.0016383,3653.05085743,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_maint,MU-BP,0.824708535833,0.0,none,0.0,0.0,-0.234179845662,liquidation,39599.0016383,3653.05085743,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog,MU-BP,0.824708535833,0.0,none,0.0,0.0,-0.234179845662,"hedge,hedge_trim,margin_return,liquidation",39599.0016383,3864.33528245,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+C_prog_relief,MU-BP,0.824708535833,0.0,none,0.0,0.0,-0.234179845662,"hedge,hedge_trim,margin_return,liquidation",39599.0016383,3864.33528245,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog_keeper_missed,MU-BP,0.824708535833,0.0,none,0.0,0.0,-0.234179845662,"keeper_miss,liquidation",39599.0016383,3653.05085743,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
-A,SPYx,0.879571610948,0.0,none,0.0,0.0,-0.156728133168,liquidation,43162.0336221,2393.10437094,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+A,SPYx,0.868337633242,0.0,none,0.0,0.0,-0.156728133168,liquidation,43162.0336221,1817.53706118,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 B,SPYx,0.85751393994,0.0,none,0.0,0.0,-0.156728133168,liquidation,43162.0336221,1262.99047056,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_maint,SPYx,0.85751393994,0.0,none,0.0,0.0,-0.156728133168,liquidation,43162.0336221,1262.99047056,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog,SPYx,0.85751393994,0.0,none,0.0,0.0,-0.156728133168,"hedge,hedge_trim,margin_return,liquidation",43162.0336221,1436.88432131,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+C_prog_relief,SPYx,0.85751393994,0.0,none,0.0,0.0,-0.156728133168,"hedge,hedge_trim,margin_return,liquidation",43162.0336221,1436.88432131,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog_keeper_missed,SPYx,0.85751393994,0.0,none,0.0,0.0,-0.156728133168,"keeper_miss,liquidation",43162.0336221,1262.99047056,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
-A,QQQx,0.875729633991,0.0,none,0.0,0.0,-0.141858189569,liquidation,44115.8353059,1694.5444056,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+A,QQQx,0.864544726404,0.0,none,0.0,0.0,-0.141858189569,liquidation,44115.8353059,1118.97709584,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 B,QQQx,0.846532162186,0.0,none,0.0,0.0,-0.141858189569,liquidation,44115.8353059,192.063480472,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_maint,QQQx,0.846532162186,0.0,none,0.0,0.0,-0.141858189569,liquidation,44115.8353059,192.063480472,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog,QQQx,0.846532162186,0.0,none,0.0,0.0,-0.141858189569,"hedge,hedge_trim,margin_return,liquidation",44115.8353059,450.631360875,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
+C_prog_relief,QQQx,0.846532162186,0.0,none,0.0,0.0,-0.141858189569,"hedge,hedge_trim,margin_return,liquidation",44115.8353059,450.631360875,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16
 C_prog_keeper_missed,QQQx,0.846532162186,0.0,none,0.0,0.0,-0.141858189569,"keeper_miss,liquidation",44115.8353059,192.063480472,false,0.0,"synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16",2020-03-16

@@ -2,6 +2,314 @@
 
 Labels: **[E]** executed here, **[R]** read on a source, **[I]** inferred, **[A]** assumption, **[D]** decision.
 
+## 00. No new credit from a keeper's hedge (3 Dec 2026)
+
+### 00.1 What changed and why
+
+Section 0 found that the max borrower borrowed against the hedges the keeper placed to protect it (the program
+counted a short at the hedged weight in `C_init`, and `C_init` also bounded borrowing): +1.0 to +4.0 points of
+capacity per token. **Rule decided on 3 Dec**: a hedge the program placed to protect an account gives no new
+borrowing power. The program keeps three measures:
+
+- maintenance: full hedge relief (unchanged);
+- the restoring measure: the initial condition with full relief, which is what the hedge targets and what a
+  liquidation restores (unchanged);
+- **the borrowing measure** (new): the initial credit in which each position's hedged notional earns the hedged
+  weight only up to the floor its **owner** set (`set_hedge_floor`), zero when none is set.
+
+Every owner action that adds risk is judged on the borrowing measure. The simulated borrowers set no floor, so they
+can borrow only against the unhedged weights. In the backtest (`program.py`, `SimConfig.borrow_measure="floor"`,
+`carry_floor`), the borrower draws against that measure. The keeper calls `rebalance_hedge` at **every** check [D],
+so a hedge goes at the first check where the restoring measure no longer needs it (sensitivity: reopenings only, as
+in section 0). The owner's floor follows the program: the target is the larger of what health needs and the floor,
+and growing to the floor needs no breach.
+
+Labels:
+- **`C_prog`** is now this rule, the program as it will ship.
+- **`C_prog_relief`** is section 0's run (borrowing against the keeper's hedge, **superseded**). It reproduces the
+  committed `C_prog` rows exactly: all three borrowers, with and without keeper misses, and the two-asset accounts
+  (byte comparison of the CSV rows; also a test at 12 significant digits).
+- **`C_prog_floor50`** is a separate experiment: an owner who sets a 50% carry floor on purpose (0.6).
+
+**A re-matched.** C_prog's borrowers draw on no hedge relief, so C_prog's capacity is the weight table's, and A
+falls back to the first receipt's match:
+- single names: 84.65% (A_relief, matched to C_prog_relief: 87.33%, so 2.68 points lower);
+- ETFs: 88.89% (90.04%, 1.15 lower).
+
+Per token (`A_asset`):
+
+| | NVDAx | TSLAx | AAPLx | GOOGLx | METAx | MU-BP | SPYx | QQQx |
+|---|---|---|---|---|---|---|---|---|
+| A_asset, % | 84.07 | 81.94 | 85.34 | 87.10 | 84.89 | 84.56 | 89.94 | 87.84 |
+| change, points | -3.06 | -4.00 | -1.73 | -1.74 | -2.29 | -3.27 | -0.95 | -1.36 |
+
+`A` and `A_table` are now the same runs.
+
+### 00.2 Where the new rule is worse, or not distinguishable (read this first) [E]
+
+Single-asset book, max borrower, 1% keeper miss, 2016-01-04 to 2026-11-30.
+
+1. **Against the superseded run it is not better on bad debt; it is slightly worse, and distinguishably so.**
+   0.0398% against 0.0384% a year, a difference of +0.0014 points [+0.000001, +0.0039] (0.1% of resamples below
+   zero). The rate rests on 5 events against 4. The extra event is $46 (TSLAx 2020-12-31): a sale before the New
+   Year holiday that even a full hedge could not prevent.
+2. **The hedge is no cheaper and stays on as often.**
+   - Hedge cost: 6.91% of the loan a year (5.02% without the cohort-end legs), against 6.63% (4.67%).
+   - Shrinks: 2,115 against 1,043.
+   - Shorts liquidated by Phoenix: 196 against 120.
+   - The max borrower holds a short at 49.1% of closes (10,767 of 21,936), against 50.0%.
+
+   The rule removes the borrowing, not the hedges (00.4 explains why).
+3. **No longer distinguishable from A.** With A back at 84.65%: -0.413% [-1.022, +0.011] (97.0% of resamples
+   below zero). Against A_relief, section 0 found -0.754% [-1.527, -0.179].
+4. **Sigma republished monthly:** 0.125% a year (10 events, worst $1,663), against 0.041% for the superseded run
+   (B: 0.144%).
+5. **Unchanged from section 0, against A and B:**
+   - hedge cost and pool margin (A and B: none);
+   - 78 forced sales before a dark period (A: 0);
+   - worst single event $1,202 (MU-BP 2025-04-03; B's worst is $976);
+   - NVDA's Friday of 2026-11-20: $862 of bad debt (B $635, A no bad debt now);
+   - synthetic 1.5x weekend: $27,406 (B $25,946, A $25,710);
+   - keeper missing every check: 0.99% (A 0.45%, B 0.13%);
+   - keeper down on the five bad weeks: 0.33%.
+
+Better than the superseded run: 284 liquidations (287), 78 sales before a dark period (86), 315 capped borrows
+(481), pool margin peak 31.9% of trading loans (35.3%), mean 6.37% (6.58%).
+
+### 00.3 Headline (single-asset book, max borrower) [E]
+
+| max borrower | bad debt per loan-year [95%] | events, total | worst | forced sales before a dark period | liquidations | seized a year | hedges grown (shrunk) | hedge cost, % of loan a year (without cohort-end legs) | closes with a short | pool margin / loans: peak, mean | pool utilisation: peak, mean | borrows capped | shorts liquidated by Phoenix | utilisation | lender net |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A (= A_table, 84.65% / 88.89%) | 0.453% [0.049, 1.044] | 18, $13,541 | $6,147 | 0 | 1,400 | $243,053 | 0 | 0 | 0% | 0, 0 | | | | 86.6% | 11.55% |
+| A_relief (87.33% / 90.04%) | 0.792% [0.236, 1.556] | 47, $22,960 | $7,544 | 0 | 1,412 | $282,728 | 0 | 0 | 0% | 0, 0 | | | | 88.9% | 11.21% |
+| B | 0.130% [0.043, 0.245] | 19, $2,979 | $976 | 1,158 | 2,247 | $419,450 | 0 | 0 | 0% | 0, 0 | | | | 88.5% | 11.87% |
+| C_maint (first spec) | 0.146% [0.075, 0.233] | 21, $4,208 | $976 | 4 | 1,457 | $298,288 | 1,365 (0) | 2.70% | 6.2% | 19.4%, 0.88% | | | 0 | 89.1% | 11.86% |
+| **C_prog (rule of 3 Dec)** | **0.0398% [0.0002, 0.117]** | 5, $1,496 | $1,202 | 78 | 284 | $71,337 | 1,380 (2,115) | 6.91% (5.02%) | 49.1% | 31.9%, 6.37% | 57.6%, 45.3% | 315 | 196 | 89.9% | 11.97% |
+| C_prog_relief (superseded) | 0.0384% [0.00005, 0.116] | 4, $1,450 | $1,202 | 86 | 287 | $71,749 | 1,285 (1,043) | 6.63% (4.67%) | 50.0% | 35.3%, 6.58% | 57.6%, 45.7% | 481 | 120 | 90.1% | 11.97% |
+| C_prog_floor50 (experiment, 0.6) | 0.0115% [0.000, 0.033] | 2, $440 | $398 | 83 | 251 | $61,178 | 2,146 (915) | 6.90% (4.66%) | 99.9% | 34.9%, 9.43% | 58.8%, 47.6% | 2,200 | 301 | 90.2% | 12.00% |
+
+Without keeper misses:
+- C_prog: 0.0397% [0.0002, 0.117], 5 events, 280 liquidations, 80 sales before a dark period, cost 6.98% (5.09%),
+  49.4% of closes hedged;
+- C_prog_relief: 0.0383% [0.00005, 0.115].
+
+C_prog's pool (m = 2, singles): margin peak $90,849 (2020-04-29), mean $17,999, cash never below 42% of the pool,
+no hedge limited by cash.
+
+Other borrowers:
+- `frac80`: C_prog and C_prog_relief identical on risk (no bad debt, 1 liquidation, 101 hedges); cost 0.469%
+  against 0.468%; a short at 99 closes against 102.
+- `frac50`: identical (2 hedges, no bad debt).
+
+Two-asset accounts (max borrower):
+
+| | bad debt | events, total | liquidations | hedge cost | margin peak |
+|---|---|---|---|---|---|
+| C_prog | 0.0072% | 2, $102 | 106 | 5.22% | 54.7% |
+| C_prog_relief | 0.0072% | 2, $102 | 100 | 5.01% | 56.7% |
+| A (= A_table) | 0.094% | | | | |
+| B | 0.026% | | | | |
+| C_maint | 0.020% | | | | |
+| C_prog_floor50 | 0 | | 81 | 5.21% | 76.1% |
+
+### 00.4 Why the hedges do not go away
+
+The keeper hedges a max borrower once a breach puts it below maintenance. When hedged, the median hedge is 96.5% of
+the position (10th percentile 51%) and lasts a median 12 closes.
+
+A short of `H` on a position `V` changes the restoring excess by `x (w V - H) + x H (w_hedged - w)` over a move
+`x`. Above `H / V = w / (w + 1 - w_hedged)` (about 94% at the weekday weights) a **rally lowers it**: the short
+loses the whole rise and the collateral gains only its weight. Such a hedge is not released by a recovery, only by a
+fall, by a liquidation, or by the borrower's repayment.
+
+Of 921 releases in the run:
+- 797 come from the end of a monthly cohort;
+- 124 come from the keeper (81 at an open, 43 at a close), against 94 in the superseded run.
+
+So the rule stops the borrowing (the borrowing measure's relief is 0 by construction; it was 2.3 points in the
+superseded run) without changing how long the hedges stay on.
+
+### 00.5 The weekend and earnings question [E]
+
+Before the interval: unchanged, as it should be.
+- The static check (a borrower exactly at the weekday limit) never triggers before 4,755 weekend and holiday
+  closes, and triggers before all 312 earnings nights (0.5).
+- In the runs, the max borrower holds a short at the close before a weekend or holiday on 2,648 of 4,755 closes
+  (55.7%; superseded 2,681, 56.4%), at 82% to 92% of the position.
+- It holds one before 309 of 312 earnings nights (309 superseded).
+- Hedges grown at those closes: 621 before weekends (581) and 233 before earnings (229).
+
+After the interval (close of the reopening day): it differs, but only marginally.
+- Weekends and holidays: 48.6% of reopening closes hedged (superseded 49.3%).
+- Earnings: 71.5% (72.8%).
+- By token after weekends: 32.9% (SPYx) to 61.5% (TSLAx), against 33.1% to 62.2%.
+
+The reason is 00.4: what is still hedged after the reopening is mostly a near-full hedge that the rule cannot free
+on a rally.
+
+### 00.6 Experiment: a 50% carry floor set by the owner [E]
+
+The owner sets `set_hedge_floor(5,000)` on every position at each cohort.
+- The short earns the hedged weight up to half the position, so the max borrower borrows 0.95 x 50% + w x 50%
+  (2.65 points of capacity, time-weighted).
+- The floor's hedge is placed at the first check, so the cohort's first draw is unhedged.
+
+What it buys (max borrower, against C_prog):
+- bad debt 0.0115% against 0.0398%: -0.028% [-0.115, +0.029], **not distinguishable** (2 events against 5);
+- against A_table: -0.441% [-1.027, -0.034]; against B: -0.118% [-0.235, -0.029];
+- 251 liquidations (284) and $61,178 seized a year ($71,337).
+
+What it costs (max borrower):
+- 6.90% of the loan a year (4.66% without cohort-end legs). The loan is larger (utilisation 90.2% against 89.9%),
+  and a short is held at 99.9% of closes;
+- pool margin mean 9.4% of loans (peak 34.9%);
+- 2,200 borrows capped by the ceiling (315);
+- 301 shorts liquidated by Phoenix (196).
+
+For the `frac80` borrower it removes the one liquidation in eleven years and costs **5.48% of the loan a year**
+(C_prog: 0.47%), with margin up to 70% of loans. Two-asset accounts: no bad debt, 81 liquidations, 5.21% a year.
+The voluntary floor buys borrowing power and a small, not distinguishable reduction of losses, at the price of a
+permanent hedge.
+
+### 00.7 Pairwise differences (bad debt per loan-year, max borrower, year block bootstrap, 95%) [E]
+
+| pair | difference | 95% interval | resamples below zero | distinguishable |
+|---|---|---|---|---|
+| C_prog - A (= A_table) | -0.413% | [-1.022, +0.011] | 97.0% | **no** |
+| C_prog - A_asset | -0.408% | [-1.022, +0.011] | 96.5% | **no** |
+| C_prog - B | -0.090% | [-0.160, -0.034] | 100% | yes |
+| C_prog - C_maint | -0.106% | [-0.170, -0.056] | 100% | yes |
+| C_prog - C_prog_relief | +0.0014% | [+0.000001, +0.0039] | 0.1% | yes (worse) |
+| C_prog (no miss) - B | -0.090% | [-0.160, -0.034] | 100% | yes |
+| C_prog (no miss) - C_maint (no miss) | -0.075% | [-0.122, -0.035] | 100% | yes |
+| C_prog (no miss) - C_prog_relief (no miss) | +0.0014% | [+0.000001, +0.0039] | 0% | yes (worse) |
+| C_prog_relief - A_relief | -0.754% | [-1.527, -0.179] | 100% | yes |
+| C_prog_relief - A_table | -0.414% | [-1.022, +0.009] | 97.1% | no |
+| C_prog_floor50 - C_prog | -0.028% | [-0.115, +0.029] | 76.6% | no |
+| B - A | -0.323% | [-0.923, +0.102] | 89.0% | no |
+| C_maint - A | -0.307% | [-0.855, +0.082] | 91.1% | no |
+
+For `frac80` and `frac50` every difference is zero or not distinguishable.
+
+### 00.8 Sensitivities and episodes (C_prog, max borrower) [E]
+
+**Keeper miss** (20 seeds each):
+
+| miss rate | bad debt, mean | 5-95% over seeds | worst event |
+|---|---|---|---|
+| 0 | 0.0397% | | |
+| 1% | 0.0416% | 0.0371 to 0.0399 | $1,714 |
+| 5% | 0.072% | 0.038 to 0.256 | $8,074 |
+| 25% | 0.193% | 0.069 to 0.350 | |
+| 100% | 0.988% (40 events) | | |
+
+**Other:**
+- keeper calls only at reopenings: 0.0395%, cost 6.69%, 49.6% of closes hedged;
+- liquidator before the keeper in OPEN: 0.098%, 1,235 liquidations;
+- funding paid 20%: cost 15.9%; funding received 16%: cost -0.11%;
+- kappa 0 / 0.5 / 1 / 1.5 / 2: 1.57 / 0.206 / 0.040 / 0.030 / 0.033%.
+
+**Pool:**
+
+| deposits / collateral, ceiling | bad debt | utilisation | notes |
+|---|---|---|---|
+| 1.0, 50% | 0.055% | 50.0% | |
+| 1.5, 50% | 0.069% | | |
+| 3.0, 50% | 0.0398% | | identical to an unlimited pool |
+| 1.0, 90% | 0.087% | | 25 hedges limited by cash, 9 refused; superseded run 0.141% |
+| 1.0, 100% | 0.040% | | |
+
+**Named episodes:**
+- **Identical to C_prog_relief in every named episode.** Fresh accounts opened the day before have no time to borrow
+  against a hedge.
+- A, now at 84.65%, reproduces the first receipt's A_class:
+  - weekend 2020-03-13 to 16: $48 of bad debt;
+  - META 2022-10-27: $6,007;
+  - TSLA 2020-09-08: keeps $3,838;
+  - NVDA 2024-08-05: keeps $12,219;
+  - NVDA 2026-11-23: keeps $9,449, no bad debt;
+  - synthetic: $25,710.
+- C_prog:
+  - $0 and $315,060 kept on the 2020-03 weekend;
+  - META $0, keeps $37,189;
+  - NVDA 2023 keeps $62,860;
+  - TSLA 2020 keeps $40,988;
+  - NVDA 2024 keeps $20,664;
+  - NVDA 2026-11-23: $862 of bad debt;
+  - synthetic $27,406.
+
+### 00.9 Limits of this section
+
+- Everything in 0.9 applies.
+- The keeper calling at every check is a decision [D] that matches "released at the first check where the
+  restoring measure no longer needs it". At reopenings only, the results barely change (00.8).
+- The borrowing measure keeps the hedge account's equity `E` (margin and the short's profit or loss), as the
+  program's other measures do [A]. Only the hedged weight is capped at the floor.
+- The floor experiment does not model `set_hedge_floor`'s check that the pool can lend the whole margin when the
+  floor is raised. Its 2,200 capped borrows show the pool under strain.
+- The near-full hedges of 00.4 end at the monthly cohort boundary in this design. In a longer-lived account they
+  would last longer, and so would their cost.
+
+### 00.10 Receipts and files [E]
+
+```
+cd risk && uv sync
+uv run python scripts/run_backtest.py     # stage 1: 91 C_prog runs; stage 2: 77 runs; tables, notebook 03, figures
+uv run pytest
+```
+
+Two consecutive runs of the final code (3 Dec, about 01:00 and 01:06 Paris):
+
+```
+run E  exit 0  real 310 s  backtest_outputs_sha256 0e3240e438795ab60f471eefacf501152fa65c40a247bc8f96d0a29392520819
+run F  exit 0  real 381 s  backtest_outputs_sha256 0e3240e438795ab60f471eefacf501152fa65c40a247bc8f96d0a29392520819
+diff -r of risk/out/backtest (22 CSV files, summary.md, inputs.json), notebooks/03_backtest.ipynb and
+        figures/20 to 28: identical
+risk-params.json  SHA-256 d3347e0b9f015cc41c744699d8f0379fb1549d1ad40a3eceb5f4323aba3aa048 before and after
+C_prog_relief rows (max, frac80, frac50, with and without misses; pairs) == the committed C_prog rows, byte for byte
+$ uv run pytest
+162 passed                                                                  (exit 0)
+  new: tests/test_backtest_prog.py 8, tests/test_backtest_data.py 1; the 153 earlier tests unchanged
+```
+
+New tests:
+- `tests/test_backtest_prog.py`, 8:
+  - after Tuesday's in-session hedge every draw stays within the unhedged initial credit; positive control: the
+    superseded run draws $100+ beyond it after a +1% open;
+  - on a stepped rally the keeper only shrinks and the borrower cannot draw while the hedge is needed;
+  - with no cost or interest, the weekend hedge goes to zero at Monday's open and the debt never exceeds the
+    unhedged limit;
+  - a 50% floor allows borrowing up to the floor's relief (43,750 on $50,000) and not beyond (an 80% hedge still
+    counts 50%), never shrinks below the floor, and grows to it without a breach;
+  - accounting identity, pool reconciliation and determinism on a shared pool, with and without a floor, for two
+    borrowers (4);
+  - no look-ahead.
+- `tests/test_backtest_data.py`, 1: the superseded run reproduces the committed C_prog figures at 12 significant
+  digits on the real data; positive control: the new rule does not.
+
+Files changed:
+- `risk/src/vigil_risk/backtest/program.py`: borrowing measure, carry floor;
+- `risk/src/vigil_risk/backtest/engine.py`: `borrow_measure`, `carry_floor` in the config;
+- `risk/scripts/run_backtest.py`, `risk/scripts/make_notebook_03.py`;
+- `risk/tests/test_backtest_prog.py`, `risk/tests/test_backtest_data.py`;
+- regenerated: `risk/out/backtest/*`, `risk/notebooks/03_backtest.ipynb`, `risk/figures/20` to `28`;
+- this file.
+
+What changed in the outputs:
+- headline, bootstrap, episodes, pool and weekend tables gain the C_prog_relief, A_relief and C_prog_floor50 rows;
+- `weekend_question.csv` has before and after columns for both runs;
+- `capacity.csv` adds both reliefs;
+- `sensitivity_other.csv` replaces "shrink at every check" with "shrink at reopenings only";
+- figures: 22 and 23 add C_prog_relief (22 also A_relief and the floor run), 24 adds C_prog_relief, 28's right panel
+  compares the two runs around weekends.
+
+`risk-params.json` is untouched.
+
+---
+
+Section 0 below is the receipt of the superseded run (3 Dec, first part of the day). Where it says **C_prog** it
+means **C_prog_relief**, and its **A** (87.33% / 90.04%) is today's **A_relief**.
+
 ## 0. C as the program applies it (3 Dec 2026)
 
 ### 0.1 What changed and why

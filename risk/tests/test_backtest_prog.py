@@ -422,3 +422,147 @@ def test_static_pre_dark_trigger_and_fraction() -> None:
     high = toy(weekend=(0.80, 0.86))                          # weekend maintenance above the weekday initial level
     rows2 = PG.static_pre_dark("TOYx", high.dates, high.dark_row, high.W, high.WH, high.costs, 50_000.0)
     assert not any(r["triggered"] for r in rows2) and all(r["hedge_frac"] == 0 for r in rows2)
+
+
+# ------------------------------------------------------------------------------------------- rule of 3 Dec: no new credit
+# from a keeper's hedge (borrow_measure="floor")
+
+NEW = {"borrow_measure": "floor", "shrink_policy": "every"}
+
+
+def free_costs() -> E.AssetCosts:
+    return costs(bonus=0.02, basis=0.0, perp=0.0).__class__(**{**costs().__dict__, "fee": 0.0,
+                                                               "perp_curves": {s: ((1_000.0, 0.0), (100_000.0, 0.0))
+                                                                               for s in ("OPEN", "EXTENDED")}})
+
+
+def unhedged_limit(acc: PG.ProgAccount, t: int) -> float:
+    w = acc.weights_at(t, [E.ROW_WEEKDAY])
+    return acc.credit_vals(w, E.INIT, acc.values(), [0.0] * len(acc.paths))
+
+
+def debts_after_borrowing(path: E.AssetPath, **kw: object) -> list[dict[str, float]]:
+    """At every borrower action: date, debt before and after, the unhedged initial credit, the hedge equity E,
+    the short, by replaying the run (no interest, so the debt moves only by borrowing)."""
+    cfg = E.SimConfig(regime="P", behaviour="max", rate=0.0, **kw)  # type: ignore[arg-type]
+    acc = PG.prog_factory(None)((path,), cfg, "replay", 7)
+    out: list[dict[str, float]] = []
+    orig = PG.ProgAccount.borrower_acts
+
+    def spy(self: PG.ProgAccount, t: int) -> None:
+        d0 = self.D
+        orig(self, t)
+        out.append({"date": self.paths[0].dates[t], "d_before": d0, "d_after": self.D,
+                    "unhedged": unhedged_limit(self, t), "E": self.E, "hedge": self.hn(0)})
+
+    PG.ProgAccount.borrower_acts = spy  # type: ignore[method-assign]
+    try:
+        E.run_accounts([((path,), "replay")], cfg, 7, START, factory=lambda *a: acc)
+    finally:
+        PG.ProgAccount.borrower_acts = orig  # type: ignore[method-assign]
+    return out
+
+
+def test_no_new_credit_from_a_keeper_hedge_and_it_is_released_at_the_next_check() -> None:
+    """Tuesday's -10% session: the keeper hedges at the close (both rules). Under the rule of 3 Dec every draw
+    leaves the debt within the unhedged initial credit (+ E, which holds only the margin here); positive control,
+    the superseded run: after a +1% open the borrower draws beyond it, against the keeper's hedge. With a +15%
+    open the unhedged credit covers the debt again and the hedge goes to zero at that check."""
+    path = toy(rets={TUESDAY: -0.10}, gaps={WEDNESDAY: 0.01}, cost=free_costs(), hmm_scale=0.6)
+    for r in debts_after_borrowing(path, **NEW):
+        if r["d_after"] > r["d_before"] + 1e-9:
+            assert r["d_after"] <= r["unhedged"] + r["E"] + 1e-6, r
+    old = debts_after_borrowing(path)
+    wo = next(r for r in old if r["date"] == WEDNESDAY)
+    assert wo["hedge"] > 0 and wo["d_after"] > wo["d_before"] + 100.0
+    assert wo["d_after"] > wo["unhedged"] + wo["E"] + 100.0       # borrowed against the keeper's hedge
+    # a rally in +2% steps (each open and close, Wednesday to Friday), which the 5% weekday margin survives with
+    # top-ups: the keeper shrinks the hedge at every check as the unhedged credit recovers, never regrows it, and the
+    # borrower cannot draw while the debt needs the hedge (the short's own losses on the rally must be recovered
+    # before it is released: at Friday's close it is still 14k of 51k)
+    thu, fri = date(2024, 2, 8), date(2024, 2, 9)
+    steps = {WEDNESDAY: 0.02, thu: 0.02, fri: 0.02}
+    rally = toy(rets={TUESDAY: -0.10, **steps}, gaps=steps, cost=free_costs())
+    acc = run(rally, rate=0.0, **NEW)
+    assert not kinds(acc, "short_liquidated")
+    tr = [e for e in acc.events if e["kind"] in ("hedge", "hedge_shrink", "hedge_release")
+          and TUESDAY <= e["date"] <= fri and e.get("check") != "predark"]
+    assert tr[0]["kind"] == "hedge" and len(tr) >= 6 and all(e["kind"] == "hedge_shrink" for e in tr[1:])
+    for r in debts_after_borrowing(rally, **NEW):
+        if WEDNESDAY <= r["date"] <= fri:
+            assert r["d_after"] == r["d_before"] and r["hedge"] > 0
+
+
+def test_after_the_weights_rise_the_weekend_hedge_goes_to_zero_and_debt_stays_at_the_unhedged_limit() -> None:
+    path = toy(cost=free_costs())                                # flat prices, no trading cost, no interest
+    rows = debts_after_borrowing(path, **NEW)
+    acc = run(path, rate=0.0, **NEW)
+    fridays = [e["date"] for e in kinds(acc, "hedge") if e["check"] == "predark"]
+    assert fridays
+    for fri in fridays:
+        mon = path.dates[path.dates.index(fri) + 1]
+        assert [e for e in kinds(acc, "hedge_release") if e["date"] == mon and e["check"] == "open"]
+        assert next(r for r in rows if r["date"] == mon)["hedge"] == 0.0
+    assert all(r["d_after"] <= r["unhedged"] + 1e-6 for r in rows)
+
+
+def test_a_carry_floor_gives_borrowing_power_up_to_the_floor_and_not_beyond() -> None:
+    path = toy(cost=free_costs())
+    rows = debts_after_borrowing(path, carry_floor=0.5, **NEW)
+    # a cohort's first draw comes before any hedge exists; from its second day the floor's hedge earns the
+    # hedged weight: 0.95 x 25k + 0.80 x 25k = 43,750 against 40,000 unhedged
+    hedged = [r for r in rows if r["hedge"] > 0]
+    assert len(hedged) >= len(rows) - 2
+    assert all(r["hedge"] >= 0.5 * 50_000 - 1.0 for r in hedged)
+    assert all(r["d_after"] - r["E"] == pytest.approx(0.95 * 25_000 + 0.80 * 25_000, abs=1e-6) for r in hedged)
+    # and not beyond the floor: a hedge of 80% still counts only 50% for borrowing
+    acc, t = state_at_close(path, MONDAY, carry_floor=0.5, **NEW)
+    v = acc.values()[0]
+    acc._set_hedge(0, 0.8 * v)
+    w = acc.weights_at(t, [E.ROW_WEEKDAY])
+    expect = acc.credit_vals(w, E.INIT, [v], [0.5 * v]) + acc.E
+    full = acc.credit_vals(w, E.INIT, [v], [0.8 * v]) + acc.E
+    acc.borrower_acts(t)
+    assert acc.D == pytest.approx(expect, abs=1e-6) and acc.D < full - 1_000.0
+    acc.check("unit")
+    # the keeper keeps the floor: no shrink below it, a grow to it without any breach
+    ck = PG.Check(t, PG.CHECK_OPEN, ((E.ROW_WEEKDAY,),), "OPEN", True, (True,), PG.CHECK_OPEN)
+    wk, _, _ = acc.weights_for(ck)
+    n, _ = acc.hedge_target(wk, 0, "OPEN", unhealthy=False)
+    assert n >= acc.floor_n(0) == pytest.approx(0.5 * v, abs=1.0)    # never below the floor
+    acc._set_hedge(0, 0.0)
+    n2, flags2 = acc.hedge_target(wk, 0, "OPEN", unhealthy=False)  # healthy, no hedge: grows to the floor
+    assert n2 == acc.floor_n(0) and flags2 & PG.FLAG_FLOOR
+
+
+@pytest.mark.parametrize("floor", [0.0, 0.5])
+@pytest.mark.parametrize("behaviour", ["max", "frac80"])
+def test_rule_of_3_dec_reconciles_on_a_shared_pool_and_is_deterministic(floor: float, behaviour: str) -> None:
+    specs = [(random_paths(1), "a1"), (random_paths(2), "a2"), (random_paths(3, 2), "a3")]
+    cfg = E.SimConfig(regime="P", behaviour=behaviour, p_miss=0.2, funding_short=0.2, pool_mult=1.2,
+                      pool_ceiling=0.9, carry_floor=floor, **NEW)
+    accs = PG.run_prog(specs, cfg, seed=7, start=START)       # Account.check ran after every step
+    again = PG.run_prog(specs, cfg, seed=7, start=START)
+    assert [a.events for a in accs] == [a.events for a in again]
+    for acc in accs:
+        interest = sum(e["amount"] for e in kinds(acc, "interest"))
+        assert acc.pool_cash + acc.D == pytest.approx(interest - bad_debt(acc), abs=1e-6)
+        assert acc.wealth() - acc.wealth0 == pytest.approx(acc.exog, abs=1e-6)
+        if floor == 0:
+            assert all(d["relief"] == 0.0 for d in acc.daily)  # no borrowing power from any hedge
+        else:
+            assert any(d["relief"] > 0 for d in acc.daily)
+
+
+def test_rule_of_3_dec_never_looks_ahead() -> None:
+    base = random_paths(9)[0]
+    k = 50
+    rng = np.random.default_rng(1)
+    gap2 = base.gap.copy()
+    gap2[k + 1:] = rng.normal(-0.1, 0.1, len(gap2) - k - 1)
+    shifted = replace(base, gap=gap2)
+    cfg = E.SimConfig(regime="P", behaviour="max", p_miss=0.3, pool_mult=1.2, pool_ceiling=0.9, **NEW)
+    a1 = PG.run_prog([((base,), "x")], cfg, seed=3, start=START)[0]
+    a2 = PG.run_prog([((shifted,), "x")], cfg, seed=3, start=START)[0]
+    assert [e for e in a1.events if e["t"] <= k] == [e for e in a2.events if e["t"] <= k]
+    assert a1.events != a2.events
