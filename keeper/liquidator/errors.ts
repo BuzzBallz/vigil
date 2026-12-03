@@ -40,22 +40,31 @@ export class ConfirmationError extends LiquidatorError {}
 /** A receipt could not be written (the file exists, or the directory is not writable). */
 export class ReceiptError extends LiquidatorError {}
 
-/** Why a transaction was not built: it would not fit a transaction without a lookup table. */
+/** Why a transaction was not built: it does not fit, with or without the lookup table. */
 export type CompositionRefusalCode = "TOO_LARGE" | "TOO_MANY_ACCOUNTS" | "REPAY_ZERO";
+
+/**
+ * The lookup table's part in a refusal: `none` configured, `refused` (configured but not usable),
+ * `not_covering` (used, and the transaction still does not fit), `n/a` (no table involved).
+ */
+export type TableUse = "none" | "refused" | "not_covering" | "n/a";
 
 export class CompositionRefusal extends LiquidatorError {
   readonly refusal: CompositionRefusalCode;
   readonly sizeBytes: number;
   readonly accountCount: number;
+  readonly table: TableUse;
 
   constructor(
     refusal: CompositionRefusalCode,
     message: string,
     measured: { sizeBytes: number; accountCount: number },
+    table: TableUse = "n/a",
   ) {
     super(refusal, message);
     this.refusal = refusal;
     this.sizeBytes = measured.sizeBytes;
     this.accountCount = measured.accountCount;
+    this.table = table;
   }
 }

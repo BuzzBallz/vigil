@@ -11,10 +11,11 @@
  * the exit's instructions (none for `hold`)
  * ```
  *
- * `liquidate` and `rebalance_hedge` are never put in one transaction: without a lookup table the
- * two together do not fit 1,232 bytes (measured in `keeper/test/liquidator-compose.test.ts`).
- * Every transaction is compiled and measured before it is simulated; one that does not fit is
- * refused with a typed reason.
+ * `liquidate` and `rebalance_hedge` are never put in one transaction. Without a lookup table a
+ * lone `rebalance_hedge` does not fit 1,232 bytes, nor does `liquidate` with 7 or 8 positions
+ * (measured in `keeper/test/liquidator-compose.test.ts`); `prepare` then compresses the message
+ * with the configured table. Every transaction is compiled and measured before it is simulated;
+ * one that does not fit is refused with a typed reason.
  */
 
 import {
@@ -22,7 +23,10 @@ import {
   address,
   appendTransactionMessageInstructions,
   compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
   createTransactionMessage,
+  isSolanaError,
+  SOLANA_ERROR__TRANSACTION__TOO_MANY_ACCOUNT_ADDRESSES,
   getCompiledTransactionMessageDecoder,
   getTransactionEncoder,
   pipe,
@@ -40,23 +44,15 @@ import {
 import type { CashPathAccounts, TraderLists } from "@vigil/client";
 
 import { CompositionRefusal } from "./errors.ts";
+import type { TableUse } from "./errors.ts";
+import { NO_TABLE } from "./lookup.ts";
+import type { TableStatus } from "./lookup.ts";
 import { liquidateUnits, networkFeeLamports, rebalanceUnits } from "./plan.ts";
 
 /** Solana's packet limit for a whole transaction, signatures included. */
 export const MAX_TRANSACTION_BYTES = 1_232;
 /** Agave's per-transaction account-lock limit (`docs/contracts/program-interface.md`). */
 export const MAX_LOCKED_ACCOUNTS = 64;
-export interface TransactionLimits {
-  readonly maxBytes: number;
-  readonly maxAccounts: number;
-}
-
-/** The limits a transaction without a lookup table must respect on Solana today. */
-export const SOLANA_LIMITS: TransactionLimits = {
-  maxBytes: MAX_TRANSACTION_BYTES,
-  maxAccounts: MAX_LOCKED_ACCOUNTS,
-};
-
 /** `CreateIdempotent` on the collateral account, as `tools/vigil-cli` budgets it. */
 export const CREATE_ACCOUNT_UNITS = 40_000;
 
@@ -268,26 +264,70 @@ export interface Prepared extends InstructionPlan {
   readonly lifetime: Lifetime;
   readonly transaction: Transaction;
   readonly sizeBytes: number;
+  /** Accounts the transaction locks: static keys plus looked-up ones. */
   readonly accountCount: number;
+  readonly lookedUpAccounts: number;
+  /** The table the message was compressed with; null when it fit without one. */
+  readonly lookupTable: Address | null;
+  /** Size of the same message without a table. */
+  readonly sizeWithoutTable: number;
   /** Base fee (one signature) and priority fee, lamports. */
   readonly feeLamports: bigint;
 }
 
-/** Bytes and distinct accounts of a compiled transaction (no lookup table: all accounts static). */
-export function measure(transaction: Transaction): { sizeBytes: number; accountCount: number } {
+export interface Measured {
+  readonly sizeBytes: number;
+  readonly accountCount: number;
+  readonly lookedUpAccounts: number;
+}
+
+/** Bytes of the wire transaction (signatures included) and the accounts it locks. */
+export function measure(transaction: Transaction): Measured {
   const message = getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
+  const lookups = "addressTableLookups" in message ? (message.addressTableLookups ?? []) : [];
+  const lookedUpAccounts = lookups.reduce(
+    (sum, lookup) => sum + lookup.writableIndexes.length + lookup.readonlyIndexes.length,
+    0,
+  );
   return {
     sizeBytes: getTransactionEncoder().encode(transaction).length,
-    accountCount: message.staticAccounts.length,
+    accountCount: message.staticAccounts.length + lookedUpAccounts,
+    lookedUpAccounts,
   };
 }
 
-/** Compile `plan` for `feePayer`; refuse with a typed reason when it does not fit. */
+const fits = (measured: Measured): boolean =>
+  measured.sizeBytes <= MAX_TRANSACTION_BYTES && measured.accountCount <= MAX_LOCKED_ACCOUNTS;
+
+function refuse(label: string, measured: Measured, why: string, table: TableUse): never {
+  if (measured.accountCount > MAX_LOCKED_ACCOUNTS) {
+    throw new CompositionRefusal(
+      "TOO_MANY_ACCOUNTS",
+      `${label}: ${String(measured.accountCount)} accounts, the limit is ${String(MAX_LOCKED_ACCOUNTS)}${why}`,
+      measured,
+      table,
+    );
+  }
+  throw new CompositionRefusal(
+    "TOO_LARGE",
+    `${label}: ${String(measured.sizeBytes)} bytes, the limit is ${String(MAX_TRANSACTION_BYTES)}${why}`,
+    measured,
+    table,
+  );
+}
+
+/**
+ * Compile `plan` for `feePayer`. The message without a table is built first: when it fits
+ * 1,232 bytes and 64 accounts it is used as it is. Otherwise a table is required: the message is
+ * compressed with it (kit moves every non-signer account the table holds) and measured again.
+ * A transaction that still does not fit, or that needs a table none is configured for, is refused
+ * with a typed reason that says which.
+ */
 export function prepare(
   plan: InstructionPlan,
   feePayer: Address,
   lifetime: Lifetime,
-  limits: TransactionLimits = SOLANA_LIMITS,
+  table: TableStatus = NO_TABLE,
 ): Prepared {
   const message = pipe(
     createTransactionMessage({ version: 0 }),
@@ -295,20 +335,71 @@ export function prepare(
     (m) => setTransactionMessageLifetimeUsingBlockhash(lifetime, m),
     (m) => appendTransactionMessageInstructions(plan.instructions, m),
   );
-  const transaction = compileTransaction(message);
-  const measured = measure(transaction);
-  if (measured.accountCount > limits.maxAccounts) {
-    throw new CompositionRefusal(
-      "TOO_MANY_ACCOUNTS",
-      `${plan.label}: ${String(measured.accountCount)} accounts, the limit is ${String(limits.maxAccounts)}`,
-      measured,
+  let plain: Transaction;
+  try {
+    plain = compileTransaction(message);
+  } catch (error: unknown) {
+    if (isSolanaError(error, SOLANA_ERROR__TRANSACTION__TOO_MANY_ACCOUNT_ADDRESSES)) {
+      // Kit refuses to compile past the lock limit; a table would not help (it shrinks bytes).
+      const count = error.context.actualCount;
+      throw new CompositionRefusal(
+        "TOO_MANY_ACCOUNTS",
+        `${plan.label}: ${String(count)} accounts, the limit is ${String(MAX_LOCKED_ACCOUNTS)}; a lookup table shrinks bytes, not account locks`,
+        { sizeBytes: 0, accountCount: count },
+        table.kind === "ready" ? "not_covering" : table.kind,
+      );
+    }
+    throw error;
+  }
+  const plainMeasured = measure(plain);
+  const fee = (transaction: Transaction): bigint =>
+    networkFeeLamports(
+      Object.keys(transaction.signatures).length,
+      plan.computeUnitLimit,
+      plan.microLamportsPerUnit,
+    );
+  if (fits(plainMeasured)) {
+    return {
+      ...plan,
+      feePayer,
+      lifetime,
+      transaction: plain,
+      ...plainMeasured,
+      lookupTable: null,
+      sizeWithoutTable: plainMeasured.sizeBytes,
+      feeLamports: fee(plain),
+    };
+  }
+  if (table.kind === "none") {
+    refuse(
+      plan.label,
+      plainMeasured,
+      " without a lookup table, and none is configured (LIQUIDATOR_LOOKUP_TABLE)",
+      "none",
     );
   }
-  if (measured.sizeBytes > limits.maxBytes) {
-    throw new CompositionRefusal(
-      "TOO_LARGE",
-      `${plan.label}: ${String(measured.sizeBytes)} bytes, the limit is ${String(limits.maxBytes)} without a lookup table`,
+  if (table.kind === "refused") {
+    refuse(
+      plan.label,
+      plainMeasured,
+      ` without a lookup table, and the table ${table.address} is not usable: ${table.reason}`,
+      "refused",
+    );
+  }
+  const compressed = compressTransactionMessageUsingAddressLookupTables(message, {
+    [table.table.address]: [...table.table.addresses],
+  });
+  const transaction = compileTransaction(compressed);
+  const measured = measure(transaction);
+  if (!fits(measured)) {
+    const looked = `${String(measured.lookedUpAccounts)} of ${String(measured.accountCount)} accounts looked up`;
+    refuse(
+      plan.label,
       measured,
+      measured.accountCount > MAX_LOCKED_ACCOUNTS
+        ? ` with the lookup table ${table.table.address} (${looked}): a table shrinks bytes, not account locks`
+        : ` with the lookup table ${table.table.address} (${looked}): the table does not cover enough of this transaction's accounts`,
+      "not_covering",
     );
   }
   return {
@@ -317,10 +408,8 @@ export function prepare(
     lifetime,
     transaction,
     ...measured,
-    feeLamports: networkFeeLamports(
-      Object.keys(transaction.signatures).length,
-      plan.computeUnitLimit,
-      plan.microLamportsPerUnit,
-    ),
+    lookupTable: measured.lookedUpAccounts > 0 ? table.table.address : null,
+    sizeWithoutTable: plainMeasured.sizeBytes,
+    feeLamports: fee(transaction),
   };
 }

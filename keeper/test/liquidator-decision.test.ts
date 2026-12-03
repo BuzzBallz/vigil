@@ -4,7 +4,7 @@ import { decodeMarginAccount, decodePool } from "@vigil/client";
 import { describe, expect, it } from "vitest";
 
 import { processAccount } from "../liquidator/account.ts";
-import type { AccountOutcome, Context } from "../liquidator/account.ts";
+import type { AccountOutcome, Context, DecisionSettings } from "../liquidator/account.ts";
 import type { LiquidatedEvent } from "../liquidator/events.ts";
 import { PROGRAM_CODES, debtOf, valueOfSeized } from "../liquidator/plan.ts";
 import type { SimulationOutcome } from "../liquidator/plan.ts";
@@ -15,7 +15,7 @@ import {
   PROGRAM,
   SPL_TOKEN,
   World,
-  LIFTED_LIMITS,
+  TABLE,
   baseSettings,
   contextFor,
   eventLine,
@@ -93,7 +93,7 @@ function script(
         options.hedge ?? ((c) => refusedOutcome(c.index, PROGRAM_CODES.NOTHING_TO_REBALANCE))
       )(call);
     }
-    if (call.repay === debt) {
+    if (call.repay === 2n * debt) {
       return options.probe(call);
     }
     return (
@@ -104,7 +104,7 @@ function script(
 }
 
 async function decide(world: World, ctx: Context): Promise<AccountOutcome> {
-  const state = await stateOf(world, ctx.settings.liquidator);
+  const state = await stateOf(world, ctx);
   const [raw] = await world.listMarginAccounts();
   if (raw === undefined) throw new Error("no account");
   return processAccount(ctx, state, raw);
@@ -136,7 +136,7 @@ describe("step 1: accounts skipped", () => {
   it("skips an account that is not layout v5", async () => {
     const { world, liquidator } = await simulationWorld(USDC(10_000));
     const ctx = contextFor(world, baseSettings(liquidator));
-    const state = await stateOf(world, liquidator);
+    const state = await stateOf(world, ctx);
     const decision = await processAccount(ctx, state, {
       address: key(3),
       data: new Uint8Array(543),
@@ -152,8 +152,8 @@ describe("step 2: is the account liquidatable, and for how much", () => {
     const decision = await decide(world, contextFor(world, baseSettings(liquidator)));
     expect(decision.status).toBe("healthy");
     expect(world.simulations.map((s) => s.call.kind)).toEqual(["liquidate"]);
-    // The probe asks for the whole debt, rounded up, and uses a replaced blockhash.
-    expect(world.simulations[0]?.call).toMatchObject({ repay: 10_255_437_500n });
+    // The probe asks for twice the debt (10,255.4375 USDC, rounded up), on a replaced blockhash.
+    expect(world.simulations[0]?.call).toMatchObject({ repay: 20_510_875_000n });
     expect(world.simulations[0]?.replaceBlockhash).toBe(true);
   });
 
@@ -179,29 +179,24 @@ describe("step 2: is the account liquidatable, and for how much", () => {
     expect(decision.status).toBe("would_liquidate");
     expect(decision.plan).toMatchObject({
       cap,
-      capSource: "logged_by_the_program",
       repay: cap,
       limitedBy: "cap",
     });
     expect(world.simulations.at(-1)?.call).toMatchObject({ kind: "liquidate", repay: cap });
   });
 
-  it("takes the whole debt as within the cap when the probe is accepted", async () => {
+  it("reads an accepted probe as unknown: twice the debt can never be within the cap", async () => {
     const { world, liquidator } = await simulationWorld(USDC(20_000));
     script(world, liquidator, {
       probe: (c) => okOutcome([eventLine(eventFor(world, c, liquidator, c.repay))]),
     });
     const decision = await decide(world, contextFor(world, baseSettings(liquidator)));
-    expect(decision.plan).toMatchObject({
-      cap: 10_255_437_500n,
-      capSource: "whole_debt_accepted",
-      repay: 10_255_437_500n,
-    });
-    // Accepted: the plan re-uses the same amount; no second distinct repayment.
-    expect(world.simulations.filter((s) => s.call.kind === "liquidate")).toHaveLength(2);
+    expect(decision).toMatchObject({ status: "unknown", plan: null, failure: null });
+    expect(decision.note).toMatch(/accepted twice the debt/);
+    expect(world.simulations).toHaveLength(1);
   });
 
-  it("takes a probe that reached the USDC transfer as within the cap (balance short)", async () => {
+  it("reads a failed USDC transfer as unknown, not as a cap", async () => {
     const { world, liquidator } = await simulationWorld(USDC(3_000));
     script(world, liquidator, {
       probe: (c) => ({
@@ -218,10 +213,10 @@ describe("step 2: is the account liquidatable, and for how much", () => {
       }),
     });
     const decision = await decide(world, contextFor(world, baseSettings(liquidator)));
-    expect(decision.plan).toMatchObject({
-      capSource: "whole_debt_accepted",
-      repay: USDC(3_000),
-      limitedBy: "balance",
+    expect(decision).toMatchObject({
+      status: "unknown",
+      failure: { instructionIndex: 1, code: 1 },
+      plan: null,
     });
   });
 
@@ -254,24 +249,11 @@ describe("step 2: is the account liquidatable, and for how much", () => {
     const decision = await decide(world, contextFor(world, baseSettings(liquidator)));
     expect(decision).toMatchObject({ status: "unknown", failure: { kind: "AccountNotFound" } });
   });
+});
 
-  it("a token failure outside the program does not count as reaching the transfer", async () => {
-    const { world, liquidator } = await simulationWorld(USDC(10_000));
-    script(world, liquidator, {
-      probe: (c) => ({
-        failure: { instructionIndex: c.index, code: 1, kind: "Custom" },
-        logs: [
-          `Program ${SPL_TOKEN} invoke [1]`,
-          `Program ${SPL_TOKEN} failed: custom program error: 0x1`,
-        ],
-        unitsConsumed: 1n,
-        accounts: [],
-      }),
-    });
-    expect((await decide(world, contextFor(world, baseSettings(liquidator)))).status).toBe(
-      "unknown",
-    );
-  });
+const withTable = (settings: DecisionSettings): DecisionSettings => ({
+  ...settings,
+  lookupTable: TABLE,
 });
 
 describe("step 3: hedge first", () => {
@@ -279,18 +261,20 @@ describe("step 3: hedge first", () => {
     refusedOutcome(c.index, 6117, [capLine(cap)]);
 
   it("simulation mode: reports the hedge and plans on the state before it", async () => {
-    const { world, liquidator } = await simulationWorld(USDC(10_000));
+    const { world, liquidator } = await simulationWorld(USDC(10_000), { table: true });
     script(world, liquidator, {
       probe: capped(USDC(4_000)),
       hedge: () => okOutcome(),
       cap: USDC(4_000),
     });
-    const decision = await decide(
-      world,
-      contextFor(world, baseSettings(liquidator), { limits: LIFTED_LIMITS }),
-    );
+    const decision = await decide(world, contextFor(world, withTable(baseSettings(liquidator))));
     expect(decision.status).toBe("would_liquidate");
     expect(decision.hedges).toEqual([expect.objectContaining({ status: "would_be_accepted" })]);
+    const hedge = world.simulations.find((s) => s.call.kind === "rebalance_hedge")?.prepared;
+    expect(hedge).toMatchObject({ lookupTable: TABLE, sizeWithoutTable: 1_245 });
+    expect(hedge?.sizeBytes).toBeLessThanOrEqual(1_232);
+    // The liquidation itself fits without the table and does not use it.
+    expect(decision.plan).toMatchObject({ lookupTable: null });
     expect(decision.note).toMatch(/two simulations cannot be chained/);
     expect(world.sent).toHaveLength(0);
   });
@@ -302,12 +286,13 @@ describe("step 3: hedge first", () => {
       liquidator: signer.address,
       usdcBalance: USDC(10_000),
       collateralAccountExists: true,
+      table: true,
     });
     let hedged = false;
     const debt = fixtureDebt(world);
     world.respond = (call) => {
       if (call.kind === "rebalance_hedge") return okOutcome();
-      if (call.repay === debt)
+      if (call.repay === 2n * debt)
         return hedged
           ? refusedOutcome(call.index, 6115)
           : refusedOutcome(call.index, 6117, [capLine(USDC(4_000))]);
@@ -322,8 +307,8 @@ describe("step 3: hedge first", () => {
       world,
       contextFor(
         world,
-        { ...baseSettings(signer.address), mode: "send", maxRepay: USDC(5_000) },
-        { signer, receipts, limits: LIFTED_LIMITS },
+        withTable({ ...baseSettings(signer.address), mode: "send", maxRepay: USDC(5_000) }),
+        { signer, receipts },
       ),
     );
     expect(decision.status).toBe("healthy");
@@ -333,20 +318,21 @@ describe("step 3: hedge first", () => {
     // The hedge was re-simulated on a fresh blockhash before signing.
     const rebalances = world.simulations.filter((s) => s.call.kind === "rebalance_hedge");
     expect(rebalances.map((s) => s.replaceBlockhash)).toEqual([true, false]);
+    expect(rebalances.map((s) => s.prepared.lookupTable)).toEqual([TABLE, TABLE]);
+    expect(receipts.written[0]?.receipt).toMatchObject({
+      transaction: { lookupTable: TABLE, sizeWithoutTable: 1_245 },
+    });
   });
 
   it("goes on to liquidate when the hedge has nothing to move (6096)", async () => {
-    const { world, liquidator } = await simulationWorld(USDC(10_000));
+    const { world, liquidator } = await simulationWorld(USDC(10_000), { table: true });
     script(world, liquidator, { probe: capped(USDC(4_000)), cap: USDC(4_000) });
-    const decision = await decide(
-      world,
-      contextFor(world, baseSettings(liquidator), { limits: LIFTED_LIMITS }),
-    );
+    const decision = await decide(world, contextFor(world, withTable(baseSettings(liquidator))));
     expect(decision.status).toBe("would_liquidate");
     expect(decision.hedges).toEqual([expect.objectContaining({ status: "nothing_to_move" })]);
   });
 
-  it("at Solana's real limit a rebalance_hedge does not fit: TOO_LARGE, and the liquidation goes on", async () => {
+  it("without a table a rebalance_hedge does not fit: TOO_LARGE, and the liquidation goes on", async () => {
     const { world, liquidator } = await simulationWorld(USDC(10_000));
     script(world, liquidator, {
       probe: capped(USDC(4_000)),
@@ -358,6 +344,9 @@ describe("step 3: hedge first", () => {
     expect(decision.hedges).toEqual([
       expect.objectContaining({ status: "refused", kind: "TOO_LARGE" }),
     ]);
+    expect(decision.hedges[0]?.detail).toMatch(
+      /^rebalance_hedge: 1245 bytes, .*none is configured/,
+    );
     expect(world.simulations.some((s) => s.call.kind === "rebalance_hedge")).toBe(false);
   });
 
@@ -431,7 +420,7 @@ describe("step 4: the amount", () => {
     expect(decision).toMatchObject({ status: "refused", reason: "BELOW_ONE_RAW_UNIT" });
   });
 
-  it("refuses with BELOW_ONE_RAW_UNIT when even the whole debt buys nothing", async () => {
+  it("refuses with BELOW_ONE_RAW_UNIT when the probe itself answers 6000", async () => {
     const { world, liquidator } = await simulationWorld(USDC(10_000));
     script(world, liquidator, { probe: (c) => refusedOutcome(c.index, 6000, [capLine(cap)]) });
     expect(await decide(world, contextFor(world, baseSettings(liquidator)))).toMatchObject({
@@ -587,13 +576,14 @@ describe("steps 6 and 7: the event and the profit", () => {
 describe("send mode: the liquidation, its receipt and the trim", () => {
   async function sendWorld(
     trim: "needed" | "nothing",
-    limits: typeof LIFTED_LIMITS | null = LIFTED_LIMITS,
+    table = true,
   ): Promise<{ decision: AccountOutcome; world: World; receipts: MemoryReceipts }> {
     const signer = fromKeyPairSigner(await generateKeyPairSigner());
     const world = await World.create({
       liquidator: signer.address,
       usdcBalance: USDC(10_000),
       collateralAccountExists: true,
+      table,
     });
     const cap = USDC(2_000);
     const debt = fixtureDebt(world);
@@ -602,7 +592,7 @@ describe("send mode: the liquidation, its receipt and the trim", () => {
       if (call.kind === "rebalance_hedge") {
         return liquidated && trim === "needed" ? okOutcome() : refusedOutcome(call.index, 6096);
       }
-      if (call.repay === debt) return refusedOutcome(call.index, 6117, [capLine(cap)]);
+      if (call.repay === 2n * debt) return refusedOutcome(call.index, 6117, [capLine(cap)]);
       return okOutcome([eventLine(eventFor(world, call, signer.address, cap))]);
     };
     world.onSend = (call) => {
@@ -617,8 +607,13 @@ describe("send mode: the liquidation, its receipt and the trim", () => {
       world,
       contextFor(
         world,
-        { ...baseSettings(signer.address), mode: "send", maxRepay: USDC(5_000) },
-        limits === null ? { signer, receipts } : { signer, receipts, limits },
+        {
+          ...baseSettings(signer.address),
+          mode: "send",
+          maxRepay: USDC(5_000),
+          lookupTable: table ? TABLE : null,
+        },
+        { signer, receipts },
       ),
     );
     return { decision, world, receipts };
@@ -633,6 +628,10 @@ describe("send mode: the liquidation, its receipt and the trim", () => {
     expect(liquidations.map((s) => s.replaceBlockhash)).toEqual([true, true, false]);
     expect(decision.trim).toMatchObject({ status: "sent" });
     expect(receipts.written.map((r) => r.kind)).toEqual(["liquidate", "trim"]);
+    // The liquidation fits without the table; the trim needs it.
+    expect(liquidations.at(-1)?.prepared.lookupTable).toBeNull();
+    const trims = world.simulations.filter((s) => s.call.kind === "rebalance_hedge");
+    expect(trims.at(-1)?.prepared).toMatchObject({ lookupTable: TABLE });
     const receipt = receipts.written[0]?.receipt as Record<string, unknown>;
     expect(receipt).toMatchObject({
       schema: "vigil.liquidator-receipt/1",
@@ -654,10 +653,11 @@ describe("send mode: the liquidation, its receipt and the trim", () => {
     expect(world.sent.map((s) => s.call.kind)).toEqual(["liquidate"]);
   });
 
-  it("at Solana's real limit the trim is refused TOO_LARGE after a confirmed liquidation", async () => {
-    const { decision, world, receipts } = await sendWorld("needed", null);
+  it("without a table the trim is refused TOO_LARGE after a confirmed liquidation", async () => {
+    const { decision, world, receipts } = await sendWorld("needed", false);
     expect(decision.status).toBe("liquidated");
     expect(decision.trim).toMatchObject({ status: "refused", kind: "TOO_LARGE" });
+    expect(decision.trim?.detail).toMatch(/none is configured/);
     expect(world.sent.map((s) => s.call.kind)).toEqual(["liquidate"]);
     expect(receipts.written.map((r) => r.kind)).toEqual(["liquidate"]);
   });
@@ -672,7 +672,7 @@ describe("send mode: the liquidation, its receipt and the trim", () => {
     const debt = fixtureDebt(world);
     world.respond = (call) => {
       if (call.kind === "rebalance_hedge") return refusedOutcome(call.index, 6096);
-      if (call.repay === debt) return refusedOutcome(call.index, 6117, [capLine(USDC(2_000))]);
+      if (call.repay === 2n * debt) return refusedOutcome(call.index, 6117, [capLine(USDC(2_000))]);
       const fresh = world.simulations.at(-1)?.replaceBlockhash === false;
       return fresh
         ? refusedOutcome(call.index, 6115)

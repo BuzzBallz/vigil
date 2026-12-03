@@ -47,6 +47,8 @@ export interface LiquidatorChain {
   /** null for an account that does not exist. */
   readAccounts(addresses: readonly Address[]): Promise<readonly (AccountSnapshot | null)[]>;
   latestLifetime(): Promise<Lifetime>;
+  /** The current slot (confirmed), to tell whether the lookup table was extended in it. */
+  currentSlot(): Promise<bigint>;
   /** Never signs. `replaceBlockhash`: the RPC substitutes a recent blockhash (no lifetime needed). */
   simulate(
     prepared: Prepared,
@@ -154,6 +156,7 @@ export function connect(
       );
       return { blockhash: value.blockhash, lastValidBlockHeight: value.lastValidBlockHeight };
     },
+    currentSlot: () => retried("getSlot", () => rpc.getSlot({ commitment: "confirmed" }).send()),
     async simulate(prepared, watch, { replaceBlockhash }) {
       const wire = getBase64EncodedWireTransaction(prepared.transaction);
       const { value } = await retried(`simulateTransaction ${prepared.label}`, () =>

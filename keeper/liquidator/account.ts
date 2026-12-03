@@ -2,8 +2,8 @@
  * The decision for one margin account, in the order of `docs/liquidator.md`:
  *
  * 1. skip an account with no debt or not decodable as layout v5;
- * 2. probe `liquidate` with the whole debt on every position: healthy (6115), a wait (6112 to
- *    6114), the cap from the log (6117), or the whole debt within the cap; anything else unknown;
+ * 2. probe `liquidate` with twice the debt on every position: healthy (6115), a wait (6112 to
+ *    6114), or the cap the program logs when it refuses (6117); anything else unknown;
  * 3. hedge first (`LIQUIDATOR_HEDGE_FIRST`): a `rebalance_hedge` the program accepts is the first
  *    remedy (sent and the account re-evaluated in send mode; reported in simulation mode);
  * 4. repay = min(cap, the liquidator's USDC, LIQUIDATOR_MAX_REPAY_USDC);
@@ -12,6 +12,9 @@
  * 7. profit at the program's valuation, against LIQUIDATOR_MIN_PROFIT_USDC;
  * 8. the exit adapter (`hold`);
  * 9. send mode: re-simulate on a fresh blockhash, sign, send, confirm, receipt; then the trim.
+ *
+ * A transaction that does not fit 1,232 bytes and 64 accounts is compressed with the configured
+ * lookup table (`compose.ts::prepare`), or refused with a typed reason.
  *
  * Every read and simulation goes through the injected `LiquidatorChain`; this module does no I/O
  * of its own.
@@ -37,24 +40,13 @@ import type { Logger } from "pino";
 
 import { describeError } from "../src/errors.ts";
 import type { LiquidatorChain } from "./chain.ts";
-import {
-  SIMULATION_LIFETIME,
-  SOLANA_LIMITS,
-  liquidatePlan,
-  prepare,
-  rebalancePlan,
-} from "./compose.ts";
-import type {
-  InstructionPlan,
-  LiquidateInputs,
-  PositionPair,
-  Prepared,
-  TransactionLimits,
-} from "./compose.ts";
+import { SIMULATION_LIFETIME, liquidatePlan, prepare, rebalancePlan } from "./compose.ts";
+import type { InstructionPlan, LiquidateInputs, PositionPair, Prepared } from "./compose.ts";
 import { CompositionRefusal, ConfirmationError } from "./errors.ts";
 import type { LiquidatedEvent } from "./events.ts";
 import { liquidatedEvents, parseLogs } from "./events.ts";
 import type { Exit } from "./exit.ts";
+import type { TableStatus } from "./lookup.ts";
 import {
   chooseExit,
   chooseRepay,
@@ -63,6 +55,7 @@ import {
   lamportsToUsdc,
   readExact,
   readHedge,
+  probeAmount,
   readProbe,
   tokenAmount,
   valueOfSeized,
@@ -79,7 +72,6 @@ import { LIQUIDATION_UNPROVEN, REBALANCE_UNPROVEN, RECEIPT_SCHEMA, jsonSafe } fr
 import type { ReceiptKind, ReceiptWriter } from "./receipts.ts";
 import type { LiquidatorSigner } from "./signer.ts";
 
-const SPL_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address;
 /** Hedge-first rounds per account and pass: each sends at most one `rebalance_hedge`. */
 export const MAX_HEDGE_ROUNDS = 8;
 
@@ -92,6 +84,8 @@ export interface DecisionSettings {
   readonly solPriceAtoms: bigint;
   readonly microLamportsPerUnit: bigint;
   readonly hedgeFirst: boolean;
+  /** `LIQUIDATOR_LOOKUP_TABLE`: used only for a transaction that does not fit without it. */
+  readonly lookupTable: Address | null;
 }
 
 export interface Context {
@@ -104,12 +98,6 @@ export interface Context {
   readonly receipts: ReceiptWriter;
   readonly now: () => Date;
   readonly genesisHash: string;
-  /**
-   * Test seam only: the transaction limits (default Solana's, `SOLANA_LIMITS`). The tests of the
-   * hedge-first and trim paths lift the byte limit, standing in for a lookup table: without one a
-   * `rebalance_hedge` does not fit (`docs/liquidator.md`, "Limits measured").
-   */
-  readonly limits?: TransactionLimits;
 }
 
 /** The pool as the pass read it, and the addresses every account shares. */
@@ -120,6 +108,8 @@ export interface PoolState {
   readonly lists: TraderLists;
   /** The liquidator's USDC associated token account (SPL Token). */
   readonly liquidatorUsdc: Address;
+  /** The configured lookup table as this pass found it. */
+  readonly lookupTable: TableStatus;
 }
 
 export interface PositionView {
@@ -153,7 +143,13 @@ export interface AccountView {
 }
 
 export type PositionVerdict =
-  ProbeVerdict | { readonly kind: "unbuildable"; readonly reason: RefusalCode | "NO_ASSET" };
+  | ProbeVerdict
+  | {
+      readonly kind: "unbuildable";
+      readonly reason: RefusalCode | "NO_ASSET";
+      /** The composition's own sentence (sizes, and the lookup table's part). */
+      readonly detail: string | null;
+    };
 
 export interface PositionReport {
   readonly slot: number;
@@ -169,6 +165,8 @@ export interface HedgeReport {
   readonly kind: string | null;
   readonly signature: Signature | null;
   readonly receipt: string | null;
+  /** Why a composition refused it (sizes, and the lookup table's part), null otherwise. */
+  readonly detail: string | null;
 }
 
 export interface LiquidationPlan {
@@ -182,7 +180,6 @@ export interface LiquidationPlan {
   readonly exitKind: string;
   readonly exitNote: string;
   readonly cap: bigint;
-  readonly capSource: "logged_by_the_program" | "whole_debt_accepted";
   readonly repay: bigint;
   readonly limitedBy: "cap" | "balance" | "max";
   readonly debt: bigint;
@@ -193,6 +190,9 @@ export interface LiquidationPlan {
   readonly unitsConsumed: bigint | null;
   readonly sizeBytes: number;
   readonly accountCount: number;
+  /** The lookup table the transaction uses (null: it fits without one), and its size without. */
+  readonly lookupTable: Address | null;
+  readonly sizeWithoutTable: number;
   readonly feeLamports: bigint;
   /** The collateral token account is created by this transaction: its rent is locked, recoverable by closing it. */
   readonly collateralAccountCreated: boolean;
@@ -373,11 +373,12 @@ export function liquidateInputs(
 /** Compile, or a typed refusal when the transaction would not fit. */
 function prepareOrRefuse(
   ctx: Context,
+  state: PoolState,
   plan: InstructionPlan,
   lifetime = SIMULATION_LIFETIME,
 ): Prepared | CompositionRefusal {
   try {
-    return prepare(plan, ctx.settings.liquidator, lifetime, ctx.limits ?? SOLANA_LIMITS);
+    return prepare(plan, ctx.settings.liquidator, lifetime, state.lookupTable);
   } catch (error: unknown) {
     if (error instanceof CompositionRefusal) {
       return error;
@@ -397,21 +398,21 @@ async function probePositions(
     if (position.amount === 0n) {
       continue;
     }
-    const inputs = liquidateInputs(ctx, state, view, position, view.debt, []);
+    const inputs = liquidateInputs(ctx, state, view, position, probeAmount(view.debt), []);
     if (inputs === null) {
       reports.push({
         slot: position.slot,
         mint: position.mint,
-        verdict: { kind: "unbuildable", reason: "NO_ASSET" },
+        verdict: { kind: "unbuildable", reason: "NO_ASSET", detail: null },
       });
       continue;
     }
-    const prepared = prepareOrRefuse(ctx, liquidatePlan(inputs));
+    const prepared = prepareOrRefuse(ctx, state, liquidatePlan(inputs));
     if (prepared instanceof CompositionRefusal) {
       reports.push({
         slot: position.slot,
         mint: position.mint,
-        verdict: { kind: "unbuildable", reason: prepared.refusal },
+        verdict: { kind: "unbuildable", reason: prepared.refusal, detail: prepared.message },
       });
       continue;
     }
@@ -419,20 +420,14 @@ async function probePositions(
     reports.push({
       slot: position.slot,
       mint: position.mint,
-      verdict: readProbe(
-        simulated,
-        prepared.mainIndex,
-        view.debt,
-        ctx.chain.programId,
-        SPL_TOKEN_PROGRAM,
-      ),
+      verdict: readProbe(simulated, prepared.mainIndex, ctx.chain.programId),
     });
   }
   return reports;
 }
 
 type Candidate = PositionReport & {
-  readonly verdict: Extract<ProbeVerdict, { kind: "capped" | "within_cap" }>;
+  readonly verdict: Extract<ProbeVerdict, { kind: "capped" }>;
 };
 
 /** Aggregate the probes: the account-level status when it is not liquidatable. */
@@ -443,9 +438,7 @@ function aggregate(
   if (reports.some((r) => r.verdict.kind === "healthy")) {
     return { final: outcome(address, "healthy", { positions: reports }) };
   }
-  const candidates = reports.filter(
-    (r): r is Candidate => r.verdict.kind === "capped" || r.verdict.kind === "within_cap",
-  );
+  const candidates = reports.filter((r): r is Candidate => r.verdict.kind === "capped");
   if (candidates.length > 0) {
     return { candidates };
   }
@@ -468,6 +461,7 @@ function aggregate(
         reason: unbuildable.verdict.reason,
         mint: unbuildable.mint,
         positions: reports,
+        note: unbuildable.verdict.detail,
       }),
     };
   }
@@ -541,9 +535,10 @@ function rebalanceFor(
 /** Simulate one `rebalance_hedge`; a composition refusal reads as `refused`. */
 async function simulateRebalance(
   ctx: Context,
+  state: PoolState,
   plan: InstructionPlan,
 ): Promise<{ verdict: HedgeVerdict; refusal: CompositionRefusal | null }> {
-  const prepared = prepareOrRefuse(ctx, plan);
+  const prepared = prepareOrRefuse(ctx, state, plan);
   if (prepared instanceof CompositionRefusal) {
     return {
       verdict: {
@@ -561,7 +556,7 @@ function hedgeReport(
   mint: Address,
   status: HedgeReport["status"],
   verdict: HedgeVerdict | null,
-  extra: Partial<Pick<HedgeReport, "signature" | "receipt">> = {},
+  extra: Partial<Pick<HedgeReport, "signature" | "receipt" | "detail">> = {},
 ): HedgeReport {
   const failure = verdict?.kind === "refused" ? verdict.failure : null;
   return {
@@ -571,6 +566,7 @@ function hedgeReport(
     kind: failure?.kind ?? null,
     signature: extra.signature ?? null,
     receipt: extra.receipt ?? null,
+    detail: extra.detail ?? null,
   };
 }
 
@@ -586,7 +582,7 @@ async function findHedge(
     if (plan === null) {
       continue;
     }
-    const { verdict } = await simulateRebalance(ctx, plan);
+    const { verdict, refusal } = await simulateRebalance(ctx, state, plan);
     if (verdict.kind === "accepted") {
       return { accepted: position, tried };
     }
@@ -595,6 +591,7 @@ async function findHedge(
         position.mint,
         verdict.kind === "nothing_to_move" ? "nothing_to_move" : "refused",
         verdict,
+        { detail: refusal?.message ?? null },
       ),
     );
   }
@@ -679,12 +676,13 @@ async function writeReceipt(
 /** Send one `rebalance_hedge` (hedge first or trim): fresh blockhash, re-simulation, receipt. */
 async function sendRebalance(
   ctx: Context,
+  state: PoolState,
   kind: "hedge" | "trim",
   view: AccountView,
   position: PositionView,
   plan: InstructionPlan,
-  liquidatorUsdc: Address,
 ): Promise<HedgeReport> {
+  const liquidatorUsdc = state.liquidatorUsdc;
   const watch = [liquidatorUsdc, ctx.settings.liquidator];
   const balances = (
     accounts: readonly (AccountSnapshot | null)[],
@@ -693,12 +691,14 @@ async function sendRebalance(
     lamports: accounts[1]?.lamports ?? null,
   });
   const lifetime = await ctx.chain.latestLifetime();
-  const prepared = prepareOrRefuse(ctx, plan, lifetime);
+  const prepared = prepareOrRefuse(ctx, state, plan, lifetime);
   if (prepared instanceof CompositionRefusal) {
-    return hedgeReport(position.mint, "refused", {
-      kind: "refused",
-      failure: { instructionIndex: null, code: null, kind: prepared.refusal },
-    });
+    return hedgeReport(
+      position.mint,
+      "refused",
+      { kind: "refused", failure: { instructionIndex: null, code: null, kind: prepared.refusal } },
+      { detail: prepared.message },
+    );
   }
   const fresh = readHedge(await ctx.chain.simulate(prepared, [], { replaceBlockhash: false }));
   if (fresh.kind !== "accepted") {
@@ -749,6 +749,9 @@ async function sendRebalance(
       feeLamports: sent.landed.feeLamports,
       sizeBytes: prepared.sizeBytes,
       accountCount: prepared.accountCount,
+      lookupTable: prepared.lookupTable,
+      lookedUpAccounts: prepared.lookedUpAccounts,
+      sizeWithoutTable: prepared.sizeWithoutTable,
       instructions: describeInstructions(prepared),
     },
     balances: { accounts: { usdc: liquidatorUsdc, sol: ctx.settings.liquidator }, before, after },
@@ -846,11 +849,15 @@ async function planLiquidation(
     if (inputs === null) {
       throw new Error("internal: a candidate without its asset");
     }
-    const prepared = prepareOrRefuse(ctx, liquidatePlan(inputs), lifetime);
+    const prepared = prepareOrRefuse(ctx, state, liquidatePlan(inputs), lifetime);
     if (prepared instanceof CompositionRefusal) {
       return {
         kind: "final",
-        outcome: outcome(view.address, "refused", { reason: prepared.refusal, mint: exit.mint }),
+        outcome: outcome(view.address, "refused", {
+          reason: prepared.refusal,
+          mint: exit.mint,
+          note: prepared.message,
+        }),
       };
     }
     const simulated = await ctx.chain.simulate(prepared, watch, {
@@ -932,7 +939,6 @@ async function planLiquidation(
     exitKind: exitPlan.kind,
     exitNote: exitPlan.note,
     cap: exit.verdict.cap,
-    capSource: exit.verdict.kind === "capped" ? "logged_by_the_program" : "whole_debt_accepted",
     repay: exit.executable,
     limitedBy: exit.limitedBy,
     debt: view.debt,
@@ -943,6 +949,8 @@ async function planLiquidation(
     unitsConsumed: exact.units,
     sizeBytes: exact.prepared.sizeBytes,
     accountCount: exact.prepared.accountCount,
+    lookupTable: exact.prepared.lookupTable,
+    sizeWithoutTable: exact.prepared.sizeWithoutTable,
     feeLamports: exact.prepared.feeLamports,
     collateralAccountCreated: created,
     rentLockedLamports: created ? (exact.accounts[1]?.lamports ?? 0n) : 0n,
@@ -1001,14 +1009,7 @@ export async function processAccount(
           if (plan === null) {
             throw new Error("internal: a hedge candidate without its asset");
           }
-          const report = await sendRebalance(
-            ctx,
-            "hedge",
-            view,
-            position,
-            plan,
-            state.liquidatorUsdc,
-          );
+          const report = await sendRebalance(ctx, state, "hedge", view, position, plan);
           hedges.push(report);
           if (report.status === "send_failed") {
             // It may still land: liquidating on top of an unknown hedge is not a decision.
@@ -1109,7 +1110,6 @@ async function liquidateAccount(
       },
       debt: fresh.plan.debt,
       cap: fresh.plan.cap,
-      capSource: fresh.plan.capSource,
       repay: fresh.plan.repay,
       limitedBy: fresh.plan.limitedBy,
       expectedSeized: fresh.plan.event.seized,
@@ -1131,6 +1131,9 @@ async function liquidateAccount(
       feeLamports: sent.landed.feeLamports,
       sizeBytes: fresh.prepared.sizeBytes,
       accountCount: fresh.prepared.accountCount,
+      lookupTable: fresh.prepared.lookupTable,
+      lookedUpAccounts: fresh.prepared.lookedUpAccounts,
+      sizeWithoutTable: fresh.prepared.sizeWithoutTable,
       instructions: describeInstructions(fresh.prepared),
     },
     balances: {
@@ -1184,14 +1187,14 @@ async function trimAfter(
   if (plan === null) {
     return hedgeReport(exit.mint, "refused", null);
   }
-  const { verdict } = await simulateRebalance(ctx, plan);
+  const { verdict, refusal } = await simulateRebalance(ctx, state, plan);
   if (verdict.kind === "nothing_to_move") {
     return hedgeReport(exit.mint, "nothing_to_move", verdict);
   }
   if (verdict.kind === "refused") {
-    return hedgeReport(exit.mint, "refused", verdict);
+    return hedgeReport(exit.mint, "refused", verdict, { detail: refusal?.message ?? null });
   }
-  return sendRebalance(ctx, "trim", view, position, plan, state.liquidatorUsdc);
+  return sendRebalance(ctx, state, "trim", view, position, plan);
 }
 
 /** The shared addresses of a pass. */
@@ -1200,8 +1203,10 @@ export async function poolState(
   address: Address,
   pool: Pool,
   programId: Address,
+  lookupTable: TableStatus,
 ): Promise<PoolState> {
   return {
+    lookupTable,
     address,
     pool,
     calendar: (await deriveCalendar(programId, address)).address,

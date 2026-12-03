@@ -28,12 +28,14 @@ import pino from "pino";
 import type { Context, DecisionSettings, PoolState } from "../liquidator/account.ts";
 import { poolState } from "../liquidator/account.ts";
 import type { LandedTransaction, LiquidatorChain, RawAccount } from "../liquidator/chain.ts";
-import type { Lifetime, Prepared, TransactionLimits } from "../liquidator/compose.ts";
+import type { Lifetime, Prepared } from "../liquidator/compose.ts";
 import { LIQUIDATED_DISCRIMINATOR } from "../liquidator/events.ts";
 import type { LiquidatedEvent } from "../liquidator/events.ts";
 import { holdExit } from "../liquidator/exit.ts";
+import { ADDRESS_LOOKUP_TABLE_PROGRAM } from "../liquidator/lookup.ts";
 import type { AccountSnapshot, SimulationOutcome } from "../liquidator/plan.ts";
 import type { ReceiptKind, ReceiptWriter } from "../liquidator/receipts.ts";
+import { lookupTableStatus } from "../liquidator/run.ts";
 import type { LiquidatorSigner } from "../liquidator/signer.ts";
 
 export const PROGRAM = address(PROGRAM_ID);
@@ -292,12 +294,15 @@ export interface WorldOptions {
   readonly extraPositions?: readonly { readonly mint: Address; readonly amount: bigint }[];
   readonly debtShares?: bigint;
   readonly collateralAccountExists?: boolean;
+  /** A lookup table at `TABLE` built from the fixture's accounts. */
+  readonly table?: boolean;
 }
 
 export class World implements LiquidatorChain {
   readonly programId = PROGRAM;
   readonly accounts = new Map<Address, AccountSnapshot>();
   readonly simulations: {
+    readonly prepared: Prepared;
     readonly call: Call;
     readonly replaceBlockhash: boolean;
     readonly watch: readonly Address[];
@@ -374,6 +379,9 @@ export class World implements LiquidatorChain {
         2_074_080n,
       );
     }
+    if (options.table === true) {
+      world.putTable(fixtureTableAddresses());
+    }
     return world;
   }
 
@@ -403,6 +411,10 @@ export class World implements LiquidatorChain {
     return Promise.resolve(addresses.map((at) => this.accounts.get(at) ?? null));
   }
 
+  currentSlot(): Promise<bigint> {
+    return Promise.resolve(CURRENT_SLOT);
+  }
+
   latestLifetime(): Promise<Lifetime> {
     return Promise.resolve({
       blockhash: "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM" as Blockhash,
@@ -416,7 +428,7 @@ export class World implements LiquidatorChain {
     options: { readonly replaceBlockhash: boolean },
   ): Promise<SimulationOutcome> {
     const call = callOf(prepared);
-    this.simulations.push({ call, replaceBlockhash: options.replaceBlockhash, watch });
+    this.simulations.push({ prepared, call, replaceBlockhash: options.replaceBlockhash, watch });
     const answer = this.respond(call, this);
     return Promise.resolve({
       ...answer,
@@ -464,6 +476,18 @@ export class World implements LiquidatorChain {
     return last.call;
   }
 
+  putTable(
+    addresses: readonly Address[],
+    options: Parameters<typeof lookupTableData>[1] = {},
+    owner: Address = ADDRESS_LOOKUP_TABLE_PROGRAM,
+  ): void {
+    this.accounts.set(TABLE, {
+      lamports: 1_000_000n,
+      owner,
+      data: lookupTableData(addresses, options),
+    });
+  }
+
   setMargin(data: Uint8Array): void {
     const current = this.accounts.get(this.marginAddress);
     if (current === undefined) throw new Error("no margin account");
@@ -490,11 +514,44 @@ export class MemoryReceipts implements ReceiptWriter {
   }
 }
 
+/** Where the tests put a lookup table. */
+export const TABLE = key(200);
+export const CURRENT_SLOT = 400_000_000n;
+
+/** A lookup table account: 56-byte header, then the addresses. */
+export function lookupTableData(
+  addresses: readonly Address[],
+  options: { readonly deactivationSlot?: bigint; readonly lastExtendedSlot?: bigint } = {},
+): Uint8Array {
+  const data = new Uint8Array(56 + 32 * addresses.length);
+  const view = new DataView(data.buffer);
+  view.setUint32(0, 1, true);
+  view.setBigUint64(4, options.deactivationSlot ?? 0xffff_ffff_ffff_ffffn, true);
+  view.setBigUint64(12, options.lastExtendedSlot ?? CURRENT_SLOT - 10n, true);
+  data[20] = 0;
+  data[21] = 1;
+  data.set(addressEncoder.encode(DESK_KEEPER), 22);
+  for (const [i, entry] of addresses.entries()) {
+    data.set(addressEncoder.encode(entry), 56 + 32 * i);
+  }
+  return data;
+}
+
 /**
- * Stands in for a lookup table in the hedge-first and trim tests: a lone `rebalance_hedge` is
- * 1,245 bytes with one position, above Solana's 1,232 (`liquidator-compose.test.ts`).
+ * A table built from the fixture's accounts: every non-signer account of the recorded
+ * `liquidate` and `rebalance_hedge` calls (the same margin account, pool and asset), deduplicated.
  */
-export const LIFTED_LIMITS: TransactionLimits = { maxBytes: 1_400, maxAccounts: 64 };
+export function fixtureTableAddresses(): Address[] {
+  const seen = new Set<Address>();
+  for (const step of ["liquidate", "rebalance_hedge"]) {
+    for (const instruction of recordedCall(step).instructions) {
+      for (const account of instruction.accounts) {
+        if (!account.signer) seen.add(address(account.pubkey));
+      }
+    }
+  }
+  return [...seen];
+}
 
 export const silentLog = pino({ level: "silent" });
 
@@ -506,6 +563,7 @@ export const baseSettings = (liquidator: Address): DecisionSettings => ({
   solPriceAtoms: 200_000_000n,
   microLamportsPerUnit: 0n,
   hedgeFirst: true,
+  lookupTable: null,
 });
 
 export function contextFor(
@@ -515,11 +573,9 @@ export function contextFor(
     readonly signer?: LiquidatorSigner | null;
     readonly receipts?: ReceiptWriter;
     readonly saleCostBps?: bigint;
-    readonly limits?: TransactionLimits;
   } = {},
 ): Context {
   return {
-    ...(options.limits === undefined ? {} : { limits: options.limits }),
     chain: world,
     log: silentLog,
     settings,
@@ -531,8 +587,15 @@ export function contextFor(
   };
 }
 
-export async function stateOf(world: World, liquidator: Address): Promise<PoolState> {
+/** The pass's state for `ctx`, the configured table read and checked as a pass does. */
+export async function stateOf(world: World, ctx: Context): Promise<PoolState> {
   const found = await world.readPool();
   if (found === null) throw new Error("no pool");
-  return poolState(liquidator, found.address, found.pool, PROGRAM);
+  return poolState(
+    ctx.settings.liquidator,
+    found.address,
+    found.pool,
+    PROGRAM,
+    await lookupTableStatus(ctx),
+  );
 }

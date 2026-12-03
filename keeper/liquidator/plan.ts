@@ -62,7 +62,20 @@ export function debtOf(debtShares: bigint, borrowIndex: bigint): bigint {
   return ceilDiv(debtShares * borrowIndex, WAD);
 }
 
-/** What one `liquidate` simulation with the whole debt says about one position. */
+const U64_MAX = 2n ** 64n - 1n;
+
+/**
+ * The probe's repayment: twice the debt (at most `u64::MAX`, at least 1), as `tools/vigil-cli`'s
+ * `liquidate --repay cap`. The cap never exceeds the debt, so `check_repay` refuses it and the
+ * program logs the cap (6117).
+ */
+export function probeAmount(debt: bigint): bigint {
+  const doubled = debt * 2n;
+  if (doubled > U64_MAX) return U64_MAX;
+  return doubled < 1n ? 1n : doubled;
+}
+
+/** What one `liquidate` simulation with twice the debt says about one position. */
 export type ProbeVerdict =
   | { readonly kind: "healthy" }
   | {
@@ -72,28 +85,29 @@ export type ProbeVerdict =
   /** Refused 6117: the cap is the number the program logged. */
   | { readonly kind: "capped"; readonly cap: bigint }
   /**
-   * The whole debt is within the cap: the simulation passed, or it went past the cap check and
-   * failed in the USDC transfer (`funded: false`, the liquidator's USDC account cannot pay it).
-   * The cap is then at least `cap`; the bot never asks for more than the debt.
+   * Refused 6000: the repayment buys less than one raw unit. `check_repay` tests the cap first,
+   * so a probe above the cap does not meet it in practice; kept because the program answers it
+   * on the same path (and logs the cap there too).
    */
-  | { readonly kind: "within_cap"; readonly cap: bigint; readonly funded: boolean }
-  /** Refused 6000 for the whole debt: any repayment buys less than one raw unit. */
-  | { readonly kind: "dust" }
-  | { readonly kind: "unknown"; readonly failure: SimulationFailure; readonly note: string };
+  | { readonly kind: "dust"; readonly cap: bigint | null }
+  | { readonly kind: "unknown"; readonly failure: SimulationFailure | null; readonly note: string };
 
 /**
- * Read a probe. Anything this function does not recognise is `unknown`, never `healthy`.
- * `liquidateIndex` is the index of `liquidate` in the simulated transaction.
+ * Read a probe. Only 6115, 6112, 6113, 6114, 6117 with its cap line and 6000, at `liquidate`'s
+ * instruction index, are read; anything else is `unknown`, never `healthy`, and so is a probe the
+ * program accepted (a repayment of twice the debt can never be within the cap).
  */
 export function readProbe(
   outcome: SimulationOutcome,
   liquidateIndex: number,
-  probeAmount: bigint,
   programId: Address,
-  usdcTokenProgram: Address,
 ): ProbeVerdict {
   if (outcome.failure === null) {
-    return { kind: "within_cap", cap: probeAmount, funded: true };
+    return {
+      kind: "unknown",
+      failure: null,
+      note: "liquidate accepted twice the debt: the cap rule says it cannot",
+    };
   }
   const { failure } = outcome;
   if (failure.instructionIndex !== liquidateIndex) {
@@ -126,20 +140,15 @@ export function readProbe(
         : { kind: "capped", cap };
     }
     case PROGRAM_CODES.ZERO_AMOUNT:
-      return { kind: "dust" };
+      return { kind: "dust", cap: liquidationCap(parsed, programId) };
     case null:
     default:
-      break;
+      return {
+        kind: "unknown",
+        failure,
+        note: "liquidate failed with an error the bot does not read",
+      };
   }
-  // The USDC transfer is the program's first CPI into the token program, after every check
-  // including the cap: its failure inside liquidate means the whole debt passed the cap check.
-  const transferFailed = parsed.failed.some(
-    (entry) => entry.program === usdcTokenProgram && entry.parent === programId,
-  );
-  if (transferFailed) {
-    return { kind: "within_cap", cap: probeAmount, funded: false };
-  }
-  return { kind: "unknown", failure, note: "liquidate failed with an error the bot does not read" };
 }
 
 /** What a `rebalance_hedge` simulation says. */

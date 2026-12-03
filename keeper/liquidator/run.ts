@@ -9,6 +9,8 @@ import type { Logger } from "pino";
 import { describeError } from "../src/errors.ts";
 import { poolState, processAccount } from "./account.ts";
 import type { AccountOutcome, AccountStatus, Context } from "./account.ts";
+import { NO_TABLE, checkLookupTable } from "./lookup.ts";
+import type { TableStatus } from "./lookup.ts";
 import { jsonSafe } from "./receipts.ts";
 
 export interface PassSummary {
@@ -71,7 +73,6 @@ export function logDecision(
               exitSlot: decision.plan.exitSlot,
               exitKind: decision.plan.exitKind,
               cap: decision.plan.cap,
-              capSource: decision.plan.capSource,
               repay: decision.plan.repay,
               limitedBy: decision.plan.limitedBy,
               seized: decision.plan.event.seized,
@@ -85,6 +86,8 @@ export function logDecision(
               unitsConsumed: decision.plan.unitsConsumed,
               computeUnitLimit: decision.plan.computeUnitLimit,
               sizeBytes: decision.plan.sizeBytes,
+              sizeWithoutTable: decision.plan.sizeWithoutTable,
+              lookupTable: decision.plan.lookupTable,
               accountCount: decision.plan.accountCount,
             },
       trim: decision.trim,
@@ -108,6 +111,35 @@ function emptyCounts(): Record<AccountStatus, number> {
   };
 }
 
+/**
+ * The configured lookup table as of this pass: read, checked (owner, layout, active, not extended
+ * in the current slot). A table that is not usable is logged at ERROR; the pass goes on and every
+ * transaction that needs a table is refused with the reason.
+ */
+export async function lookupTableStatus(ctx: Context): Promise<TableStatus> {
+  const configured = ctx.settings.lookupTable;
+  if (configured === null) {
+    return NO_TABLE;
+  }
+  const [[account], slot] = await Promise.all([
+    ctx.chain.readAccounts([configured]),
+    ctx.chain.currentSlot(),
+  ]);
+  const status = checkLookupTable(configured, account ?? null, slot);
+  if (status.kind === "refused") {
+    ctx.log.error(
+      { lookupTable: configured, reason: status.reason },
+      "lookup table not usable: transactions that need it are refused this pass",
+    );
+  } else if (status.kind === "ready") {
+    ctx.log.debug(
+      { lookupTable: configured, addresses: status.table.addresses.length },
+      "lookup table ready",
+    );
+  }
+  return status;
+}
+
 export async function runPass(ctx: Context): Promise<PassSummary> {
   const byStatus = emptyCounts();
   const found = await ctx.chain.readPool();
@@ -118,11 +150,13 @@ export async function runPass(ctx: Context): Promise<PassSummary> {
     );
     return { poolFound: false, accounts: 0, byStatus };
   }
+  const table = await lookupTableStatus(ctx);
   const state = await poolState(
     ctx.settings.liquidator,
     found.address,
     found.pool,
     ctx.chain.programId,
+    table,
   );
   const accounts = await ctx.chain.listMarginAccounts();
   for (const raw of accounts) {

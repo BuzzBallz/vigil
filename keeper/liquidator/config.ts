@@ -9,7 +9,7 @@
 
 import { fileURLToPath } from "node:url";
 
-import { isAddress } from "@solana/kit";
+import { address, isAddress } from "@solana/kit";
 import type { Address } from "@solana/kit";
 import { z } from "zod";
 
@@ -32,6 +32,8 @@ export interface Settings {
   readonly solPriceAtoms: bigint;
   readonly microLamportsPerUnit: bigint;
   readonly hedgeFirst: boolean;
+  /** Used only for a transaction that does not fit 1,232 bytes and 64 accounts without it. */
+  readonly lookupTable: Address | null;
   readonly tickMs: number;
   readonly receiptDir: string;
   readonly logLevel: string;
@@ -92,6 +94,10 @@ const schema = z.object({
   LIQUIDATOR_SOL_PRICE_USDC: z
     .string(required("LIQUIDATOR_SOL_PRICE_USDC"))
     .pipe(usdc("LIQUIDATOR_SOL_PRICE_USDC", true)),
+  LIQUIDATOR_LOOKUP_TABLE: z
+    .string()
+    .refine((text) => isAddress(text), "LIQUIDATOR_LOOKUP_TABLE: a base58 Solana address")
+    .optional(),
   LIQUIDATOR_KEYPAIR_PATH: z.string().min(1, "LIQUIDATOR_KEYPAIR_PATH: a file path").optional(),
   LIQUIDATOR_MAX_REPAY_USDC: z.string().pipe(usdc("LIQUIDATOR_MAX_REPAY_USDC", true)).optional(),
   LIQUIDATOR_MIN_PROFIT_USDC: z
@@ -172,6 +178,8 @@ export function readSettings(argv: readonly string[], env: NodeJS.ProcessEnv): S
     solPriceAtoms: data.LIQUIDATOR_SOL_PRICE_USDC,
     microLamportsPerUnit: data.LIQUIDATOR_CU_PRICE_MICROLAMPORTS,
     hedgeFirst: data.LIQUIDATOR_HEDGE_FIRST === "true",
+    lookupTable:
+      data.LIQUIDATOR_LOOKUP_TABLE === undefined ? null : address(data.LIQUIDATOR_LOOKUP_TABLE),
     tickMs: Number(data.LIQUIDATOR_TICK_MS),
     receiptDir: data.LIQUIDATOR_RECEIPT_DIR,
     logLevel: data.LIQUIDATOR_LOG_LEVEL,

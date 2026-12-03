@@ -76,6 +76,7 @@ async function main(): Promise<number> {
       solPriceAtoms: settings.solPriceAtoms.toString(),
       computeUnitPriceMicroLamports: settings.microLamportsPerUnit.toString(),
       hedgeFirst: settings.hedgeFirst,
+      lookupTable: settings.lookupTable,
       tickMs: settings.tickMs,
       exit: ctx.exit.kind,
     },

@@ -52,8 +52,9 @@ describe("configuration", () => {
       LIQUIDATOR_HEDGE_FIRST: "yes",
       LIQUIDATOR_TICK_MS: "5",
       LIQUIDATOR_LOG_LEVEL: "loud",
+      LIQUIDATOR_LOOKUP_TABLE: "not-a-table",
     });
-    expect(problems).toHaveLength(11);
+    expect(problems).toHaveLength(12);
     expect(problems[0]).toMatch(/unknown argument "--twice"/);
     for (const name of [
       "LIQUIDATOR_RPC_URL",
@@ -66,10 +67,11 @@ describe("configuration", () => {
       "LIQUIDATOR_HEDGE_FIRST",
       "LIQUIDATOR_TICK_MS",
       "LIQUIDATOR_LOG_LEVEL",
+      "LIQUIDATOR_LOOKUP_TABLE",
     ]) {
       expect(problems.some((p) => p.startsWith(name))).toBe(true);
     }
-    expect(problems.join("\n")).not.toMatch(/SECRET123|not-an-address/);
+    expect(problems.join("\n")).not.toMatch(/SECRET123|not-an-address|not-a-table/);
   });
 
   it("defaults to simulation, with documented defaults", () => {
@@ -84,6 +86,7 @@ describe("configuration", () => {
       solPriceAtoms: 150_250_000n,
       microLamportsPerUnit: 0n,
       hedgeFirst: true,
+      lookupTable: null,
       tickMs: 15_000,
       logLevel: "info",
     });
@@ -117,6 +120,13 @@ describe("configuration", () => {
   it("does not take a key path without --send", () => {
     const settings = readSettings([], { ...minimal, LIQUIDATOR_KEYPAIR_PATH: "/k.json" });
     expect(settings).toMatchObject({ mode: "simulate", keypairPath: null });
+  });
+
+  it("takes the lookup table's address when it is set", () => {
+    const table = "AddressLookupTab1e1111111111111111111111111";
+    expect(readSettings([], { ...minimal, LIQUIDATOR_LOOKUP_TABLE: table }).lookupTable).toBe(
+      table,
+    );
   });
 
   it("accepts a negative minimum profit, in atoms", () => {

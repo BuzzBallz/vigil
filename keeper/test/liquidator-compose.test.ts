@@ -3,14 +3,25 @@ import {
   address,
   appendTransactionMessageInstructions,
   compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
   createTransactionMessage,
   getAddressDecoder,
+  isSignerRole,
   pipe,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import type { Address, Instruction } from "@solana/kit";
-import { HEADER_ONLY_TRADER_LISTS, decodeMarginAccount, decodePool } from "@vigil/client";
+import {
+  EMBER_PROGRAM_ID,
+  EMBER_STATE,
+  EMBER_VAULT,
+  HEADER_ONLY_TRADER_LISTS,
+  PHOENIX_GLOBAL_CONFIG,
+  PHOENIX_PROGRAM_ID,
+  decodeMarginAccount,
+  decodePool,
+} from "@vigil/client";
 import type { CashPathAccounts } from "@vigil/client";
 import { describe, expect, it } from "vitest";
 
@@ -25,7 +36,8 @@ import {
   rebalancePlan,
   setComputeUnitPrice,
 } from "../liquidator/compose.ts";
-import type { LiquidateInputs } from "../liquidator/compose.ts";
+import type { InstructionPlan, LiquidateInputs } from "../liquidator/compose.ts";
+import type { TableStatus } from "../liquidator/lookup.ts";
 import { CompositionRefusal } from "../liquidator/errors.ts";
 import { debtOf } from "../liquidator/plan.ts";
 import type { FixtureInstruction } from "./liquidator-world.ts";
@@ -82,7 +94,7 @@ describe("the liquidate the bot builds for the fixture's account", () => {
       collateralAccountExists: true,
     });
     const ctx = contextFor(world, baseSettings(DESK_KEEPER));
-    const state = await stateOf(world, DESK_KEEPER);
+    const state = await stateOf(world, ctx);
     const margin = decodeMarginAccount(world.margin());
     const pool = decodePool(snapshotAccount(BEFORE_LIQUIDATE, "pool").data);
     const view = await loadAccount(ctx, state, world.marginAddress, margin, pool);
@@ -108,7 +120,7 @@ describe("the liquidate the bot builds for the fixture's account", () => {
   });
 });
 
-describe("transaction limits without a lookup table", () => {
+describe("transaction limits, without and with a lookup table", () => {
   it("the fixture's liquidate fits; its rebalance_hedge with its budget does not; the two together do not", () => {
     const liquidate = recordedCall("liquidate").instructions;
     const rebalance = recordedCall("rebalance_hedge").instructions;
@@ -118,14 +130,17 @@ describe("transaction limits without a lookup table", () => {
     const budget = asInstruction(budgetCall);
     const liq = asInstruction(liquidateCall);
     const reb = asInstruction(rebalanceCall);
-    expect(compiledSize([budget, liq], DESK_KEEPER)).toEqual({ sizeBytes: 857, accountCount: 22 });
-    expect(compiledSize([budget, reb], DESK_KEEPER)).toEqual({
+    expect(compiledSize([budget, liq], DESK_KEEPER)).toMatchObject({
+      sizeBytes: 857,
+      accountCount: 22,
+    });
+    expect(compiledSize([budget, reb], DESK_KEEPER)).toMatchObject({
       sizeBytes: 1_245,
       accountCount: 34,
     });
     const both = compiledSize([budget, liq, reb], DESK_KEEPER);
     expect(both.sizeBytes).toBeGreaterThan(MAX_TRANSACTION_BYTES);
-    expect(both).toEqual({ sizeBytes: 1_382, accountCount: 37 });
+    expect(both).toMatchObject({ sizeBytes: 1_382, accountCount: 37 });
   });
 
   // Synthetic accounts, every one distinct except the constants and the exit's own pair.
@@ -168,6 +183,78 @@ describe("transaction limits without a lookup table", () => {
     return compiledSize(liquidatePlan(inputs).instructions, inputs.liquidator).sizeBytes;
   };
 
+  const CALLER = fresh();
+  const TABLE_ADDRESS = fresh();
+  const readyTable = (addresses: readonly Address[]): TableStatus => ({
+    kind: "ready",
+    table: { address: TABLE_ADDRESS, addresses },
+  });
+  /** Every non-signer account of the plan: what a table built for this transaction holds. */
+  const coverOf = (plan: InstructionPlan): Address[] => [
+    ...new Set(
+      plan.instructions.flatMap((ix) =>
+        (ix.accounts ?? []).filter((meta) => !isSignerRole(meta.role)).map((meta) => meta.address),
+      ),
+    ),
+  ];
+  /** The size compressed with such a table, whether or not the plan needs it. */
+  const compressedSize = (plan: InstructionPlan, payer: Address): number =>
+    measure(
+      compileTransaction(
+        compressTransactionMessageUsingAddressLookupTables(
+          pipe(
+            createTransactionMessage({ version: 0 }),
+            (m) => setTransactionMessageFeePayer(payer, m),
+            (m) => setTransactionMessageLifetimeUsingBlockhash(SIMULATION_LIFETIME, m),
+            (m) => appendTransactionMessageInstructions(plan.instructions, m),
+          ),
+          { [TABLE_ADDRESS]: coverOf(plan) },
+        ),
+      ),
+    ).sizeBytes;
+  /** A rebalance_hedge with the real programs and constants, the rest synthetic. */
+  const rebalanceFor = (count: number): InstructionPlan => {
+    const positions = Array.from({ length: count }, () => ({ asset: fresh(), mint: fresh() }));
+    const exit = positions[0];
+    if (exit === undefined) throw new Error("no position");
+    const cash: CashPathAccounts = {
+      usdcMint: fresh(),
+      phusdMint: fresh(),
+      usdcVault: fresh(),
+      phusdTransit: fresh(),
+      tradePhusd: fresh(),
+      tradeTrader: fresh(),
+      emberProgram: EMBER_PROGRAM_ID,
+      emberState: EMBER_STATE,
+      emberVault: EMBER_VAULT,
+      phoenixProgram: PHOENIX_PROGRAM_ID,
+      phoenixLogAuthority: address("GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"),
+      phoenixGlobalConfig: PHOENIX_GLOBAL_CONFIG,
+      phoenixGlobalVault: fresh(),
+      perpAssetMap: fresh(),
+      withdrawQueue: fresh(),
+      tokenProgram: address("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"),
+    };
+    return rebalancePlan({
+      caller: CALLER,
+      callerUsdc: fresh(),
+      pool: fresh(),
+      marginAccount: fresh(),
+      asset: exit.asset,
+      mint: exit.mint,
+      hedgeAuthority: fresh(),
+      hedgeTrader: fresh(),
+      hedgePhusd: fresh(),
+      orderbook: fresh(),
+      splineCollection: fresh(),
+      cash,
+      calendar: fresh(),
+      positions,
+      lists: HEADER_ONLY_TRADER_LISTS,
+      microLamportsPerUnit: 0n,
+    });
+  };
+
   it("measures liquidate for 1 to 8 positions: 66 bytes per position, 74 for the account creation", () => {
     const measured = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [sizeOf(n, false), sizeOf(n, true)]);
     expect(measured).toEqual([
@@ -200,80 +287,124 @@ describe("transaction limits without a lookup table", () => {
     expect(outcomes).toEqual([1_195, 1_187, "TOO_LARGE", "TOO_LARGE", "TOO_LARGE"]);
   });
 
-  it("refuses with TOO_MANY_ACCOUNTS above the lock limit (checked before the size)", () => {
-    const inputs = inputsFor(1, false);
+  it("refuses with TOO_MANY_ACCOUNTS above the lock limit, which a table does not lift", () => {
+    // An exit adapter appending an instruction of 30 more accounts to an 8-position liquidate:
+    // 68 accounts. The table covers all of them, so the bytes fit; the locks do not.
+    const inputs = inputsFor(8, false);
+    const extra: Instruction = {
+      programAddress: fresh(),
+      accounts: Array.from({ length: 30 }, () => ({
+        address: fresh(),
+        role: AccountRole.READONLY,
+      })),
+      data: new Uint8Array(),
+    };
+    const plan = liquidatePlan({ ...inputs, exitInstructions: [extra] });
     let caught: unknown = null;
     try {
-      prepare(liquidatePlan(inputs), inputs.liquidator, SIMULATION_LIFETIME, {
-        maxBytes: 1_232,
-        maxAccounts: 21,
-      });
+      prepare(plan, inputs.liquidator, SIMULATION_LIFETIME, readyTable(coverOf(plan)));
     } catch (error: unknown) {
       caught = error;
     }
     expect(caught).toBeInstanceOf(CompositionRefusal);
     expect(caught).toMatchObject({
       refusal: "TOO_MANY_ACCOUNTS",
-      accountCount: 22,
-      sizeBytes: 857,
+      table: "not_covering",
+      accountCount: 67,
     });
-    // Positive control: the same transaction at the real limit is accepted.
+    expect((caught as Error).message).toMatch(
+      /67 accounts, the limit is 64; a lookup table shrinks bytes, not account locks/,
+    );
+    // Positive control: without the extra instruction the same table makes it fit.
     expect(
-      prepare(liquidatePlan(inputs), inputs.liquidator, SIMULATION_LIFETIME).accountCount,
-    ).toBe(22);
+      prepare(
+        liquidatePlan(inputs),
+        inputs.liquidator,
+        SIMULATION_LIFETIME,
+        readyTable(coverOf(liquidatePlan(inputs))),
+      ).accountCount,
+    ).toBe(36);
   });
 
   it("refuses a zero repayment before building anything", () => {
     expect(() => liquidatePlan({ ...inputsFor(1, false), repay: 0n })).toThrow(CompositionRefusal);
   });
 
-  it("refuses a rebalance_hedge with one position at the real limit", () => {
-    const cash = Object.fromEntries(
-      [
-        "usdcMint",
-        "phusdMint",
-        "usdcVault",
-        "phusdTransit",
-        "tradePhusd",
-        "tradeTrader",
-        "emberProgram",
-        "emberState",
-        "emberVault",
-        "phoenixProgram",
-        "phoenixLogAuthority",
-        "phoenixGlobalConfig",
-        "phoenixGlobalVault",
-        "perpAssetMap",
-        "withdrawQueue",
-        "tokenProgram",
-      ].map((name) => [name, fresh()]),
-    ) as unknown as CashPathAccounts;
-    const asset = fresh();
-    const mint = fresh();
-    const plan = rebalancePlan({
-      caller: fresh(),
-      callerUsdc: fresh(),
-      pool: fresh(),
-      marginAccount: fresh(),
-      asset,
-      mint,
-      hedgeAuthority: fresh(),
-      hedgeTrader: fresh(),
-      hedgePhusd: fresh(),
-      orderbook: fresh(),
-      splineCollection: fresh(),
-      cash,
-      calendar: fresh(),
-      positions: [{ asset, mint }],
-      lists: HEADER_ONLY_TRADER_LISTS,
-      microLamportsPerUnit: 0n,
-    });
+  it("builds the fixture-sized rebalance_hedge at 1,245 bytes and refuses it without a table", () => {
+    const plan = rebalanceFor(1);
     expect(plan.computeUnitLimit).toBe(750_000);
-    // Synthetic cash accounts are all distinct (more than mainnet's): the fixture's own call,
-    // above, is the exact figure (1,245 bytes).
-    expect(() => prepare(plan, fresh(), SIMULATION_LIFETIME)).toThrow(
-      /^rebalance_hedge: \d+ bytes, the limit is 1232/,
+    let caught: unknown = null;
+    try {
+      prepare(plan, CALLER, SIMULATION_LIFETIME);
+    } catch (error: unknown) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({ refusal: "TOO_LARGE", table: "none", sizeBytes: 1_245 });
+    expect((caught as Error).message).toBe(
+      "rebalance_hedge: 1245 bytes, the limit is 1232 without a lookup table, and none is configured (LIQUIDATOR_LOOKUP_TABLE)",
     );
+  });
+
+  it("names the table's refusal, and a table that does not cover the transaction", () => {
+    const plan = rebalanceFor(1);
+    expect(() =>
+      prepare(plan, CALLER, SIMULATION_LIFETIME, {
+        kind: "refused",
+        address: TABLE_ADDRESS,
+        reason: "deactivated at slot 5",
+      }),
+    ).toThrow(/is not usable: deactivated at slot 5$/);
+    let caught: unknown = null;
+    try {
+      prepare(plan, CALLER, SIMULATION_LIFETIME, readyTable([fresh(), fresh()]));
+    } catch (error: unknown) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({ refusal: "TOO_LARGE", table: "not_covering" });
+    expect((caught as Error).message).toMatch(
+      /^rebalance_hedge: 1245 bytes, the limit is 1232 with the lookup table .* \(0 of 34 accounts looked up\): the table does not cover enough/,
+    );
+  });
+
+  it("measures rebalance_hedge and liquidate for 1, 4 and 8 positions, with and without a table", () => {
+    const rows = [1, 4, 8].map((count) => {
+      const liquidate = liquidatePlan(inputsFor(count, false));
+      const created = liquidatePlan(inputsFor(count, true));
+      const rebalance = rebalanceFor(count);
+      const row = (plan: InstructionPlan, payer: Address): [number, number] => [
+        compiledSize(plan.instructions, payer).sizeBytes,
+        compressedSize(plan, payer),
+      ];
+      return {
+        count,
+        liquidate: row(liquidate, liquidate.instructions[1]?.accounts?.[0]?.address ?? CALLER),
+        created: row(created, created.instructions[2]?.accounts?.[0]?.address ?? CALLER),
+        rebalance: row(rebalance, CALLER),
+      };
+    });
+    // [without a table, with a table holding every non-signer account]
+    expect(rows).toEqual([
+      { count: 1, liquidate: [857, 302], created: [931, 345], rebalance: [1_245, 318] },
+      { count: 4, liquidate: [1_055, 314], created: [1_129, 357], rebalance: [1_443, 330] },
+      { count: 8, liquidate: [1_319, 330], created: [1_393, 373], rebalance: [1_707, 346] },
+    ]);
+  });
+
+  it("uses the table only when the transaction does not fit without it", () => {
+    const small = liquidatePlan(inputsFor(4, true));
+    const payer = small.instructions[2]?.accounts?.[0]?.address ?? CALLER;
+    const kept = prepare(small, payer, SIMULATION_LIFETIME, readyTable(coverOf(small)));
+    expect(kept).toMatchObject({ lookupTable: null, lookedUpAccounts: 0, sizeBytes: 1_129 });
+    const large = liquidatePlan(inputsFor(8, false));
+    const largePayer = large.instructions[1]?.accounts?.[0]?.address ?? CALLER;
+    const compressed = prepare(large, largePayer, SIMULATION_LIFETIME, readyTable(coverOf(large)));
+    expect(compressed).toMatchObject({
+      lookupTable: TABLE_ADDRESS,
+      sizeWithoutTable: 1_319,
+      sizeBytes: 330,
+      accountCount: 36,
+    });
+    expect(() => prepare(large, largePayer, SIMULATION_LIFETIME)).toThrow(/none is configured/);
   });
 });
 
