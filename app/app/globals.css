@@ -595,6 +595,24 @@ tbody th {
   border-top: 1px solid var(--line);
 }
 
+.receipt summary {
+  cursor: pointer;
+}
+
+.receipt summary h3 {
+  display: inline;
+  margin-right: var(--s3);
+}
+
+.receipt .claims {
+  margin-top: var(--s4);
+}
+
+.receipt .claims details summary {
+  font-size: 0.875rem;
+  text-decoration: underline;
+}
+
 .claims {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -733,15 +751,19 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 }
 
 .play {
+  --muted: color-mix(in srgb, var(--fg) 86%, var(--bg));
+  --rule: color-mix(in srgb, var(--fg) 30%, var(--bg));
+
   display: grid;
   grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
   grid-template-areas: "scene title" "scene deck";
   grid-template-rows: auto 1fr;
-  gap: var(--s3) var(--s7);
 }
 
 .play-title {
   grid-area: title;
+  padding: var(--s4) 0 var(--s5) var(--s7);
+  border-left: 1px solid var(--rule);
 }
 
 .play-title h1 {
@@ -754,16 +776,40 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 
 .scene {
   grid-area: scene;
+  padding: var(--s4) var(--s7) 0 0;
   text-align: center;
 }
 
 .deck {
   grid-area: deck;
   min-width: 0;
+  padding: var(--s5) 0 0 var(--s7);
+  border-top: 1px solid var(--rule);
+  border-left: 1px solid var(--rule);
 }
 
 .deck > * {
-  margin: 0 0 var(--s4);
+  margin: 0 0 var(--s5);
+}
+
+/* One rule between two modules. */
+.deck > :is(.controller, .cards, .next, .actions) {
+  margin: 0;
+  padding-block: var(--s5);
+}
+
+.deck > :is(.cards, .next, .actions) {
+  border-top: 1px solid var(--rule);
+}
+
+.deck > .controller:first-child,
+.deck > .switch + .controller {
+  padding-top: 0;
+}
+
+.play-page > section {
+  border-top: 1px solid var(--rule);
+  padding-top: var(--s5);
 }
 
 .dial-face {
@@ -807,11 +853,11 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 }
 
 .dial-segment[data-session="EXTENDED"] {
-  stroke: color-mix(in srgb, var(--fg) 24%, var(--bg));
+  stroke: color-mix(in srgb, var(--fg) 20%, var(--bg));
 }
 
 .dial-segment[data-session="NIGHT"] {
-  stroke: color-mix(in srgb, var(--fg) 55%, var(--bg));
+  stroke: color-mix(in srgb, var(--fg) 68%, var(--bg));
 }
 
 .dial-segment[data-session="WEEKEND"] {
@@ -876,9 +922,10 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: var(--s1);
-  margin: var(--s2) 0;
-  padding: 0;
+  gap: var(--s2) var(--s3);
+  margin: var(--s5) 0;
+  padding: var(--s4) 0;
+  border-block: 1px solid var(--rule);
   list-style: none;
 }
 
@@ -887,7 +934,7 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
   border-radius: 999px;
   padding: var(--s1) var(--s2);
   font-family: var(--text);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .dial-keys button[aria-current] {
@@ -895,7 +942,7 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 }
 
 .countdown {
-  margin: 0 0 var(--s2);
+  margin: 0 0 var(--s4);
 }
 
 .countdown strong.figures {
@@ -1036,8 +1083,8 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 .pills {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s2) var(--s1);
-  margin: var(--s2) 0;
+  gap: var(--s3) var(--s2);
+  margin: var(--s4) 0 var(--s5);
   padding: 0;
   border: 0;
   min-width: 0;
@@ -1056,18 +1103,16 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 .pill span {
   display: block;
   padding: var(--s1) var(--s3);
-  border: 2px solid var(--fg);
+  border: 1px solid var(--rule);
   border-radius: 999px;
-  box-shadow: 2px 2px 0 var(--fg);
   font-family: var(--display);
   font-size: 0.875rem;
 }
 
 .pill input:checked + span {
+  border-color: var(--fg);
   background: var(--fg);
   color: var(--bg);
-  transform: translate(2px, 2px);
-  box-shadow: 0 0 0 var(--fg);
 }
 
 .pill input:focus-visible + span {
@@ -1141,6 +1186,9 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 
 .play .amount button {
   padding: var(--s1) var(--s3);
+  border-width: 1px;
+  border-color: var(--rule);
+  box-shadow: none;
   font-size: 0.875rem;
 }
 
@@ -1152,21 +1200,20 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 .cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--s3);
+  gap: var(--s4);
   padding: 0;
   list-style: none;
 }
 
 .card {
-  padding: var(--s3);
-  border: 2px solid var(--fg);
+  padding: var(--s4) var(--s3);
+  border: 1px solid var(--rule);
   border-radius: 16px;
-  box-shadow: 4px 4px 0 var(--fg);
 }
 
 .card[data-current] {
-  border-width: 4px;
-  box-shadow: 7px 7px 0 var(--fg);
+  border: 3px solid var(--fg);
+  box-shadow: 5px 5px 0 var(--fg);
 }
 
 .card h2 {
@@ -1181,7 +1228,7 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 .card-lead,
 .card-small {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .card-amount {
@@ -1319,6 +1366,26 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
     gap: var(--s2);
   }
 
+  .play-title,
+  .scene,
+  .deck {
+    padding-inline: 0;
+    border-left: 0;
+  }
+
+  .play-title,
+  .scene {
+    padding-block: 0;
+  }
+
+  .deck {
+    padding-top: var(--s4);
+  }
+
+  .deck > :is(.controller, .cards, .next, .actions) {
+    padding-block: var(--s4);
+  }
+
   .play-title h1 {
     font-size: 1.4rem;
     margin-top: var(--s1);
@@ -1333,8 +1400,9 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
   }
 
   .dial-keys {
-    gap: 0;
-    margin-block: var(--s1);
+    gap: var(--s1);
+    margin-block: var(--s3);
+    padding-block: var(--s2);
   }
 
   .dial-keys button {
@@ -1347,7 +1415,7 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
   }
 
   .deck > * {
-    margin-bottom: var(--s3);
+    margin-bottom: var(--s4);
   }
 
   .pills {
