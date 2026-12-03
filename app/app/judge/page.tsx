@@ -7,9 +7,11 @@ import type { ReactNode } from "react";
 
 import riskParams from "../../../risk/out/risk-params.json";
 import { accountFigures, Figures, Freeze } from "../../components/clock/figures.tsx";
+import { DemoLookup } from "../../components/demo/demo-lookup.tsx";
 import { Simulator } from "../../components/judge/simulator.tsx";
 import { fetchAccountClock, fetchPool } from "../../lib/chain.ts";
 import { loadClock } from "../../lib/clock.ts";
+import { DEMO } from "../../lib/demo.ts";
 import { formatNewYork, formatUsd, shortAddress } from "../../lib/format.ts";
 
 export const dynamic = "force-dynamic";
@@ -143,6 +145,13 @@ export default async function Judge({
           </form>
           {text !== "" && owner === null && <p className="error">Not a Solana address.</p>}
           {owner !== null && <Account owner={owner} night={night} />}
+        </section>
+      )}
+
+      {DEMO && pool === null && clock.status === "ok" && (
+        <section>
+          <h2>Look up an account</h2>
+          <DemoLookup source={clock} serverNow={Math.floor(Date.now() / 1000)} night={night} />
         </section>
       )}
 

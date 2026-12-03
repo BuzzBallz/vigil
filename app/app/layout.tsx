@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans, Jost } from "next/font/google";
 import type { ReactNode } from "react";
 
+import { DemoProvider } from "../components/demo/demo-book.tsx";
 import { SiteFooter } from "../components/shell/site-footer.tsx";
 import { SiteHeader } from "../components/shell/site-header.tsx";
 import { WalletProvider } from "../components/wallet.tsx";
@@ -55,9 +56,11 @@ export default async function RootLayout({
     >
       <body>
         <WalletProvider>
-          <SiteHeader />
-          <main>{children}</main>
-          <SiteFooter />
+          <DemoProvider>
+            <SiteHeader />
+            <main>{children}</main>
+            <SiteFooter />
+          </DemoProvider>
         </WalletProvider>
       </body>
     </html>

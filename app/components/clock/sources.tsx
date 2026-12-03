@@ -38,7 +38,7 @@ export function Sources({
             {account === "chain"
               ? "Amounts: view_health simulations of your account. Initial credit plus hedge equity, minus debt."
               : account === "demo"
-                ? "Amounts: a fictional account ($10,000 of one token, $8,300 of debt), valued with that token's weights."
+                ? "Amounts: a fictional account, valued with the real weights of its tokens."
                 : "Amounts: simulated from the initial weights, before any debt, hedge relief or earnings overlay."}
           </li>
           <li>
