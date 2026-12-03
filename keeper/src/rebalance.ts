@@ -1,4 +1,4 @@
-import { fetchEncodedAccounts } from "@solana/kit";
+import { fetchEncodedAccount, fetchEncodedAccounts } from "@solana/kit";
 import type { Address, Rpc, SolanaRpcApi } from "@solana/kit";
 import {
   HEADER_ONLY_TRADER_LISTS,
@@ -18,6 +18,8 @@ import {
 } from "@vigil/client";
 import type { Pool } from "@vigil/client";
 
+import { checkLookupTable } from "../liquidator/lookup.ts";
+import type { AddressTable } from "../liquidator/lookup.ts";
 import { describeError } from "./errors.ts";
 import { fetchMarginAccountData, programId, simulate } from "./scan.ts";
 
@@ -35,13 +37,47 @@ export interface RebalanceResult {
   readonly failure?: { readonly name: string; readonly code?: string | number };
 }
 
+class LookupTableUnusable extends Error {
+  override readonly name = "LookupTableUnusable";
+  /** The refusal of `checkLookupTable`: addresses and slots only, safe to log. */
+  readonly code: string;
+  constructor(reason: string) {
+    super(reason);
+    this.code = reason;
+  }
+}
+
+async function readTable(rpc: Rpc<SolanaRpcApi>, tableAddress: Address): Promise<AddressTable> {
+  const [account, slot] = await Promise.all([
+    fetchEncodedAccount(rpc, tableAddress),
+    rpc.getSlot().send(),
+  ]);
+  const status = checkLookupTable(
+    tableAddress,
+    account.exists
+      ? {
+          lamports: account.lamports,
+          owner: account.programAddress,
+          data: Uint8Array.from(account.data),
+        }
+      : null,
+    slot,
+  );
+  if (status.kind !== "ready") {
+    throw new LookupTableUnusable(status.kind === "refused" ? status.reason : "none");
+  }
+  return status.table;
+}
+
 /** Simulates `rebalance_hedge` for every position of every linked margin account. */
 export async function simulateRebalances(
   rpc: Rpc<SolanaRpcApi>,
   caller: Address,
   poolAddress: Address,
   pool: Pool,
+  lookupTable: Address | null,
 ): Promise<RebalanceResult[]> {
+  const table = lookupTable === null ? null : await readTable(rpc, lookupTable);
   const accounts = await fetchMarginAccountData(rpc);
   const calendar = (await deriveCalendar(programId, poolAddress)).address;
   const callerUsdc = (await deriveAssociatedTokenAccount(caller, pool.usdcMint)).address;
@@ -120,10 +156,13 @@ export async function simulateRebalances(
           assetAddresses,
           HEADER_ONLY_TRADER_LISTS,
         );
-        const outcome = await simulate(rpc, caller, blockhash, [
-          setComputeUnitLimit(REBALANCE_UNITS),
-          instruction,
-        ]);
+        const outcome = await simulate(
+          rpc,
+          caller,
+          blockhash,
+          [setComputeUnitLimit(REBALANCE_UNITS), instruction],
+          table,
+        );
         out.push({
           marginAccount: entry.pubkey,
           mint: slot.mint,

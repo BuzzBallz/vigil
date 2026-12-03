@@ -11,7 +11,7 @@ import { tick } from "./tick.ts";
 
 const log = pino({ name: "vigil-keeper", level: process.env["LOG_LEVEL"] ?? "info" });
 const config = readConfig(process.env);
-const chain = connect(config.rpcUrl, config.caller);
+const chain = connect(config.rpcUrl, config.caller, config.lookupTable);
 
 let state: KeeperState | null = await readState(config.stateFile);
 log.info(
