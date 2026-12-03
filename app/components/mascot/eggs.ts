@@ -29,6 +29,23 @@ export const TAPS: readonly Egg[] = [
   { pose: "lamp", says: "Still watching." },
 ];
 
+/** What it gets up to when left alone, in turn. */
+export const SOLO: readonly Egg[] = [
+  { pose: "wink", says: "Still here." },
+  { pose: "coffee", says: "Sip." },
+  { pose: "lamp", says: "Checking the doors." },
+  { pose: "alert", says: "Heard something." },
+  { pose: "shades", says: "Just watching." },
+  { pose: "party", says: "No reason." },
+];
+
+export const DREAMS: readonly Egg[] = [
+  { pose: "asleep", says: "Dreaming of 09:30." },
+  { pose: "asleep", says: "Counting sheep, not tokens." },
+  { pose: "asleep", says: "Wake me at the bell." },
+  { pose: "asleep", says: "Mm, weekend." },
+];
+
 export const KONAMI =
   "arrowup arrowup arrowdown arrowdown arrowleft arrowright arrowleft arrowright b a";
 

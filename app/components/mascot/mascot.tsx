@@ -3,14 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { KONAMI, TAPS, typedEgg } from "./eggs.ts";
+import { DREAMS, KONAMI, SOLO, TAPS, typedEgg } from "./eggs.ts";
 import type { Egg } from "./eggs.ts";
 import { dozes, MASCOT_LABEL } from "./state.ts";
 import type { MascotState } from "./state.ts";
 import { EYE_LEFT, EYE_RIGHT, HAT } from "./symbol.ts";
 
 const FOLLOWS: readonly MascotState[] = ["relaxed", "coffee", "lamp", "alert"];
-const EGG_MS = 5_000;
+const EGG_MS = 4_000;
+const ANTIC_EVERY_MS = 8_000;
 const FLIP_MS = 10_000;
 const DOZE_AFTER_MS = 20_000;
 const WAKERS = ["pointermove", "pointerdown", "keydown", "scroll"] as const;
@@ -67,9 +68,24 @@ function useGaze(active: boolean): React.RefObject<SVGGElement | null> {
 }
 
 /** Secret words, the old cheat code, and a note left on the tab while the visitor is away. */
-function useEggs(active: boolean): readonly [Egg | null, () => void] {
+function useEggs(active: boolean, sleeping: boolean): readonly [Egg | null, () => void] {
   const [egg, setEgg] = useState<Egg | null>(null);
   const taps = useRef(0);
+  const antics = useRef(0);
+  useEffect(() => {
+    if (!active || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const acts = sleeping ? DREAMS : SOLO;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      const act = acts[antics.current % acts.length] ?? null;
+      antics.current += 1;
+      // Never over something the visitor just asked for.
+      setEgg((current) => current ?? act);
+    }, ANTIC_EVERY_MS);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [active, sleeping]);
   useEffect(() => {
     if (egg === null) return;
     const timer = window.setTimeout(() => {
@@ -213,7 +229,7 @@ export function Mascot({ state: awake }: { readonly state: MascotState }): React
   const dozing = useDoze(dozes(awake));
   // No jokes while there is something to warn about.
   const playful = dozes(awake) || awake === "asleep";
-  const [egg, tap] = useEggs(playful);
+  const [egg, tap] = useEggs(playful, dozing || awake === "asleep");
   const state = egg?.pose ?? (dozing ? "asleep" : awake);
   const eyes = useGaze(FOLLOWS.includes(state));
   const drawing = (
@@ -239,9 +255,7 @@ export function Mascot({ state: awake }: { readonly state: MascotState }): React
   return (
     <button type="button" className="mascot-poke" title="Poke me" onClick={tap}>
       {drawing}
-      <span className="mascot-says" aria-live="polite">
-        {egg?.says}
-      </span>
+      <span className="mascot-says">{egg?.says}</span>
     </button>
   );
 }

@@ -993,7 +993,7 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 
 .mascot-says {
   position: absolute;
-  top: calc(100% + var(--s2));
+  top: calc(100% - var(--s1));
   left: 50%;
   translate: -50% 0;
   padding: var(--s1) var(--s3);
@@ -1070,15 +1070,26 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
       [data-state="alert"]
     )
     .mascot-eyes {
-    animation: blink 6s linear infinite;
+    animation: blink 9s ease-in-out infinite;
   }
 }
 
+/* A look to each side, then a blink: it keeps watch with nobody there. */
 @keyframes blink {
   0%,
+  38%,
+  66%,
   95%,
   99% {
-    transform: scaleY(1);
+    transform: none;
+  }
+  42%,
+  50% {
+    transform: translateX(-22px);
+  }
+  54%,
+  62% {
+    transform: translateX(22px);
   }
   97% {
     transform: scaleY(0.1);
