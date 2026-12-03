@@ -9,11 +9,13 @@ import type { ReactNode } from "react";
 import { fetchAccountClock } from "../../lib/chain.ts";
 import { themeFor } from "../../lib/clock.ts";
 import type { ClockSource } from "../../lib/clock.ts";
-import { DEMO, demoAccount } from "../../lib/demo.ts";
+import { DEMO, demoAccount, startingBook } from "../../lib/demo.ts";
 import { formatCountdown, formatNewYork, formatUsd } from "../../lib/format.ts";
 import { Mascot } from "../mascot/mascot.tsx";
 import { mascotState } from "../mascot/state.ts";
 import type { Watched } from "../mascot/state.ts";
+import { useDemoBook } from "../demo/demo-book.tsx";
+import { useNow } from "../use-now.ts";
 import { useOwnerRead } from "../use-owner-read.ts";
 import { WalletButton } from "../wallet.tsx";
 import { Cards } from "./cards-view.tsx";
@@ -43,15 +45,8 @@ export function ClockBoard({
   readonly source: Ready;
   readonly serverNow: number;
 }): ReactNode {
-  const [now, setNow] = useState(serverNow);
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(Math.floor(Date.now() / 1000));
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, []);
+  const now = useNow(serverNow);
+  const [book] = useDemoBook(startingBook(source.assets[0]?.mint ?? ""));
   const [mint, setMint] = useState(source.assets[0]?.mint ?? "");
   const [amount, setAmount] = useState("1000");
   const [preview, setPreview] = useState<Segment | null>(null);
@@ -89,8 +84,8 @@ export function ClockBoard({
   }
 
   const asset = source.assets.find((candidate) => candidate.mint === mint);
-  const demo = DEMO && showDemo && real === null && asset !== undefined;
-  const account = demo ? demoAccount(asset.weights, state) : real;
+  const demo = DEMO && showDemo && real === null;
+  const account = demo ? demoAccount(book, source.assets, state) : real;
   const watched: Watched =
     account === null && read.status !== "done"
       ? "no-wallet"
@@ -211,7 +206,7 @@ export function ClockBoard({
           <section className="controller">
             <p className="chip">
               {demo
-                ? `Demo account, fictional: $10,000 of ${asset.token}, $8,300 borrowed`
+                ? "Demo account, fictional: change it on Borrow"
                 : "Your margin account, valued on chain"}
             </p>
             {account.NOW.debt > 0n && (
@@ -245,7 +240,11 @@ export function ClockBoard({
           <NextLine change={nextChange(source.calendar, now, figure)} now={now} account={account} />
         )}
         <div className="actions">
-          {read.status === "no-wallet" ? (
+          {demo ? (
+            <Link className="button primary" href="/borrow">
+              Borrow in the demo
+            </Link>
+          ) : read.status === "no-wallet" ? (
             <>
               <WalletButton />
               <Link href="/judge">Try with a portfolio</Link>

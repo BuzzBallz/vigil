@@ -5,9 +5,11 @@ import type { ReactNode } from "react";
 
 import { Figures } from "../../components/clock/figures.tsx";
 import type { Figure } from "../../components/clock/figures.tsx";
+import { DemoLend } from "../../components/demo/demo-lend.tsx";
 import { LendPanel } from "../../components/lend/lend-panel.tsx";
 import { fetchPool } from "../../lib/chain.ts";
-import { DEMO, demoPoolFigures } from "../../lib/demo.ts";
+import { loadClock } from "../../lib/clock.ts";
+import { DEMO } from "../../lib/demo.ts";
 import { formatBps, formatUsd, shortAddress } from "../../lib/format.ts";
 import { repoFile } from "../../lib/repo.ts";
 
@@ -34,22 +36,26 @@ function poolFigures(pool: Pool | null): Figure[] {
 
 export default async function Lend(): Promise<ReactNode> {
   const { account: pool, address } = await fetchPool();
-  const demo = DEMO && pool === null;
+  const clock = DEMO && pool === null ? await loadClock() : null;
+  const firstMint = clock?.status === "ok" ? clock.assets[0]?.mint : undefined;
   return (
     <>
       <h1>Lend</h1>
       <p>Deposit USDC into the pool that borrowers draw from, and receive shares of it.</p>
       {pool === null && (
         <p className="error">
-          No pool at {shortAddress(address)}: the program is not deployed on mainnet yet. There is
-          nothing to deposit into.
+          No pool at {shortAddress(address)}: the program is not deployed on mainnet yet.{" "}
+          {firstMint === undefined ? "There is nothing to deposit into." : "Try the demo below."}
         </p>
       )}
 
       <section>
         <h2>Pool now</h2>
-        {demo && <p className="chip">Demo data: a fictional pool, nothing here is on chain</p>}
-        <Figures figures={demo ? demoPoolFigures : poolFigures(pool)} />
+        {firstMint === undefined ? (
+          <Figures figures={poolFigures(pool)} />
+        ) : (
+          <DemoLend firstMint={firstMint} />
+        )}
         {pool !== null && (
           <p className="muted">
             Lending cap {formatUsd(pool.lending.maxTotalLent)}. Allowlist{" "}

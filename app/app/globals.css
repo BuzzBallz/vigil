@@ -1606,3 +1606,52 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
     transform: translateY(-28px);
   }
 }
+
+/* Demo sandbox: the playful controls on the borrow and lend pages. */
+
+.play.play-page {
+  display: block;
+}
+
+.play.play-page:has(.sandbox-head) {
+  max-width: 48rem;
+  margin-inline: auto;
+}
+
+.play-page > section {
+  margin-top: var(--s6);
+}
+
+.sandbox-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+
+.sandbox-head .mascot {
+  width: 11rem;
+}
+
+.play-page .amount button {
+  padding: var(--s2) var(--s4);
+}
+
+.play-page .amount + p {
+  min-height: 1.6em;
+}
+
+.play-page .actions {
+  margin-top: var(--s6);
+}
+
+@media (max-width: 56rem) {
+  .play-page .pills {
+    flex-wrap: wrap;
+  }
+
+  .sandbox-head .mascot {
+    width: 8rem;
+  }
+}
