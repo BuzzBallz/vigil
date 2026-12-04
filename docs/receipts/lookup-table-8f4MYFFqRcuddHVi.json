@@ -1,0 +1,170 @@
+{
+  "schema": "vigil.lookup-table-receipt/1",
+  "writtenAt": "2026-12-04T15:02:05.884Z",
+  "cluster": "mainnet-beta",
+  "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "table": "Ai4j6EfF5EDHQmHhtVahBqhwho2Y67NZjDnmZYRBmQrt",
+  "addresses": [
+    {
+      "address": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+      "reason": "pool: every Vigil instruction of the unwind"
+    },
+    {
+      "address": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+      "reason": "margin account: begin_unwind, repay, end_unwind"
+    },
+    {
+      "address": "4MznYgGcjTrLCy1NCwUw9x4wNdeoaUMXneJ4YU4gyeoB",
+      "reason": "calendar: health accounts (begin_unwind, repay, end_unwind)"
+    },
+    {
+      "address": "8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f",
+      "reason": "hedge trader account: health accounts, withdraw_from_hedge"
+    },
+    {
+      "address": "7JpfhPq2ZghUtZJXrZ52sYbmte7jnjdfe9b2MszxnhHy",
+      "reason": "allowlist entry: repay (OwnerCash list)"
+    },
+    {
+      "address": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+      "reason": "trade authority: repay (OwnerCash list)"
+    },
+    {
+      "address": "CbKvg74F1HeFKoqdGVuWVDmvVZqxY27advrYip2PWrt4",
+      "reason": "trade authority's PhUSD account: repay's cash path"
+    },
+    {
+      "address": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+      "reason": "trade trader account: repay's cash path"
+    },
+    {
+      "address": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+      "reason": "hedge authority: withdraw_from_hedge"
+    },
+    {
+      "address": "EbQJ9Hk6sjsiwak3wVFh9qmgkqyyrhwZSYQNpAMoTqfg",
+      "reason": "hedge authority's PhUSD account: withdraw_from_hedge"
+    },
+    {
+      "address": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+      "reason": "pool USDC vault: repay's cash path"
+    },
+    {
+      "address": "3nS89B84BcKMgAebevVhkUEY23mEM4FNpWoypg7SC9ep",
+      "reason": "pool PhUSD transit: repay's cash path"
+    },
+    {
+      "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "reason": "USDC mint: repay's cash path, the swap's output mint"
+    },
+    {
+      "address": "PhUsd11YkbjSaWjFncfAAmatntsjx3MgDR9B6g1ks3A",
+      "reason": "PhUSD mint: repay's cash path"
+    },
+    {
+      "address": "csZXgw2G58hbiWc9ndxaxrQVYVvqdXgQzYLuznEzHJu",
+      "reason": "Phoenix global vault: repay's cash path"
+    },
+    {
+      "address": "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+      "reason": "Phoenix perp asset map: health accounts, cash path"
+    },
+    {
+      "address": "3c3NTwpg7yW91FxijkHBXwVH1xUifun3Z8TC5eW5Si3K",
+      "reason": "Phoenix withdraw queue: repay's cash path"
+    },
+    {
+      "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+      "reason": "Phoenix program: health accounts, cash path"
+    },
+    {
+      "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+      "reason": "Phoenix log authority: repay's cash path"
+    },
+    {
+      "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+      "reason": "Phoenix global config: health accounts, cash path"
+    },
+    {
+      "address": "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy",
+      "reason": "Ember program: repay's cash path"
+    },
+    {
+      "address": "6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz",
+      "reason": "Ember state: repay's cash path"
+    },
+    {
+      "address": "FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq",
+      "reason": "Ember vault: repay's cash path"
+    },
+    {
+      "address": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj",
+      "reason": "Hawkeye program: health accounts"
+    },
+    {
+      "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "reason": "SPL Token: repay's cash path, USDC transfers"
+    },
+    {
+      "address": "Sysvar1nstructions1111111111111111111111111",
+      "reason": "instructions sysvar: begin_unwind's remaining account 0"
+    },
+    {
+      "address": "11111111111111111111111111111111",
+      "reason": "System program: withdraw_from_hedge"
+    },
+    {
+      "address": "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK",
+      "reason": "Phoenix global trader index header: end_unwind, withdraw_from_hedge"
+    },
+    {
+      "address": "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok",
+      "reason": "Phoenix active trader buffer header: end_unwind, withdraw_from_hedge"
+    },
+    {
+      "address": "7XjTigHGnUiD9C8W8HYWr3ZdQ57HLKwM9qcSkNKZQSM1",
+      "reason": "owner's USDC account: the swap's output, repay's source"
+    },
+    {
+      "address": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+      "reason": "position 0 (slot 0) asset: begin_unwind, end_unwind pair"
+    },
+    {
+      "address": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "reason": "position 0 (slot 0) mint: begin_unwind, end_unwind pair, the swap's input"
+    },
+    {
+      "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "reason": "position 0 (slot 0) token program: begin_unwind"
+    },
+    {
+      "address": "5G9M9c4SydyN9SZh1SgZuLiVSHsiaqXfZNDowQMFiJff",
+      "reason": "position 0 (slot 0) escrow: begin_unwind"
+    },
+    {
+      "address": "QrYXVnW7c39AryZXTLtWiX6QbYEHLNJPAvD5K8AuUBh",
+      "reason": "owner's position 0 (slot 0) account: begin_unwind's destination, the swap's source"
+    },
+    {
+      "address": "9ZKCwuQDRYkxoMhwk8aiKfYmUYfymdtnYhprf995JmD2",
+      "reason": "position 0 (slot 0) perp orderbook: withdraw_from_hedge"
+    },
+    {
+      "address": "2QmJ5bTxadZm9o9vGt5PTU6ho9u3yz5d5xCM5VsSuQeH",
+      "reason": "position 0 (slot 0) perp spline collection: withdraw_from_hedge"
+    }
+  ],
+  "lamportsInTable": "6949440",
+  "transactions": [
+    {
+      "signature": "8f4MYFFqRcuddHViPTdCFR89S3jr6dZJuGy4YBdCA2SheuGfsmcfrhhLonyiEDicmviGNgU82nVXskrJRQ34UyM",
+      "slot": 477416874,
+      "feeLamports": "5000"
+    },
+    {
+      "signature": "44Loc7jfypzTDsqQstjPhy3FnLHFMeY7p7ZBbXYqN8tjHWofa51ZPCLeTnBcJDp4c8bDqoqGb8QqroP2rk96HQpS",
+      "slot": 477416883,
+      "feeLamports": "5000"
+    }
+  ]
+}
