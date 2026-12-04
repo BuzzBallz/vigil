@@ -26,6 +26,7 @@ import { simulateRebalances } from "./rebalance.ts";
 import type { RebalanceResult } from "./rebalance.ts";
 
 const programId = address(PROGRAM_ID);
+const CLOCK_SYSVAR = address("SysvarC1ock11111111111111111111111111111111");
 
 export interface Chain {
   /** Null: no pool owned by the program at its address. */
@@ -85,9 +86,13 @@ export function connect(
       simulateRebalances(rpc, caller, poolAddress, pool, lookupTable),
     probeLiquidations: (poolAddress, pool) => probeLiquidations(rpc, caller, poolAddress, pool),
     async nowS() {
-      const slot = await rpc.getSlot().send();
-      const time = await rpc.getBlockTime(slot).send();
-      return Number(time);
+      // `getBlockTime` of a fresh slot often answers "block not available" (-32004).
+      const clock = await fetchEncodedAccount(rpc, CLOCK_SYSVAR);
+      if (!clock.exists) {
+        throw new Error("the cluster has no Clock sysvar");
+      }
+      // `unix_timestamp`, after slot, epoch start, epoch and leader schedule epoch.
+      return Number(Buffer.from(clock.data).readBigInt64LE(32));
     },
   };
 }
