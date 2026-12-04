@@ -5,7 +5,6 @@ import type { Session } from "@vigil/client";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
-import riskParams from "../../../risk/out/risk-params.json";
 import { accountFigures, Figures, Freeze } from "../../components/clock/figures.tsx";
 import { DemoLookup } from "../../components/demo/demo-lookup.tsx";
 import { Simulator } from "../../components/judge/simulator.tsx";
@@ -13,6 +12,10 @@ import { fetchAccountClock, fetchPool } from "../../lib/chain.ts";
 import { loadClock } from "../../lib/clock.ts";
 import { DEMO } from "../../lib/demo.ts";
 import { formatNewYork, formatUsd, shortAddress } from "../../lib/format.ts";
+import { LAUNCH_OWNER } from "../../lib/launch.ts";
+import { readMainnetTransactions } from "../../lib/mainnet-receipts.ts";
+import { repoFile } from "../../lib/repo.ts";
+import { tokenOf } from "../../lib/tokens.ts";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Judge mode" };
@@ -24,9 +27,6 @@ function parseOwner(raw: string): Address | null {
     return null;
   }
 }
-
-const tokenOf = (mint: string): string =>
-  riskParams.hashed.assets.find((asset) => asset.mint === mint)?.token ?? shortAddress(mint);
 
 async function Account({
   owner,
@@ -65,6 +65,7 @@ async function Account({
               <th>Collateral</th>
               <th>Value</th>
               <th>Initial credit</th>
+              <th>Hedged by the program</th>
             </tr>
           </thead>
           <tbody>
@@ -73,6 +74,7 @@ async function Account({
                 <th scope="row">{tokenOf(position.mint)}</th>
                 <td className="figures">{formatUsd(position.value)}</td>
                 <td className="figures">{formatUsd(position.creditInit)}</td>
+                <td className="figures">{formatUsd(position.hedged)}</td>
               </tr>
             ))}
           </tbody>
@@ -84,6 +86,39 @@ async function Account({
   }
 }
 
+async function Transactions(): Promise<ReactNode> {
+  const transactions = await readMainnetTransactions();
+  return (
+    <section>
+      <h2>What ran on mainnet</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Step</th>
+            <th>Transaction</th>
+            <th>Receipt</th>
+          </tr>
+        </thead>
+        <tbody>
+          {transactions.map((entry) => (
+            <tr key={entry.signature}>
+              <th scope="row">{entry.label}</th>
+              <td>
+                <a href={`https://solscan.io/tx/${entry.signature}`}>
+                  {shortAddress(entry.signature)}
+                </a>
+              </td>
+              <td>
+                <a href={repoFile(entry.file)}>receipt</a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export default async function Judge({
   searchParams,
 }: {
@@ -91,7 +126,7 @@ export default async function Judge({
 }): Promise<ReactNode> {
   const raw = (await searchParams)["owner"];
   const text = typeof raw === "string" ? raw.trim() : "";
-  const owner = parseOwner(text);
+  const owner = parseOwner(text === "" ? LAUNCH_OWNER : text);
   const [{ account: pool, address: poolAddress }, clock] = await Promise.all([
     fetchPool(),
     loadClock(),
@@ -142,7 +177,12 @@ export default async function Judge({
             />
             <button type="submit">Look up</button>
           </form>
-          {text !== "" && owner === null && <p className="error">Not a Solana address.</p>}
+          {owner === null && <p className="error">Not a Solana address.</p>}
+          {text === "" && (
+            <p className="muted">
+              Shown by default: the account of the guarded launch, {shortAddress(LAUNCH_OWNER)}.
+            </p>
+          )}
           {owner !== null && <Account owner={owner} night={night} />}
         </section>
       )}
@@ -153,6 +193,8 @@ export default async function Judge({
           <DemoLookup source={clock} serverNow={Math.floor(Date.now() / 1000)} night={night} />
         </section>
       )}
+
+      {pool !== null && <Transactions />}
 
       <section>
         <h2>Portfolio simulator</h2>
