@@ -1,0 +1,39 @@
+{
+  "schema": "vigil.swap-receipt/1",
+  "writtenAt": "2026-12-04T14:28:56.845Z",
+  "cluster": "mainnet-beta",
+  "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "asked": {
+    "from": "USDC",
+    "to": "TSLAx",
+    "amount": "11",
+    "slippageBps": 50
+  },
+  "quote": {
+    "inAmount": "11000000",
+    "outAmount": "2619886",
+    "minimumOut": "2606787",
+    "priceImpactPct": "0.0009277150308708732879835643",
+    "route": [
+      "Whirlpool"
+    ]
+  },
+  "transaction": {
+    "signature": "2n95UZuR9rjqxL5VwEZBcrJeuwTiT4UCUPGRWCw3rbgiFZdc3SiAko5zuUM6znDLX8wsAvqobKGmEMA8AgHJ7GMX",
+    "slot": 477407602,
+    "wireBytes": 595
+  },
+  "balancesBefore": {
+    "lamports": "21662553",
+    "USDC": "24794819",
+    "TSLAx": "0"
+  },
+  "balancesAfter": {
+    "lamports": "20096994",
+    "USDC": "13794819",
+    "TSLAx": "2619886"
+  },
+  "unproven": [
+    "the instructions inside the transaction are Jupiter's and were not decoded here; the simulation and the result are what was checked"
+  ]
+}
