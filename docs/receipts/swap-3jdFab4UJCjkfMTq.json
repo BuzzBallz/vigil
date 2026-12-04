@@ -1,0 +1,39 @@
+{
+  "schema": "vigil.swap-receipt/1",
+  "writtenAt": "2026-12-04T14:28:08.947Z",
+  "cluster": "mainnet-beta",
+  "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "asked": {
+    "from": "SOL",
+    "to": "USDC",
+    "amount": "0.378",
+    "slippageBps": 30
+  },
+  "quote": {
+    "inAmount": "378000000",
+    "outAmount": "24797733",
+    "minimumOut": "24723340",
+    "priceImpactPct": "0.0003283010961333801366291827",
+    "route": [
+      "PancakeSwap"
+    ]
+  },
+  "transaction": {
+    "signature": "3jdFab4UJCjkfMTqh4muUd61mbX8xawE8UMosEhRwgGhuh5CKtQcizpX1pPZTSa5mzEXps81ehkKH4h65fmFhr5Y",
+    "slot": 477407377,
+    "wireBytes": 600
+  },
+  "balancesBefore": {
+    "lamports": "401156993",
+    "USDC": "0",
+    "TSLAx": "0"
+  },
+  "balancesAfter": {
+    "lamports": "21662553",
+    "USDC": "24794819",
+    "TSLAx": "0"
+  },
+  "unproven": [
+    "the instructions inside the transaction are Jupiter's and were not decoded here; the simulation and the result are what was checked"
+  ]
+}
