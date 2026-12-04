@@ -11,9 +11,12 @@ import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 
 import { CashPanel } from "./cash-panel.tsx";
+import { SellToRepayForm } from "./sell-to-repay.tsx";
+import { TradeTicket } from "./trade-ticket.tsx";
 import { fetchBorrower } from "../../lib/chain.ts";
 import { shortAddress } from "../../lib/format.ts";
 import { sendInstructions } from "../../lib/send.ts";
+import { tokenOf } from "../../lib/tokens.ts";
 import { useOwnerRead } from "../use-owner-read.ts";
 import { useConnection } from "../wallet.tsx";
 
@@ -41,6 +44,9 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
   }
   const { derived, margin } = state;
   const owner = derived.owner;
+  const refresh = (): void => {
+    setVersion((current) => current + 1);
+  };
 
   const send = async (instruction: Instruction): Promise<void> => {
     setStatus("Waiting for the wallet…");
@@ -157,7 +163,7 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
             <option value="">Choose a token</option>
             {state.collaterals.map((candidate) => (
               <option key={candidate.asset.mint} value={candidate.asset.mint}>
-                {shortAddress(candidate.asset.mint)} ({candidate.asset.class})
+                {tokenOf(candidate.asset.mint)} ({candidate.asset.class})
               </option>
             ))}
           </select>{" "}
@@ -180,18 +186,14 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
         <ul>
           {margin.positions.map((position) => (
             <li key={position.mint}>
-              {shortAddress(position.mint)}: {position.amount.toString()} raw units
+              {tokenOf(position.mint)}: {position.amount.toString()} raw units
             </li>
           ))}
         </ul>
       )}
-      <CashPanel
-        state={state}
-        onSent={() => {
-          setVersion((current) => current + 1);
-        }}
-      />
-      <p className="muted">Trading through Phoenix is not in this page yet.</p>
+      <CashPanel state={state} onSent={refresh} />
+      <TradeTicket state={state} onSent={refresh} />
+      <SellToRepayForm state={state} onSent={refresh} />
       {status !== null && <p className="muted">{status}</p>}
     </>
   );
