@@ -1,0 +1,118 @@
+# Read-only weekend measurement on GitHub's runners (plan items R02 and R03, weekend of 5 to 7 Dec 2026).
+#
+# The machine that ran evidence/weekend-20261205/weekend_loop.sh cannot stay online all weekend, so
+# the same reads run here: one pass of Phoenix's perp markets, one oracle-cadence window, and one
+# reading of the guarded launch's real account, about every 30 minutes and every 5 minutes around
+# the band's start (Sat 00:30 UTC) and the Sunday reopen (Mon 00:30 UTC).
+#
+# Nothing is signed or sent and there is no secret: the calls are simulations with signature
+# verification off and account reads on the public mainnet endpoint, with public addresses only.
+# Outside the window (Fri 4 Dec 20:30 UTC to Mon 7 Dec 09:30 UTC) a scheduled run stops at its
+# first step. Results are uploaded as artifacts; they are committed by hand under
+# evidence/weekend-20261205/ after the weekend. Remove this file once they are in.
+name: weekend measurement (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run one pass now, even outside the weekend window
+        type: boolean
+        default: false
+  schedule:
+    # GitHub delays schedules at the top of the hour: minutes 7 and 37 instead of 0 and 30.
+    - cron: "7,37 * * * *"
+    # Every 5 minutes on Sat 5 Dec and Mon 7 Dec, 00:00 to 01:59 UTC (Fri and Sun 19:00 to 20:59 ET).
+    - cron: "2-57/5 0-1 5,7 12 *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekend-measure
+  cancel-in-progress: false
+
+env:
+  SOLANA_RPC_URL: https://api.mainnet-beta.solana.com
+  SOLANA_CLUSTER: mainnet-beta
+  VIGIL_PROGRAM_ID: BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY
+  VIGIL_PROGRAM_SHA256: fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3
+  VIGIL_USDC_MINT: EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
+  VIGIL_SIGNER_PUBKEY: XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM
+  # Read only by a command run with --send, which this workflow never does.
+  VIGIL_KEYPAIR_PATH: /nonexistent/never-read.json
+  VIGIL_MAX_USDC_PER_COMMAND: "13"
+  VIGIL_LOOKUP_TABLE: Ai4j6EfF5EDHQmHhtVahBqhwho2Y67NZjDnmZYRBmQrt
+  APP_LOG_LEVEL: info
+  PAYER: XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM
+  TRADER: DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Inside the weekend window?
+        id: window
+        run: |
+          now=$(date -u +%s)
+          start=$(date -u -d 2026-12-04T20:30:00Z +%s)
+          end=$(date -u -d 2026-12-07T09:30:00Z +%s)
+          if [ "${{ inputs.force }}" = "true" ] || { [ "$now" -ge "$start" ] && [ "$now" -lt "$end" ]; }; then
+            echo "run=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "run=false" >>"$GITHUB_OUTPUT"
+            echo "outside the window: nothing to do"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.window.outputs.run == 'true'
+
+      - name: Tools already built for these sources?
+        if: steps.window.outputs.run == 'true'
+        id: tools
+        uses: actions/cache@v4
+        with:
+          path: bin
+          key: weekend-tools-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'tools/**/*.rs', 'tools/**/Cargo.toml', 'crates/**', 'programs/vigil/src/**', 'programs/vigil/Cargo.toml') }}
+
+      - name: Build the two tools (first run for these sources only)
+        if: steps.window.outputs.run == 'true' && steps.tools.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup default 1.100.0
+          cargo build --release -p vigil-measure
+          cargo build --release -p vigil-cli --bin vigil
+          mkdir -p bin
+          cp target/release/vigil-measure target/release/vigil bin/
+
+      - name: One pass, one oracle window, one reading of the account
+        if: steps.window.outputs.run == 'true'
+        run: |
+          stamp=$(date -u +%Y%m%dT%H%M%SZ)
+          mkdir -p out/account
+          ./bin/vigil-measure pass --out out --payer "$PAYER" --trader "$TRADER" 2>>out/run.log ||
+            echo "$stamp WARN  [ci] pass failed" >>out/run.log
+          ./bin/vigil-measure cadence --out out 2>>out/run.log ||
+            echo "$stamp WARN  [ci] cadence window failed" >>out/run.log
+          {
+            echo "# read at $stamp"
+            ./bin/vigil status
+            ./bin/vigil clock
+            ./bin/vigil markets | grep -E '^(=== markets|token|TSLAx)'
+          } >"out/account/account_$stamp.txt" 2>>out/account/journal.log || true
+          ls -la out out/account
+          tail -n 5 out/run.log || true
+          # A blocked endpoint must show as a failed run, not as an empty success.
+          if ! ls out/pass_*.json >/dev/null 2>&1; then
+            echo "::error::no pass file: the endpoint refused the runner or the tool failed"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.window.outputs.run == 'true'
+        with:
+          name: weekend-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out
+          retention-days: 30
+          if-no-files-found: warn
