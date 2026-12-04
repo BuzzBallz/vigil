@@ -7,8 +7,8 @@ const config: NextConfig = {
   transpilePackages: ["@vigil/client"],
   outputFileTracingRoot: root,
   turbopack: { root },
-  // The risk page reads the receipts at request time: a serverless build must ship them.
-  outputFileTracingIncludes: { "/risk": ["../docs/*.md"] },
+  // The risk and judge pages read the receipts at request time: a serverless build must ship them.
+  outputFileTracingIncludes: { "/risk": ["../docs/*.md"], "/judge": ["../docs/receipts/*.json"] },
 };
 
 export default config;
