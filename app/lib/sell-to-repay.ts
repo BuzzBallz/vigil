@@ -25,6 +25,7 @@ import {
 
 import { fetchAccountClock, rpc } from "./chain.ts";
 import type { BorrowerState, Collateral } from "./chain.ts";
+import { assertNothingPending } from "./send.ts";
 
 const JUPITER = "https://lite-api.jup.ag/swap/v1";
 const SLIPPAGE_BPS = 50;
@@ -89,6 +90,8 @@ export async function prepareSale(
   if (margin === null) {
     throw new Error("open a margin account first");
   }
+  // The floors are built on balances read now: nothing of ours may still be on its way.
+  await assertNothingPending();
   const { mint, tokenProgram } = collateral.asset;
   const ownerUsdc = (await deriveAssociatedTokenAccount(derived.owner, pool.usdcMint)).address;
   const query = new URLSearchParams({

@@ -53,6 +53,40 @@ export async function checkTransaction(transaction: Transaction): Promise<void> 
   }
 }
 
+/** Sent by this page and not yet seen landing, with the time each was sent. */
+const inFlight = new Map<string, number>();
+/** Well past a blockhash's life: a transaction not seen by then cannot land any more. */
+const EXPIRY_MS = 180_000;
+
+export function isPending(
+  status: { readonly err: unknown; readonly confirmationStatus: string | null } | null,
+  ageMs: number,
+): boolean {
+  if (status === null) {
+    return ageMs < EXPIRY_MS;
+  }
+  return status.err === null && status.confirmationStatus === "processed";
+}
+
+/** Throws while a transaction of this page may still move the owner's balances. */
+export async function assertNothingPending(): Promise<void> {
+  const sent = [...inFlight];
+  if (sent.length === 0) {
+    return;
+  }
+  const { value } = await rpc()
+    .getSignatureStatuses(sent.map(([signature]) => toSignature(signature)))
+    .send();
+  for (const [index, [signature, sentAt]] of sent.entries()) {
+    if (!isPending(value[index] ?? null, Date.now() - sentAt)) {
+      inFlight.delete(signature);
+    }
+  }
+  if (inFlight.size > 0) {
+    throw new Error("a transaction sent from this page is still pending, try again once it lands");
+  }
+}
+
 /** Simulates, then has the wallet sign and send one transaction; returns its signature (base58). */
 export async function sendInstructions(
   wallet: Wallet,
@@ -76,7 +110,9 @@ export async function sendInstructions(
   if (output === undefined) {
     throw new Error("the wallet returned no signature");
   }
-  return getBase58Decoder().decode(output.signature);
+  const signature = getBase58Decoder().decode(output.signature);
+  inFlight.set(signature, Date.now());
+  return signature;
 }
 
 /** Throws when the transaction failed, or was not confirmed within a minute. */
