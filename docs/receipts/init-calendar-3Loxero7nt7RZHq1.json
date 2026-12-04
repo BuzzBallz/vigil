@@ -1,0 +1,131 @@
+{
+  "arguments": {
+    "closures": [
+      20812,
+      20819,
+      20836,
+      20864,
+      20903,
+      20969,
+      20987,
+      21004,
+      21067,
+      21147,
+      21176
+    ],
+    "earlyCloses": [
+      20811,
+      21148
+    ],
+    "firstDay": "2026-12-01",
+    "lastDay": "2027-12-31"
+  },
+  "balancesAfter": [
+    {
+      "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "after": "410463153",
+      "label": "signer SOL"
+    }
+  ],
+  "cluster": "mainnet-beta",
+  "command": "init-calendar",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "outcome": "success",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "programSha256": "fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3",
+  "schema": "vigil.operator-receipt/1",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "simulationBeforeSigning": {
+    "balanceChanges": [
+      {
+        "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+        "after": "410463153",
+        "before": "412698273",
+        "delta": "-2235120",
+        "label": "signer SOL",
+        "unit": "SOL"
+      }
+    ],
+    "slot": 477402754,
+    "unitsConsumed": 39914
+  },
+  "state": {
+    "after": {
+      "calendar": {
+        "account": "4MznYgGcjTrLCy1NCwUw9x4wNdeoaUMXneJ4YU4gyeoB",
+        "state": {
+          "closures": 11,
+          "earlyCloses": 2,
+          "firstDay": 20788,
+          "lastDay": 21183,
+          "revision": 1
+        }
+      }
+    },
+    "before": {
+      "calendar": {
+        "account": "4MznYgGcjTrLCy1NCwUw9x4wNdeoaUMXneJ4YU4gyeoB",
+        "state": null
+      }
+    }
+  },
+  "transaction": {
+    "accounts": 6,
+    "computeUnitLimit": 60000,
+    "computeUnitsConsumed": 39914,
+    "error": null,
+    "events": [
+      {
+        "data": "je1q90ZKR0Ax9APV8mWp6vlx0wV0uy/A2DSMG9fJPNu0hyFe1j+u+jRRAAC/UgAACwIBAAAA",
+        "name": "CalendarUpdated"
+      }
+    ],
+    "feeLamports": "5000",
+    "instructions": [
+      {
+        "accounts": [],
+        "dataHex": "0260ea0000",
+        "name": null,
+        "program": "ComputeBudget111111111111111111111111111111"
+      },
+      {
+        "accounts": [
+          {
+            "label": "signer (fee payer)",
+            "pubkey": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "label": "pool",
+            "pubkey": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "calendar",
+            "pubkey": "4MznYgGcjTrLCy1NCwUw9x4wNdeoaUMXneJ4YU4gyeoB",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "System program",
+            "pubkey": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "dataHex": "b2965aa39a48de6634510000bf5200000b0000004c510000535100006451000080510000a7510000e9510000fb5100000c5200004b5200009b520000b8520000020000004b5100009c520000",
+        "name": "init_calendar",
+        "program": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+      }
+    ],
+    "lookupTable": null,
+    "signature": "3Loxero7nt7RZHq1p6KXVLa3y3SSgH1RurXdQczWzNygs1SvJumURRJ6J3FPaYG9Qa4akfh9tfJXsMJhTxLoqZGX",
+    "slot": 477402756,
+    "version": "legacy",
+    "wireBytes": 385,
+    "wireLimit": 1232
+  },
+  "writtenAt": "2026-12-04T14:11:37.628Z"
+}

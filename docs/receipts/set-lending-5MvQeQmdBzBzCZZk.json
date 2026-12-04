@@ -1,0 +1,178 @@
+{
+  "arguments": {
+    "curve": [
+      200,
+      1000,
+      8000,
+      6000
+    ],
+    "maxDebtPerAccount": "5500000",
+    "maxTotalDebt": "5500000",
+    "maxTotalLent": "12000000",
+    "maxUtilisationBps": 5000,
+    "reserveFactorBps": 1000,
+    "sweepSlippageBps": 100
+  },
+  "balancesAfter": [
+    {
+      "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "after": "412698273",
+      "label": "signer SOL"
+    }
+  ],
+  "cluster": "mainnet-beta",
+  "command": "set-lending",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "outcome": "success",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "programSha256": "fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3",
+  "schema": "vigil.operator-receipt/1",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "simulationBeforeSigning": {
+    "balanceChanges": [
+      {
+        "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+        "after": "412698273",
+        "before": "412703273",
+        "delta": "-5000",
+        "label": "signer SOL",
+        "unit": "SOL"
+      }
+    ],
+    "slot": 477402720,
+    "unitsConsumed": 23734
+  },
+  "state": {
+    "after": {
+      "pool": {
+        "account": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+        "state": {
+          "admin": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "borrowingPaused": false,
+          "depositsPaused": false,
+          "guarded": true,
+          "ledger": {
+            "borrowIndex": "1000000095763571791",
+            "cash": "0",
+            "lastAccrualTs": 1796393489,
+            "reserveScaled": "0",
+            "totalDebtShares": "0",
+            "totalShares": "0"
+          },
+          "lending": {
+            "baseRateBps": 200,
+            "kinkUtilisationBps": 8000,
+            "maxDebtPerAccount": "5500000",
+            "maxTotalDebt": "5500000",
+            "maxTotalLent": "12000000",
+            "maxUtilisationBps": 5000,
+            "reserveFactorBps": 1000,
+            "slopeAboveBps": 6000,
+            "slopeBelowBps": 1000,
+            "sweepSlippageBps": 100
+          },
+          "pendingAdmin": "11111111111111111111111111111111",
+          "riskParamsHash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "riskParamsVersion": 0,
+          "usdcDefunded": "0",
+          "usdcFunded": "0"
+        }
+      },
+      "pool USDC vault": {
+        "account": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+        "state": {
+          "amount": "0"
+        }
+      }
+    },
+    "before": {
+      "pool": {
+        "account": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+        "state": {
+          "admin": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "borrowingPaused": false,
+          "depositsPaused": false,
+          "guarded": true,
+          "ledger": {
+            "borrowIndex": "1000000000000000000",
+            "cash": "0",
+            "lastAccrualTs": 1796393338,
+            "reserveScaled": "0",
+            "totalDebtShares": "0",
+            "totalShares": "0"
+          },
+          "lending": {
+            "baseRateBps": 200,
+            "kinkUtilisationBps": 8000,
+            "maxDebtPerAccount": "0",
+            "maxTotalDebt": "0",
+            "maxTotalLent": "200000000",
+            "maxUtilisationBps": 5000,
+            "reserveFactorBps": 1000,
+            "slopeAboveBps": 6000,
+            "slopeBelowBps": 1000,
+            "sweepSlippageBps": 100
+          },
+          "pendingAdmin": "11111111111111111111111111111111",
+          "riskParamsHash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "riskParamsVersion": 0,
+          "usdcDefunded": "0",
+          "usdcFunded": "0"
+        }
+      },
+      "pool USDC vault": {
+        "account": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+        "state": {
+          "amount": "0"
+        }
+      }
+    }
+  },
+  "transaction": {
+    "accounts": 4,
+    "computeUnitLimit": 40000,
+    "computeUnitsConsumed": 23734,
+    "error": null,
+    "events": [
+      {
+        "data": "u2mJsrWdt/WYxDOxJllAkxatXle3CufBgVEQzAhWWeGkXKvlLxXY9MgA6ANAH3AX6AMAwusLAAAAAAAAAAAAAAAAAAAAAAAAAACIE2QAyADoA0AfcBfoAwAbtwAAAAAAYOxTAAAAAABg7FMAAAAAAIgTZAA=",
+        "name": "LendingParamsSet"
+      }
+    ],
+    "feeLamports": "5000",
+    "instructions": [
+      {
+        "accounts": [],
+        "dataHex": "02409c0000",
+        "name": null,
+        "program": "ComputeBudget111111111111111111111111111111"
+      },
+      {
+        "accounts": [
+          {
+            "label": "signer (fee payer)",
+            "pubkey": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "label": "pool",
+            "pubkey": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+            "signer": false,
+            "writable": true
+          }
+        ],
+        "dataHex": "5bb6883766445654c800e803401f7017e803001bb7000000000060ec53000000000060ec53000000000088136400",
+        "name": "set_lending_params",
+        "program": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+      }
+    ],
+    "lookupTable": null,
+    "signature": "5MvQeQmdBzBzCZZkXBJs1JP7R6JGeB7DeXtsiv8eitxjUx8TfpkwmUp52NtqBuuU3js7JgTexCtE23iekNYM2zeR",
+    "slot": 477402723,
+    "version": "legacy",
+    "wireBytes": 289,
+    "wireLimit": 1232
+  },
+  "writtenAt": "2026-12-04T14:11:30.368Z"
+}
