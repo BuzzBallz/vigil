@@ -1,0 +1,199 @@
+{
+  "arguments": {},
+  "balancesAfter": [
+    {
+      "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "after": "412703273",
+      "label": "signer SOL"
+    }
+  ],
+  "cluster": "mainnet-beta",
+  "command": "init-pool",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "outcome": "success",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "programSha256": "fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3",
+  "schema": "vigil.operator-receipt/1",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "simulationBeforeSigning": {
+    "balanceChanges": [
+      {
+        "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+        "after": "412703273",
+        "before": "418733153",
+        "delta": "-6029880",
+        "label": "signer SOL",
+        "unit": "SOL"
+      }
+    ],
+    "slot": 477402017,
+    "unitsConsumed": 47562
+  },
+  "state": {
+    "after": {
+      "pool": {
+        "account": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+        "state": {
+          "admin": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "borrowingPaused": false,
+          "depositsPaused": false,
+          "guarded": true,
+          "ledger": {
+            "borrowIndex": "1000000000000000000",
+            "cash": "0",
+            "lastAccrualTs": 1796393338,
+            "reserveScaled": "0",
+            "totalDebtShares": "0",
+            "totalShares": "0"
+          },
+          "lending": {
+            "baseRateBps": 200,
+            "kinkUtilisationBps": 8000,
+            "maxDebtPerAccount": "0",
+            "maxTotalDebt": "0",
+            "maxTotalLent": "200000000",
+            "maxUtilisationBps": 5000,
+            "reserveFactorBps": 1000,
+            "slopeAboveBps": 6000,
+            "slopeBelowBps": 1000,
+            "sweepSlippageBps": 100
+          },
+          "pendingAdmin": "11111111111111111111111111111111",
+          "riskParamsHash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "riskParamsVersion": 0,
+          "usdcDefunded": "0",
+          "usdcFunded": "0"
+        }
+      },
+      "pool USDC vault": {
+        "account": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+        "state": {
+          "amount": "0"
+        }
+      }
+    },
+    "before": {
+      "pool": {
+        "account": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+        "state": null
+      },
+      "pool USDC vault": {
+        "account": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+        "state": null
+      }
+    }
+  },
+  "transaction": {
+    "accounts": 14,
+    "computeUnitLimit": 80000,
+    "computeUnitsConsumed": 47562,
+    "error": null,
+    "events": [
+      {
+        "data": "ZHatVwzG/uWYxDOxJllAkxatXle3CufBgVEQzAhWWeGkXKvlLxXY9AfrjL/Z7GeafPh5IkWo1zNh6YIyF7Dx1LTxF5lkXFAmxvp6877brTo9ZfNqq8l0MbG75MLS9uDkfKYCA0UvXWEF0IygQ37nVitmSOdtUJSvNQtXw4ILZxb8lud31Emp3Q==",
+        "name": "PoolInitialized"
+      }
+    ],
+    "feeLamports": "5000",
+    "instructions": [
+      {
+        "accounts": [],
+        "dataHex": "0280380100",
+        "name": null,
+        "program": "ComputeBudget111111111111111111111111111111"
+      },
+      {
+        "accounts": [
+          {
+            "label": "signer (fee payer)",
+            "pubkey": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "label": "Vigil program",
+            "pubkey": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "Vigil ProgramData",
+            "pubkey": "5Um6H6TAfGPHKEDfZEWXp61Wsvt6xLUES2w38TRUzjTz",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "USDC mint",
+            "pubkey": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "PhUSD mint",
+            "pubkey": "PhUsd11YkbjSaWjFncfAAmatntsjx3MgDR9B6g1ks3A",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "pool",
+            "pubkey": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "pool USDC vault",
+            "pubkey": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "pool PhUSD transit",
+            "pubkey": "3nS89B84BcKMgAebevVhkUEY23mEM4FNpWoypg7SC9ep",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "Phoenix global vault",
+            "pubkey": "csZXgw2G58hbiWc9ndxaxrQVYVvqdXgQzYLuznEzHJu",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "Phoenix perp asset map",
+            "pubkey": "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "Phoenix withdraw queue",
+            "pubkey": "3c3NTwpg7yW91FxijkHBXwVH1xUifun3Z8TC5eW5Si3K",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "SPL Token program",
+            "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "System program",
+            "pubkey": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "dataHex": "74e9c7cc739fab24",
+        "name": "init_pool",
+        "program": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+      }
+    ],
+    "lookupTable": null,
+    "signature": "2GZ5Ht31BRabxLDKNyoYY49HssEPcr9LXCtmAg5YY7Qi7Gnf42UgPFCuKysYXsGpHUgogAip8SSWoUmhjH5cU9cR",
+    "slot": 477402020,
+    "version": "legacy",
+    "wireBytes": 582,
+    "wireLimit": 1232
+  },
+  "writtenAt": "2026-12-04T14:08:59.242Z"
+}
