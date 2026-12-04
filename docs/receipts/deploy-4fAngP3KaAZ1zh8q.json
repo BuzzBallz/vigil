@@ -1,0 +1,61 @@
+{
+  "schema": "vigil.deploy-receipt/1",
+  "writtenAt": "2026-12-04T13:51:46.471Z",
+  "cluster": "mainnet-beta",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "program": {
+    "lamports": "833120",
+    "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+    "executable": true
+  },
+  "programData": {
+    "address": "5Um6H6TAfGPHKEDfZEWXp61Wsvt6xLUES2w38TRUzjTz",
+    "lamports": "3623000120",
+    "bytes": 713061,
+    "deploySlot": 477396866,
+    "upgradeAuthority": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM"
+  },
+  "binary": {
+    "bytes": 713016,
+    "sha256OnChain": "82aa7a9d89fbebbd573eaacbfb80e07ab8fa42729a1c3f65b6badc4f9de98e13",
+    "sha256Local": "82aa7a9d89fbebbd573eaacbfb80e07ab8fa42729a1c3f65b6badc4f9de98e13",
+    "identicalToLocalBinary": true,
+    "sha256TrailingZerosRemoved": "fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3"
+  },
+  "transaction": {
+    "signature": "4fAngP3KaAZ1zh8qgKXpsC11eqQJ3197zmxRVyT1qAFukqE9yqZnxPY27H5fxABRHbjGqsmePqrtstScGkZRFa2x",
+    "slot": 477396866,
+    "blockTime": 1796392232,
+    "confirmationStatus": "finalized",
+    "error": null,
+    "feeLamports": "10030",
+    "computeUnitsConsumed": 2970,
+    "version": "legacy",
+    "feePayer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+    "feePayerLamportsBefore": "419576302",
+    "feePayerLamportsAfter": "418733153"
+  },
+  "buffer": {
+    "address": "Ck2BG7eJSvg2WuwFHUYoCxSBZCVdtyK2cJCdKh3xevhT",
+    "transactionsFound": 746,
+    "transactionsSucceeded": 746,
+    "firstBlockTime": 1796322320,
+    "lastBlockTime": 1796392232,
+    "closedByTheDeploy": true
+  },
+  "wallet": {
+    "address": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+    "lamportsBeforeTheFirstAttempt": "4046321482",
+    "lamportsAfter": "418733153",
+    "lockedInProgramData": "3623000120",
+    "programAccountRent": "833120",
+    "feesAllAttempts": "3755089"
+  },
+  "readAtSlot": 477397017,
+  "how": "solana program deploy (solana-cli 4.4.2), resumed with --buffer over 3 and 4 Dec 2026; the write transactions landed through scripts/mainnet/paced-relay.py in front of the public endpoint",
+  "unproven": [
+    "the number of write transactions that never landed in the first attempts is not recorded (they cost nothing)",
+    "getSignaturesForAddress returns at most 1,000 signatures: the buffer's count is exact only below that"
+  ]
+}

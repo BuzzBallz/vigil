@@ -10,6 +10,11 @@ writers use this folder:
 - `vigil`, the operator tool (`tools/vigil-cli`): `<command>-<first 16 characters of the
   signature>.json`, schema `vigil.operator-receipt/1`, described below.
 
+- the deploy itself, sent with `solana program deploy`: `deploy-<first 16 characters of the signature>.json`,
+  schema `vigil.deploy-receipt/1`, written from read-only calls after the fact: the program and ProgramData
+  accounts, the upgrade authority, the SHA-256 of the on-chain bytes against the local binary, the deploy
+  transaction, the buffer's history and the wallet's lamports before and after.
+
 A receipt is written only after the transaction is confirmed, and never overwrites a file. It holds
 public chain data only: **no key, no keypair path, no RPC URL** (a URL can carry an API key). If the
 file cannot be written, the tool prints the JSON instead; save it here by hand under the name it

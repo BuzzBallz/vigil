@@ -201,6 +201,39 @@ solana program deploy target/deploy/vigil.so --url https://api.mainnet-beta.sola
 
 The CLI prints `Program Id: <the declare_id! address>` and a signature at the end.
 
+### What happened on 3 and 4 Dec 2026, and how to land the writes [E]
+
+The program was deployed on 4 Dec 2026 at 13:50:32 UTC, slot 477,396,866 (receipt
+`docs/receipts/deploy-4fAngP3KaAZ1zh8q.json`: the on-chain bytes equal the local binary). The
+command above created the buffer and then landed almost nothing through the public endpoint:
+
+| Attempt                                                            | Write transactions landed                                    |
+| ------------------------------------------------------------------ | ------------------------------------------------------------ |
+| the command as written (the CLI's default sender, no priority fee) | 0 of 705, the five sign attempts used up                     |
+| resumed with `--buffer`, `--use-rpc`, `--with-compute-unit-price`  | 5.5% of the binary in half an hour: the endpoint answers 429 |
+| the same, through `scripts/mainnet/paced-relay.py` on 127.0.0.1    | the remaining 94.5% in 14 minutes, then the deploy itself    |
+
+`--use-rpc` is meant for a stake-weighted endpoint [R, solana.com/docs/programs/deploying]; the
+public one allows about four `sendTransaction` a second per IP, and the CLI sends several hundred at
+once. Either use such an endpoint, or pace the public one with the relay:
+
+```bash
+python3 scripts/mainnet/paced-relay.py
+```
+
+and, in another terminal, the deploy with `--url http://127.0.0.1:8899 --use-rpc
+--with-compute-unit-price 10000 --max-sign-attempts 50` (and `--buffer <keypair>` to resume). The
+relay never sees a key: it forwards transactions the CLI has signed, three a second, skips the ones
+it has just forwarded and drops the ones whose blockhash is about to expire, which the CLI re-signs.
+Its tests: `python3 -m unittest scripts/mainnet/test_paced_relay.py`.
+
+Resuming needs the buffer's keypair, rebuilt from the 12 words the first run prints:
+`solana-keygen recover -o <file>`, **pressing Enter at the passphrase prompt**. A passphrase typed
+there gives another address; the address shown must be the buffer's before answering `y`. A failed
+or interrupted deploy loses nothing: the rent sits in the buffer, which only the wallet can write
+or close, and the chunks already written are skipped. In all, the two days of attempts cost
+3,755,089 lamports of fees (0.0038 SOL).
+
 ---
 
 ## 6. Check the result
