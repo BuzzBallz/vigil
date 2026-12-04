@@ -85,6 +85,30 @@ export interface LutOptions {
   readonly alsoMints?: readonly Address[];
 }
 
+/** The SlotHashes sysvar: a u64 count, then (slot u64, hash 32 bytes) entries, newest first. */
+const SLOT_HASHES = "SysvarS1otHashes111111111111111111111111111" as Address;
+const SLOT_HASH_ENTRY_BYTES = 40;
+/** How many entries back from the newest finalized one the table's slot is taken. */
+const SLOT_HASH_AGE = 64;
+
+/**
+ * The `recent_slot` of `CreateLookupTable`. The program refuses a slot that is not in the
+ * SlotHashes of the bank that executes it (`InvalidInstructionData`), and a public endpoint
+ * spreads calls over nodes that are not at the same slot: with the newest finalized slot, the
+ * simulation failed 3 times out of 5 on 2026-12-04. An entry 64 places back in the finalized
+ * SlotHashes is a slot that had a block, is known to a node lagging by half a minute, and stays
+ * in the history for about three more minutes, far longer than the send takes.
+ */
+export async function recentSlotForTable(rpc: SolanaRpc, writer: ChainWriter): Promise<bigint> {
+  const { account } = await rpc.getAccount(SLOT_HASHES, "finalized");
+  const needed = 8 + SLOT_HASH_ENTRY_BYTES * (SLOT_HASH_AGE + 1);
+  if (account === null || account.data.length < needed) {
+    return writer.getSlot("finalized");
+  }
+  const view = new DataView(account.data.buffer, account.data.byteOffset, account.data.byteLength);
+  return view.getBigUint64(8 + SLOT_HASH_ENTRY_BYTES * SLOT_HASH_AGE, true);
+}
+
 export interface LutDeps {
   readonly rpc: SolanaRpc;
   readonly writer: ChainWriter;
@@ -211,7 +235,7 @@ export async function runLut(options: LutOptions, deps: LutDeps): Promise<number
     held = view.addresses.length;
     toAdd = missingEntries(wanted, view.addresses);
   } else {
-    const recentSlot = await deps.writer.getSlot("finalized");
+    const recentSlot = await recentSlotForTable(rpc, deps.writer);
     const derived = await deriveLookupTableAddress(options.owner, recentSlot);
     table = derived.address;
     toAdd = wanted;
