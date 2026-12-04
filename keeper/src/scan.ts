@@ -2,6 +2,7 @@ import {
   address,
   appendTransactionMessageInstructions,
   compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
   getBase64Decoder,
   getBase64EncodedWireTransaction,
   createTransactionMessage,
@@ -11,6 +12,8 @@ import {
 } from "@solana/kit";
 import type { Address, Base64EncodedBytes, Instruction, Rpc, SolanaRpcApi } from "@solana/kit";
 import { ACCOUNT_DISCRIMINATORS, MARGIN_ACCOUNT_LEN, PROGRAM_ID } from "@vigil/client";
+
+import type { AddressTable } from "../liquidator/lookup.ts";
 
 export const programId = address(PROGRAM_ID);
 
@@ -53,25 +56,43 @@ export function customCode(err: unknown): number | null {
   return null;
 }
 
-/** Simulates one transaction signed by nobody; the fee payer is `caller`. */
-export async function simulate(
-  rpc: Rpc<SolanaRpcApi>,
+type Blockhash = Parameters<typeof setTransactionMessageLifetimeUsingBlockhash>[0];
+
+/** The unsigned transaction a simulation sends; `table` shrinks it under the 1232-byte packet limit. */
+export function compile(
   caller: Address,
-  blockhash: Parameters<typeof setTransactionMessageLifetimeUsingBlockhash>[0],
+  blockhash: Blockhash,
   instructions: readonly Instruction[],
-): Promise<{ ok: boolean; code: number | null; unitsConsumed: bigint | undefined }> {
+  table: AddressTable | null,
+): ReturnType<typeof compileTransaction> {
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayer(caller, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
     (m) => appendTransactionMessageInstructions(instructions, m),
   );
+  return compileTransaction(
+    table === null
+      ? message
+      : compressTransactionMessageUsingAddressLookupTables(message, {
+          [table.address]: [...table.addresses],
+        }),
+  );
+}
+
+/** Simulates one transaction signed by nobody; the fee payer is `caller`. */
+export async function simulate(
+  rpc: Rpc<SolanaRpcApi>,
+  caller: Address,
+  blockhash: Blockhash,
+  instructions: readonly Instruction[],
+  table: AddressTable | null = null,
+): Promise<{ ok: boolean; code: number | null; unitsConsumed: bigint | undefined }> {
   const { value } = await rpc
-    .simulateTransaction(getBase64EncodedWireTransaction(compileTransaction(message)), {
-      encoding: "base64",
-      sigVerify: false,
-      replaceRecentBlockhash: true,
-    })
+    .simulateTransaction(
+      getBase64EncodedWireTransaction(compile(caller, blockhash, instructions, table)),
+      { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true },
+    )
     .send();
   return {
     ok: value.err === null,
