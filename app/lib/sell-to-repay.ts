@@ -9,7 +9,6 @@ import {
   SwapRefused,
   VIGIL_LOOKUP_TABLE,
   cashAccounts,
-  checkQuote,
   deriveAsset,
   deriveAssociatedTokenAccount,
   deriveCalendar,
@@ -49,7 +48,7 @@ export async function prepareSale(
     throw new Error("open a margin account first");
   }
   const { mint, tokenProgram } = collateral.asset;
-  const terms = { inputMint: mint, outputMint: pool.usdcMint, amount, slippageBps: SLIPPAGE_BPS };
+  const ownerUsdc = (await deriveAssociatedTokenAccount(derived.owner, pool.usdcMint)).address;
   const query = new URLSearchParams({
     inputMint: mint,
     outputMint: pool.usdcMint,
@@ -62,8 +61,8 @@ export async function prepareSale(
     excludeDexes: "DefiTuna",
   });
   const quote = await json(`${JUPITER}/quote?${query.toString()}`);
-  const minimum = checkQuote(quote, terms);
   const swap = parseSwap(
+    quote,
     await json(`${JUPITER}/swap-instructions`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -73,12 +72,19 @@ export async function prepareSale(
         wrapAndUnwrapSol: false,
       }),
     }),
-    derived.owner,
+    {
+      owner: derived.owner,
+      source: collateral.source,
+      destination: ownerUsdc,
+      inputMint: mint,
+      outputMint: pool.usdcMint,
+      amount,
+      slippageBps: SLIPPAGE_BPS,
+    },
   );
   const programId = PROGRAM_ID as Address;
-  const [calendar, ownerUsdc, positions] = await Promise.all([
+  const [calendar, positions] = await Promise.all([
     deriveCalendar(programId, derived.pool.address),
-    deriveAssociatedTokenAccount(derived.owner, pool.usdcMint),
     Promise.all(
       margin.positions.map(async (position) => ({
         asset: (await deriveAsset(programId, derived.pool.address, position.mint)).address,
@@ -90,7 +96,6 @@ export async function prepareSale(
   const instructions = sellToRepayInstructions(
     {
       amount,
-      repayAmount: minimum,
       positionsAfter: positions.filter(
         (position) => position.mint !== mint || position.amount > amount,
       ),
@@ -118,11 +123,15 @@ export async function prepareSale(
         allowed: state.allowed,
         tradeAuthority: derived.tradeAuthority.address,
         calendar: calendar.address,
-        ownerUsdc: ownerUsdc.address,
+        ownerUsdc,
       }),
     },
     swap,
     HEADER_ONLY_TRADER_LISTS,
   );
-  return { instructions, lookupTables: [VIGIL_LOOKUP_TABLE, ...swap.lookupTables], minimum };
+  return {
+    instructions,
+    lookupTables: [VIGIL_LOOKUP_TABLE, ...swap.lookupTables],
+    minimum: swap.minimum,
+  };
 }

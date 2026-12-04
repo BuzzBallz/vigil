@@ -1,86 +1,107 @@
+import { readFileSync } from "node:fs";
+
 import { address } from "@solana/kit";
+import type { Address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
-import { ASSOCIATED_TOKEN_PROGRAM_ID } from "../../../scripts/g0-mainnet/src/constants.ts";
-import { JUPITER_PROGRAM_ID, checkQuote, parseSwap } from "../src/sell-to-repay.ts";
+import { parseSwap } from "../src/sell-to-repay.ts";
+import type { SwapTerms } from "../src/sell-to-repay.ts";
 
-const owner = address("XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM");
-const other = address("9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH");
-const account = (pubkey: string, isSigner = false): object => ({
-  pubkey,
-  isSigner,
-  isWritable: true,
-});
-const swapInstruction = {
-  programId: JUPITER_PROGRAM_ID,
-  accounts: [account(owner, true), account(other)],
-  data: "AQID",
+interface RawInstruction {
+  programId: string;
+  accounts: { pubkey: string; isSigner: boolean; isWritable: boolean }[];
+  data: string;
+}
+interface RawSwap {
+  setupInstructions: RawInstruction[];
+  swapInstruction: RawInstruction;
+  cleanupInstruction?: RawInstruction | null;
+  otherInstructions: RawInstruction[];
+}
+
+// Real answers of Jupiter's API, recorded on 3 Dec 2026.
+const recorded = (name: string): unknown =>
+  JSON.parse(
+    readFileSync(
+      new URL(`../../../scripts/g0-mainnet/test/fixtures/unwind/${name}.json`, import.meta.url),
+      "utf8",
+    ),
+  );
+const quote = recorded("quote-tslax-0.06") as { inputMint: string; outputMint: string };
+const answer = (): RawSwap => recorded("swap-instructions-tslax-0.06") as RawSwap;
+const key = (index: number): Address =>
+  address(answer().swapInstruction.accounts[index]?.pubkey ?? "");
+
+const terms: SwapTerms = {
+  owner: key(1),
+  source: key(2),
+  destination: key(3),
+  inputMint: address(quote.inputMint),
+  outputMint: address(quote.outputMint),
+  amount: 6_000_000n,
+  slippageBps: 50,
 };
-const createAccount = {
-  programId: ASSOCIATED_TOKEN_PROGRAM_ID,
-  accounts: [account(owner, true), account(other), account(owner)],
-  data: "AQ==",
+
+const changed = (change: (swap: RawSwap) => void): RawSwap => {
+  const swap = answer();
+  change(swap);
+  return swap;
 };
-const answer = {
-  setupInstructions: [createAccount],
-  swapInstruction,
-  cleanupInstruction: null,
-  addressLookupTableAddresses: [other],
-};
+
+const replaceAccount = (index: number, pubkey: string): RawSwap =>
+  changed((swap) => {
+    const account = swap.swapInstruction.accounts[index];
+    if (account) account.pubkey = pubkey;
+  });
 
 describe("parseSwap", () => {
-  it("keeps the token account creation, the swap and the tables", () => {
-    const swap = parseSwap(answer, owner);
+  it("accepts a recorded route and returns its guaranteed minimum", () => {
+    const swap = parseSwap(quote, answer(), terms);
     expect(swap.setup).toHaveLength(1);
-    expect(swap.swap.data).toEqual(Uint8Array.of(1, 2, 3));
-    expect(swap.lookupTables).toEqual([other]);
+    expect(swap.minimum).toBeGreaterThan(0n);
   });
 
   it.each([
-    ["another program as the swap", { swapInstruction: { ...swapInstruction, programId: other } }],
-    [
-      "another signer",
-      { swapInstruction: { ...swapInstruction, accounts: [account(other, true)] } },
-    ],
-    ["a transfer as setup", { setupInstructions: [{ ...createAccount, data: "Ag==" }] }],
-    [
-      "an account created for someone else",
-      {
-        setupInstructions: [
-          { ...createAccount, accounts: [account(owner, true), account(other), account(other)] },
-        ],
-      },
-    ],
-    ["a cleanup", { cleanupInstruction: swapInstruction }],
-    ["extra instructions", { otherInstructions: [swapInstruction] }],
+    ["another amount than asked", { amount: 5_000_000n }],
+    ["another slippage than asked", { slippageBps: 30 }],
+    ["shares taken from another account", { source: key(3) }],
+    ["USDC paid to another account", { destination: key(2) }],
+    ["another owner", { owner: key(2) }],
   ])("refuses %s", (_, change) => {
-    expect(() => parseSwap({ ...answer, ...change }, owner)).toThrow(/swap|setup|signer/);
-  });
-});
-
-describe("checkQuote", () => {
-  const terms = { inputMint: owner, outputMint: other, amount: 5n, slippageBps: 50 };
-  const quote = {
-    inputMint: owner,
-    outputMint: other,
-    inAmount: "5",
-    swapMode: "ExactIn",
-    slippageBps: 50,
-    priceImpactPct: "0.001",
-    otherAmountThreshold: "100",
-  };
-
-  it("returns the guaranteed minimum", () => {
-    expect(checkQuote(quote, terms)).toBe(100n);
+    expect(() => parseSwap(quote, answer(), { ...terms, ...change })).toThrow();
   });
 
   it.each([
-    { inAmount: "6" },
-    { outputMint: owner },
-    { slippageBps: 500 },
-    { priceImpactPct: "0.02" },
-    { otherAmountThreshold: "0" },
-  ])("refuses %o", (change) => {
-    expect(() => checkQuote({ ...quote, ...change }, terms)).toThrow();
+    ["a second payee", replaceAccount(4, key(2))],
+    ["a fee account", replaceAccount(6, key(2))],
+    [
+      "another program as the swap",
+      changed((swap) => {
+        swap.swapInstruction.programId = key(2);
+      }),
+    ],
+    [
+      "route data that sells more than quoted",
+      changed((swap) => {
+        const data = Buffer.from(swap.swapInstruction.data, "base64");
+        data.writeBigUInt64LE(9_000_000n, data.length - 19);
+        swap.swapInstruction.data = data.toString("base64");
+      }),
+    ],
+    [
+      "a transfer as setup",
+      changed((swap) => {
+        const setup = swap.setupInstructions[0];
+        if (setup) setup.data = "Ag==";
+      }),
+    ],
+    [
+      "extra instructions",
+      changed((swap) => {
+        swap.otherInstructions = [swap.swapInstruction];
+      }),
+    ],
+  ])("refuses %s", (_, swap) => {
+    expect(() => parseSwap(quote, swap, terms)).toThrow();
   });
 });
