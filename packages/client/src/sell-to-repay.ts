@@ -225,16 +225,25 @@ export function assertLamportsInstruction(owner: Address, atLeast: bigint): Inst
   return { programAddress: SYSTEM_PROGRAM_ID, accounts: [self, self], data };
 }
 
-/** Clears any delegate the swap may have set; fails if the account changed owner. */
-function revokeInstruction(account: Address, tokenProgram: Address, owner: Address): Instruction {
-  return {
-    programAddress: tokenProgram,
-    accounts: [
-      { address: account, role: AccountRole.WRITABLE },
-      { address: owner, role: AccountRole.READONLY_SIGNER },
-    ],
-    data: Uint8Array.of(5),
-  };
+/**
+ * Clears the delegate and the close authority the swap may have set with the owner's signature.
+ * Fails if the account changed owner, or if its close authority is now someone else.
+ */
+export function reclaimInstructions(
+  account: Address,
+  tokenProgram: Address,
+  owner: Address,
+): Instruction[] {
+  const accounts = [
+    { address: account, role: AccountRole.WRITABLE },
+    { address: owner, role: AccountRole.READONLY_SIGNER },
+  ] as const;
+  return [
+    // Revoke
+    { programAddress: tokenProgram, accounts, data: Uint8Array.of(5) },
+    // SetAuthority(CloseAccount, none)
+    { programAddress: tokenProgram, accounts, data: Uint8Array.of(6, 3, 0) },
+  ];
 }
 
 export interface SellToRepay {
@@ -262,8 +271,8 @@ export function sellToRepayInstructions(
     ...swap.setup,
     beginUnwindInstruction(plan.unwind, plan.amount),
     swap.swap,
-    revokeInstruction(plan.shares.account, plan.shares.tokenProgram, owner),
-    revokeInstruction(plan.usdc.account, plan.usdc.tokenProgram, owner),
+    ...reclaimInstructions(plan.shares.account, plan.shares.tokenProgram, owner),
+    ...reclaimInstructions(plan.usdc.account, plan.usdc.tokenProgram, owner),
     assertBalanceInstruction({ ...plan.shares, atLeast: plan.shares.before }, owner),
     assertBalanceInstruction({ ...plan.usdc, atLeast: plan.usdc.before + swap.minimum }, owner),
     assertLamportsInstruction(owner, lamportsFloor > 0n ? lamportsFloor : 0n),

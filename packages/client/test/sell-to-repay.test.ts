@@ -11,6 +11,7 @@ import {
   checkSwapAccounts,
   checkTokenWrites,
   parseSwap,
+  reclaimInstructions,
 } from "../src/sell-to-repay.ts";
 import type { SwapTerms } from "../src/sell-to-repay.ts";
 
@@ -168,5 +169,16 @@ describe("the guarantees of a sale", () => {
     const built = assertLamportsInstruction(key(1), 258n);
     expect(built.data).toEqual(Uint8Array.of(2, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0));
     expect(built.accounts?.map((meta) => meta.address)).toEqual([key(1), key(1)]);
+  });
+
+  it("revokes the delegate and resets the close authority with the owner's signature", () => {
+    const built = reclaimInstructions(key(2), key(7), key(1));
+    expect(built.map((instruction) => instruction.data)).toEqual([
+      Uint8Array.of(5),
+      Uint8Array.of(6, 3, 0),
+    ]);
+    for (const instruction of built) {
+      expect(instruction.accounts?.map((meta) => meta.address)).toEqual([key(2), key(1)]);
+    }
   });
 });
