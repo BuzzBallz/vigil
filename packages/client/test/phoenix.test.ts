@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 
 import { AccountRole, address, getBase16Encoder } from "@solana/kit";
+import type { Address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
 import { HEADER_ONLY_TRADER_LISTS } from "../src/cash.ts";
@@ -35,7 +36,7 @@ describe("placeMarketOrderInstruction", () => {
     const receipt = JSON.parse(readFileSync(root(`docs/receipts/${name}.json`), "utf8")) as Receipt;
     const sent = receipt.transaction.instructions[1];
     if (!sent) throw new Error("no order in the receipt");
-    const key = (index: number) => address(sent.accounts[index]?.pubkey ?? "");
+    const key = (index: number): Address => address(sent.accounts[index]?.pubkey ?? "");
     const built = placeMarketOrderInstruction(
       {
         signer: key(3),

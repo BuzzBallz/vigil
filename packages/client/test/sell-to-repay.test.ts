@@ -6,7 +6,11 @@ import { JUPITER_PROGRAM_ID, checkQuote, parseSwap } from "../src/sell-to-repay.
 
 const owner = address("XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM");
 const other = address("9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH");
-const account = (pubkey: string, isSigner = false) => ({ pubkey, isSigner, isWritable: true });
+const account = (pubkey: string, isSigner = false): object => ({
+  pubkey,
+  isSigner,
+  isWritable: true,
+});
 const swapInstruction = {
   programId: JUPITER_PROGRAM_ID,
   accounts: [account(owner, true), account(other)],
