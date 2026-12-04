@@ -1,0 +1,210 @@
+{
+  "arguments": {},
+  "balancesAfter": [
+    {
+      "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "after": "401161993",
+      "label": "signer SOL"
+    }
+  ],
+  "cluster": "mainnet-beta",
+  "command": "open-account",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "outcome": "success",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "programSha256": "fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3",
+  "schema": "vigil.operator-receipt/1",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "simulationBeforeSigning": {
+    "balanceChanges": [
+      {
+        "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+        "after": "401161993",
+        "before": "406064113",
+        "delta": "-4902120",
+        "label": "signer SOL",
+        "unit": "SOL"
+      }
+    ],
+    "slot": 477404952,
+    "unitsConsumed": 48655
+  },
+  "state": {
+    "after": {
+      "Phoenix hedge account": {
+        "account": "8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f",
+        "state": {
+          "authority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 0,
+          "perpEntries": {
+            "entries": 0,
+            "open": 0
+          },
+          "positionAuthority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "quoteLotCollateral": "0"
+        }
+      },
+      "Phoenix trading account": {
+        "account": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+        "state": {
+          "authority": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 0,
+          "perpEntries": {
+            "entries": 0,
+            "open": 0
+          },
+          "positionAuthority": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+          "quoteLotCollateral": "0"
+        }
+      },
+      "margin account": {
+        "account": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+        "state": {
+          "debtShares": "0",
+          "layoutVersion": 5,
+          "linked": false,
+          "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "positions": [],
+          "recovery": "Active",
+          "usdcDefunded": "0",
+          "usdcFunded": "0"
+        }
+      }
+    },
+    "before": {
+      "Phoenix hedge account": {
+        "account": "8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f",
+        "state": {
+          "authority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 0,
+          "perpEntries": {
+            "entries": 0,
+            "open": 0
+          },
+          "positionAuthority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "quoteLotCollateral": "0"
+        }
+      },
+      "Phoenix trading account": {
+        "account": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+        "state": {
+          "authority": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 0,
+          "perpEntries": {
+            "entries": 0,
+            "open": 0
+          },
+          "positionAuthority": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+          "quoteLotCollateral": "0"
+        }
+      },
+      "margin account": {
+        "account": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+        "state": null
+      }
+    }
+  },
+  "transaction": {
+    "accounts": 12,
+    "computeUnitLimit": 70000,
+    "computeUnitsConsumed": 48655,
+    "error": null,
+    "events": [
+      {
+        "data": "vfoNoP3N2/t+x8JBd0rPHf/f7TERLgGHLK8ZJ4udR7qqq8u6NcMiQJjEM7EmWUCTFq1eV7cK58GBURDMCFZZ4aRcq+UvFdj0B+uMv9nsZ5p8+HkiRajXM2HpgjIXsPHUtPEXmWRcUCb/savh4M0QoFxfV2HK9GeicGWUdWz/d86aeFT1cxO8C+sPpWBJKAu4b+Fszr1gln2DVhc5f//97mmFNlyg+1aM",
+        "name": "MarginAccountOpened"
+      }
+    ],
+    "feeLamports": "5000",
+    "instructions": [
+      {
+        "accounts": [],
+        "dataHex": "0270110100",
+        "name": null,
+        "program": "ComputeBudget111111111111111111111111111111"
+      },
+      {
+        "accounts": [
+          {
+            "label": "owner (owner)",
+            "pubkey": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "label": "pool",
+            "pubkey": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "owner's margin account",
+            "pubkey": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "owner's trade authority (PDA)",
+            "pubkey": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "owner's hedge authority (PDA)",
+            "pubkey": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "PhUSD mint",
+            "pubkey": "PhUsd11YkbjSaWjFncfAAmatntsjx3MgDR9B6g1ks3A",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "owner's trade PhUSD account",
+            "pubkey": "CbKvg74F1HeFKoqdGVuWVDmvVZqxY27advrYip2PWrt4",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "SPL Token program",
+            "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "System program",
+            "pubkey": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "owner's allowlist entry",
+            "pubkey": "7JpfhPq2ZghUtZJXrZ52sYbmte7jnjdfe9b2MszxnhHy",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "dataHex": "fb3636e9b47dcb6b",
+        "name": "open_margin_account",
+        "program": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+      }
+    ],
+    "lookupTable": null,
+    "signature": "3383QLeauyguCV3GHcKZE4wT7P81nZNELMRPmfmfVBzB3cLWWuquGuDd7AteePQmkdJmw2PfgJvEuNmP66QTjV4Y",
+    "slot": 477404956,
+    "version": "legacy",
+    "wireBytes": 515,
+    "wireLimit": 1232
+  },
+  "writtenAt": "2026-12-04T14:19:26.686Z"
+}
