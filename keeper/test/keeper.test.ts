@@ -2,7 +2,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { address } from "@solana/kit";
+import { SOLANA_ERROR__JSON_RPC__INVALID_PARAMS, SolanaError, address } from "@solana/kit";
 import type { Pool } from "@vigil/client";
 import pino from "pino";
 import { describe, expect, it } from "vitest";
@@ -127,6 +127,13 @@ describe("tick", () => {
 });
 
 describe("describeError", () => {
+  it("logs the code of a @solana/kit error and nothing from its context", () => {
+    const error = new SolanaError(SOLANA_ERROR__JSON_RPC__INVALID_PARAMS, {
+      __serverMessage: "https://rpc.example/?api-key=hidden",
+    });
+    expect(describeError(error)).toEqual({ name: "SolanaError", code: -32602 });
+  });
+
   it("keeps the name and a code, and never the message", () => {
     const url = "https://rpc.example/v2/PATHKEY123?api-key=QUERYKEY%2B1&BAREKEY";
     const error = Object.assign(new TypeError(`fetch failed for ${url}`), { code: "ECONNRESET" });
