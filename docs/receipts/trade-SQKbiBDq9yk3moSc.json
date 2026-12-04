@@ -1,0 +1,234 @@
+{
+  "arguments": {
+    "limitTicks": 41600,
+    "lots": 2,
+    "reduceOnly": false,
+    "side": "buy",
+    "symbol": "TSLA"
+  },
+  "balancesAfter": [
+    {
+      "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "after": "10475954",
+      "label": "signer SOL"
+    }
+  ],
+  "cluster": "mainnet-beta",
+  "command": "trade",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "outcome": "success",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "programSha256": "fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3",
+  "schema": "vigil.operator-receipt/1",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "simulationBeforeSigning": {
+    "balanceChanges": [
+      {
+        "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+        "after": "10475954",
+        "before": "10480954",
+        "delta": "-5000",
+        "label": "signer SOL",
+        "unit": "SOL"
+      }
+    ],
+    "slot": 477432817,
+    "unitsConsumed": 143386
+  },
+  "state": {
+    "after": {
+      "Phoenix hedge account": {
+        "account": "8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f",
+        "state": {
+          "authority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 0,
+          "perpEntries": {
+            "entries": 0,
+            "open": 0
+          },
+          "positionAuthority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "quoteLotCollateral": "0"
+        }
+      },
+      "Phoenix trading account": {
+        "account": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+        "state": {
+          "authority": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 477416918,
+          "perpEntries": {
+            "entries": 1,
+            "open": 1
+          },
+          "positionAuthority": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "quoteLotCollateral": "3999711"
+        }
+      },
+      "margin account": {
+        "account": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+        "state": {
+          "debtShares": "3999992",
+          "layoutVersion": 5,
+          "linked": true,
+          "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "positions": [
+            {
+              "amount": "2619886",
+              "hedgeFloorBps": 0,
+              "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+              "slot": 0
+            }
+          ],
+          "recovery": "Active",
+          "usdcDefunded": "0",
+          "usdcFunded": "4000000"
+        }
+      }
+    },
+    "before": {
+      "Phoenix hedge account": {
+        "account": "8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f",
+        "state": {
+          "authority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 0,
+          "perpEntries": {
+            "entries": 0,
+            "open": 0
+          },
+          "positionAuthority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "quoteLotCollateral": "0"
+        }
+      },
+      "Phoenix trading account": {
+        "account": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+        "state": {
+          "authority": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 477416918,
+          "perpEntries": {
+            "entries": 0,
+            "open": 0
+          },
+          "positionAuthority": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "quoteLotCollateral": "4000000"
+        }
+      },
+      "margin account": {
+        "account": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+        "state": {
+          "debtShares": "3999992",
+          "layoutVersion": 5,
+          "linked": true,
+          "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "positions": [
+            {
+              "amount": "2619886",
+              "hedgeFloorBps": 0,
+              "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+              "slot": 0
+            }
+          ],
+          "recovery": "Active",
+          "usdcDefunded": "0",
+          "usdcFunded": "4000000"
+        }
+      }
+    }
+  },
+  "transaction": {
+    "accounts": 11,
+    "computeUnitLimit": 330000,
+    "computeUnitsConsumed": 144699,
+    "error": null,
+    "events": [],
+    "feeLamports": "5000",
+    "instructions": [
+      {
+        "accounts": [],
+        "dataHex": "0210090500",
+        "name": null,
+        "program": "ComputeBudget111111111111111111111111111111"
+      },
+      {
+        "accounts": [
+          {
+            "label": "Phoenix program",
+            "pubkey": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "Phoenix log authority",
+            "pubkey": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "Phoenix global config",
+            "pubkey": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "signer (owner)",
+            "pubkey": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "label": "signer's Phoenix trading account",
+            "pubkey": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "Phoenix perp asset map",
+            "pubkey": "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "Phoenix GTI header",
+            "pubkey": "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "Phoenix ATB header",
+            "pubkey": "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "TSLA orderbook",
+            "pubkey": "9ZKCwuQDRYkxoMhwk8aiKfYmUYfymdtnYhprf995JmD2",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "TSLA spline collection",
+            "pubkey": "2QmJ5bTxadZm9o9vGt5PTU6ho9u3yz5d5xCM5VsSuQeH",
+            "signer": false,
+            "writable": true
+          }
+        ],
+        "dataHex": "5a76c0fcc063279102000180a200000000000002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "name": "Phoenix program",
+        "program": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+      }
+    ],
+    "lookupTable": null,
+    "signature": "SQKbiBDq9yk3moScUq8UckVCfd4URt26XbYY4ALUeqwjg975v1xE1rbsqJk1ZA8L47quzkH4nMrdvhmkZHaF58X",
+    "slot": 477432820,
+    "version": "legacy",
+    "wireBytes": 540,
+    "wireLimit": 1232
+  },
+  "writtenAt": "2026-12-04T15:59:10.101Z"
+}
