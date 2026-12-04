@@ -4,7 +4,12 @@ import { address } from "@solana/kit";
 import type { Address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
-import { parseSwap } from "../src/sell-to-repay.ts";
+import {
+  assertBalanceInstruction,
+  checkRouteWrites,
+  checkSaleValue,
+  parseSwap,
+} from "../src/sell-to-repay.ts";
 import type { SwapTerms } from "../src/sell-to-repay.ts";
 
 interface RawInstruction {
@@ -103,5 +108,37 @@ describe("parseSwap", () => {
     ],
   ])("refuses %s", (_, swap) => {
     expect(() => parseSwap(quote, swap, terms)).toThrow();
+  });
+});
+
+describe("the guarantees of a sale", () => {
+  it("refuses a minimum far under the chain's value of the shares", () => {
+    expect(() => {
+      checkSaleValue(970n, 1_000n);
+    }).not.toThrow();
+    expect(() => {
+      checkSaleValue(969n, 1_000n);
+    }).toThrow();
+    expect(() => {
+      checkSaleValue(1n, 0n);
+    }).toThrow();
+  });
+
+  it("refuses a route that writes another token account of the owner", () => {
+    expect(() => {
+      checkRouteWrites([{ address: terms.source, owner: terms.owner }], terms);
+    }).not.toThrow();
+    expect(() => {
+      checkRouteWrites([{ address: key(7), owner: terms.owner }], terms);
+    }).toThrow();
+  });
+
+  it("asserts a balance with a transfer of the account to itself", () => {
+    const built = assertBalanceInstruction(
+      { account: key(2), mint: key(5), tokenProgram: key(0), decimals: 6, atLeast: 258n },
+      key(1),
+    );
+    expect(built.data).toEqual(Uint8Array.of(12, 2, 1, 0, 0, 0, 0, 0, 0, 6));
+    expect(built.accounts?.map((meta) => meta.address)).toEqual([key(2), key(5), key(2), key(1)]);
   });
 });

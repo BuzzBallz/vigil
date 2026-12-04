@@ -1,14 +1,19 @@
 /** Asks Jupiter for the swap of a sell-to-repay and assembles the whole transaction. */
 
+import { fetchEncodedAccounts, getAddressDecoder, isWritableRole } from "@solana/kit";
 import type { Address, Instruction } from "@solana/kit";
 import {
   HEADER_ONLY_TRADER_LISTS,
   HAWKEYE_PROGRAM_ID,
   PHOENIX_GLOBAL_CONFIG,
   PROGRAM_ID,
+  SPL_TOKEN_2022_PROGRAM_ID,
+  SPL_TOKEN_PROGRAM_ID,
   SwapRefused,
   VIGIL_LOOKUP_TABLE,
   cashAccounts,
+  checkRouteWrites,
+  checkSaleValue,
   deriveAsset,
   deriveAssociatedTokenAccount,
   deriveCalendar,
@@ -16,6 +21,7 @@ import {
   sellToRepayInstructions,
 } from "@vigil/client";
 
+import { fetchAccountClock, rpc } from "./chain.ts";
 import type { BorrowerState, Collateral } from "./chain.ts";
 
 const JUPITER = "https://lite-api.jup.ag/swap/v1";
@@ -29,6 +35,35 @@ async function json(url: string, init?: RequestInit): Promise<unknown> {
     throw new SwapRefused(`the swap service answered HTTP ${String(response.status)}`);
   }
   return response.json();
+}
+
+const USDC_DECIMALS = 6;
+
+/** Every token account the route may write, with its owner. */
+async function writableTokenAccounts(
+  swap: Instruction,
+): Promise<{ address: Address; owner: Address }[]> {
+  const keys = (swap.accounts ?? [])
+    .filter((meta) => isWritableRole(meta.role))
+    .map((meta) => meta.address);
+  const accounts = await fetchEncodedAccounts(rpc(), keys);
+  return accounts.flatMap((account) =>
+    account.exists &&
+    (account.programAddress === SPL_TOKEN_PROGRAM_ID ||
+      account.programAddress === SPL_TOKEN_2022_PROGRAM_ID) &&
+    account.data.length >= 165
+      ? [{ address: account.address, owner: getAddressDecoder().decode(account.data, 32) }]
+      : [],
+  );
+}
+
+/** Atoms held by a token account, 0 when it does not exist yet. */
+async function balances(first: Address, second: Address): Promise<[bigint, bigint]> {
+  const accounts = await fetchEncodedAccounts(rpc(), [first, second]);
+  const [a = 0n, b = 0n] = accounts.map((account) =>
+    account.exists ? new DataView(Uint8Array.from(account.data).buffer).getBigUint64(64, true) : 0n,
+  );
+  return [a, b];
 }
 
 export interface PreparedSale {
@@ -82,6 +117,18 @@ export async function prepareSale(
       slippageBps: SLIPPAGE_BPS,
     },
   );
+  checkRouteWrites(await writableTokenAccounts(swap.swap), {
+    owner: derived.owner,
+    source: collateral.source,
+    destination: ownerUsdc,
+  });
+  const clock = await fetchAccountClock(derived.owner);
+  const valued = clock?.NOW.positions.find((position) => position.mint === mint);
+  if (valued === undefined || amount > valued.amountRaw) {
+    throw new SwapRefused("the chain gives no value for that many shares");
+  }
+  checkSaleValue(swap.minimum, (valued.value * amount) / valued.amountRaw);
+  const [sharesBefore, usdcBefore] = await balances(collateral.source, ownerUsdc);
   const programId = PROGRAM_ID as Address;
   const [calendar, positions] = await Promise.all([
     deriveCalendar(programId, derived.pool.address),
@@ -96,6 +143,20 @@ export async function prepareSale(
   const instructions = sellToRepayInstructions(
     {
       amount,
+      shares: {
+        account: collateral.source,
+        mint,
+        tokenProgram,
+        decimals: collateral.asset.decimals,
+        before: sharesBefore,
+      },
+      usdc: {
+        account: ownerUsdc,
+        mint: pool.usdcMint,
+        tokenProgram: SPL_TOKEN_PROGRAM_ID,
+        decimals: USDC_DECIMALS,
+        before: usdcBefore,
+      },
       positionsAfter: positions.filter(
         (position) => position.mint !== mint || position.amount > amount,
       ),

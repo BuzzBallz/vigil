@@ -1,12 +1,13 @@
 /**
  * Sell-to-repay (docs/unwind.md): one transaction that releases shares, swaps them on Jupiter,
- * repays from the wallet and checks health at the end. Jupiter's answer is untrusted input: the
- * route's own data must carry the amount and slippage asked and no fee, its accounts must take the
- * shares from the owner and pay the owner, and the only other instructions allowed create the
- * owner's token accounts.
+ * repays from the wallet and checks health at the end. Jupiter's answer is untrusted input. The
+ * checks on its data catch mistakes only (the program ignores trailing bytes, so terms read at the
+ * end can be forged); what protects the owner is in the transaction itself: after the swap, two
+ * transfers of an account to itself fail unless the owner still holds the shares of before and has
+ * received the minimum. That minimum is held against the value the chain gives the shares.
  */
 
-import { address, isSignerRole } from "@solana/kit";
+import { AccountRole, address, isSignerRole } from "@solana/kit";
 import type { Address, Instruction } from "@solana/kit";
 
 import { ASSOCIATED_TOKEN_PROGRAM_ID } from "../../../scripts/g0-mainnet/src/constants.ts";
@@ -34,6 +35,8 @@ import type {
 /** The launch's table (docs/receipts/lookup-table-*.json): without a table the transaction is too large. */
 export const VIGIL_LOOKUP_TABLE = address("Ai4j6EfF5EDHQmHhtVahBqhwho2Y67NZjDnmZYRBmQrt");
 export const MAX_PRICE_IMPACT_BPS = 50n;
+/** How far under the chain's own valuation of the shares the guaranteed USDC may be. */
+export const MAX_DISCOUNT_BPS = 300n;
 const UNWIND_UNITS = 1_400_000;
 
 export class SwapRefused extends Error {
@@ -141,6 +144,55 @@ export function parseSwap(rawQuote: unknown, rawSwap: unknown, terms: SwapTerms)
   };
 }
 
+/** `value`: micro-USD the chain gives the shares sold. */
+export function checkSaleValue(minimum: bigint, value: bigint): void {
+  if (value <= 0n || minimum * 10_000n < value * (10_000n - MAX_DISCOUNT_BPS)) {
+    refuse("the swap guarantees too little for what the shares are worth");
+  }
+}
+
+/** The route may only write the two token accounts of the owner that the sale is about. */
+export function checkRouteWrites(
+  writableTokenAccounts: readonly { readonly address: Address; readonly owner: Address }[],
+  terms: Pick<SwapTerms, "owner" | "source" | "destination">,
+): void {
+  for (const account of writableTokenAccounts) {
+    if (
+      account.owner === terms.owner &&
+      account.address !== terms.source &&
+      account.address !== terms.destination
+    ) {
+      refuse("the swap writes another token account of the owner");
+    }
+  }
+}
+
+export interface TokenAccountFloor {
+  readonly account: Address;
+  readonly mint: Address;
+  readonly tokenProgram: Address;
+  readonly decimals: number;
+  readonly atLeast: bigint;
+}
+
+/** `TransferChecked` of an account to itself: moves nothing, fails when it holds less than `atLeast`. */
+export function assertBalanceInstruction(floor: TokenAccountFloor, owner: Address): Instruction {
+  const data = new Uint8Array(10);
+  data[0] = 12;
+  new DataView(data.buffer).setBigUint64(1, floor.atLeast, true);
+  data[9] = floor.decimals;
+  return {
+    programAddress: floor.tokenProgram,
+    accounts: [
+      { address: floor.account, role: AccountRole.WRITABLE },
+      { address: floor.mint, role: AccountRole.READONLY },
+      { address: floor.account, role: AccountRole.WRITABLE },
+      { address: owner, role: AccountRole.READONLY_SIGNER },
+    ],
+    data,
+  };
+}
+
 export interface SellToRepay {
   readonly unwind: UnwindAccounts;
   readonly cash: CashAccounts;
@@ -148,6 +200,9 @@ export interface SellToRepay {
   readonly amount: bigint;
   /** The non-empty positions left once `amount` is gone. */
   readonly positionsAfter: ViewCollateralAccounts["positions"];
+  /** The owner's shares and USDC, as read before the sale. */
+  readonly shares: Omit<TokenAccountFloor, "atLeast"> & { readonly before: bigint };
+  readonly usdc: Omit<TokenAccountFloor, "atLeast"> & { readonly before: bigint };
 }
 
 export function sellToRepayInstructions(
@@ -160,6 +215,11 @@ export function sellToRepayInstructions(
     ...swap.setup,
     beginUnwindInstruction(plan.unwind, plan.amount),
     swap.swap,
+    assertBalanceInstruction({ ...plan.shares, atLeast: plan.shares.before }, plan.unwind.owner),
+    assertBalanceInstruction(
+      { ...plan.usdc, atLeast: plan.usdc.before + swap.minimum },
+      plan.unwind.owner,
+    ),
     // The program caps a repayment at the debt; the rest stays in the wallet.
     repayInstruction(plan.cash, swap.minimum, null),
     endUnwindInstruction(plan.unwind, plan.positionsAfter, lists),
