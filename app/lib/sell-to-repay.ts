@@ -6,14 +6,16 @@ import {
   HEADER_ONLY_TRADER_LISTS,
   HAWKEYE_PROGRAM_ID,
   PHOENIX_GLOBAL_CONFIG,
+  PHOENIX_PROGRAM_ID,
   PROGRAM_ID,
   SPL_TOKEN_2022_PROGRAM_ID,
   SPL_TOKEN_PROGRAM_ID,
   SwapRefused,
   VIGIL_LOOKUP_TABLE,
   cashAccounts,
-  checkRouteWrites,
   checkSaleValue,
+  checkSwapAccounts,
+  checkTokenWrites,
   deriveAsset,
   deriveAssociatedTokenAccount,
   deriveCalendar,
@@ -39,13 +41,18 @@ async function json(url: string, init?: RequestInit): Promise<unknown> {
 
 const USDC_DECIMALS = 6;
 
-/** Every token account the route may write, with its owner. */
+/** Every token account the transaction writes, with its owner. */
 async function writableTokenAccounts(
-  swap: Instruction,
+  instructions: readonly Instruction[],
 ): Promise<{ address: Address; owner: Address }[]> {
-  const keys = (swap.accounts ?? [])
-    .filter((meta) => isWritableRole(meta.role))
-    .map((meta) => meta.address);
+  const keys = [
+    ...new Set(
+      instructions
+        .flatMap((instruction) => instruction.accounts ?? [])
+        .filter((meta) => isWritableRole(meta.role))
+        .map((meta) => meta.address),
+    ),
+  ];
   const accounts = await fetchEncodedAccounts(rpc(), keys);
   return accounts.flatMap((account) =>
     account.exists &&
@@ -117,11 +124,14 @@ export async function prepareSale(
       slippageBps: SLIPPAGE_BPS,
     },
   );
-  checkRouteWrites(await writableTokenAccounts(swap.swap), {
-    owner: derived.owner,
-    source: collateral.source,
-    destination: ownerUsdc,
-  });
+  checkSwapAccounts(swap, [
+    PROGRAM_ID as Address,
+    PHOENIX_PROGRAM_ID,
+    derived.pool.address,
+    derived.marginAccount.address,
+    margin.tradeTrader,
+    margin.hedgeTrader,
+  ]);
   const clock = await fetchAccountClock(derived.owner);
   const valued = clock?.NOW.positions.find((position) => position.mint === mint);
   if (valued === undefined || amount > valued.amountRaw) {
@@ -129,6 +139,7 @@ export async function prepareSale(
   }
   checkSaleValue(swap.minimum, (valued.value * amount) / valued.amountRaw);
   const [sharesBefore, usdcBefore] = await balances(collateral.source, ownerUsdc);
+  const { value: lamportsBefore } = await rpc().getBalance(derived.owner).send();
   const programId = PROGRAM_ID as Address;
   const [calendar, positions] = await Promise.all([
     deriveCalendar(programId, derived.pool.address),
@@ -157,6 +168,7 @@ export async function prepareSale(
         decimals: USDC_DECIMALS,
         before: usdcBefore,
       },
+      lamportsBefore,
       positionsAfter: positions.filter(
         (position) => position.mint !== mint || position.amount > amount,
       ),
@@ -190,6 +202,11 @@ export async function prepareSale(
     swap,
     HEADER_ONLY_TRADER_LISTS,
   );
+  checkTokenWrites(await writableTokenAccounts(instructions), {
+    owner: derived.owner,
+    source: collateral.source,
+    destination: ownerUsdc,
+  });
   return {
     instructions,
     lookupTables: [VIGIL_LOOKUP_TABLE, ...swap.lookupTables],

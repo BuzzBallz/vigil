@@ -6,8 +6,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   assertBalanceInstruction,
-  checkRouteWrites,
+  assertLamportsInstruction,
   checkSaleValue,
+  checkSwapAccounts,
+  checkTokenWrites,
   parseSwap,
 } from "../src/sell-to-repay.ts";
 import type { SwapTerms } from "../src/sell-to-repay.ts";
@@ -101,6 +103,16 @@ describe("parseSwap", () => {
       }),
     ],
     [
+      "an extra account on a setup instruction",
+      changed((swap) => {
+        swap.setupInstructions[0]?.accounts.push({
+          pubkey: key(7),
+          isSigner: false,
+          isWritable: true,
+        });
+      }),
+    ],
+    [
       "extra instructions",
       changed((swap) => {
         swap.otherInstructions = [swap.swapInstruction];
@@ -124,12 +136,12 @@ describe("the guarantees of a sale", () => {
     }).toThrow();
   });
 
-  it("refuses a route that writes another token account of the owner", () => {
+  it("refuses a transaction that writes another token account of the owner", () => {
     expect(() => {
-      checkRouteWrites([{ address: terms.source, owner: terms.owner }], terms);
+      checkTokenWrites([{ address: terms.source, owner: terms.owner }], terms);
     }).not.toThrow();
     expect(() => {
-      checkRouteWrites([{ address: key(7), owner: terms.owner }], terms);
+      checkTokenWrites([{ address: key(7), owner: terms.owner }], terms);
     }).toThrow();
   });
 
@@ -140,5 +152,21 @@ describe("the guarantees of a sale", () => {
     );
     expect(built.data).toEqual(Uint8Array.of(12, 2, 1, 0, 0, 0, 0, 0, 0, 6));
     expect(built.accounts?.map((meta) => meta.address)).toEqual([key(2), key(5), key(2), key(1)]);
+  });
+
+  it("refuses a swap that names a forbidden account, wherever it does", () => {
+    const swap = parseSwap(quote, answer(), terms);
+    expect(() => {
+      checkSwapAccounts(swap, [terms.inputMint]);
+    }).toThrow();
+    expect(() => {
+      checkSwapAccounts(swap, []);
+    }).not.toThrow();
+  });
+
+  it("asserts the SOL left with a transfer of the owner to itself", () => {
+    const built = assertLamportsInstruction(key(1), 258n);
+    expect(built.data).toEqual(Uint8Array.of(2, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0));
+    expect(built.accounts?.map((meta) => meta.address)).toEqual([key(1), key(1)]);
   });
 });

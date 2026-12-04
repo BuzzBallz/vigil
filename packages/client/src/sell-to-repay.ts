@@ -10,7 +10,10 @@
 import { AccountRole, address, isSignerRole } from "@solana/kit";
 import type { Address, Instruction } from "@solana/kit";
 
-import { ASSOCIATED_TOKEN_PROGRAM_ID } from "../../../scripts/g0-mainnet/src/constants.ts";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  SYSTEM_PROGRAM_ID,
+} from "../../../scripts/g0-mainnet/src/constants.ts";
 import { ROUTE_PROGRAM_ID } from "../../../scripts/g0-mainnet/src/unwind/ids.ts";
 import {
   guaranteedMinimum,
@@ -128,6 +131,7 @@ export function parseSwap(rawQuote: unknown, rawSwap: unknown, terms: SwapTerms)
     if (
       setup.programAddress !== ASSOCIATED_TOKEN_PROGRAM_ID ||
       setup.data?.join() !== "1" ||
+      accounts.length !== 6 ||
       accounts[2]?.address !== terms.owner ||
       (mint !== terms.inputMint && mint !== terms.outputMint)
     ) {
@@ -151,8 +155,23 @@ export function checkSaleValue(minimum: bigint, value: bigint): void {
   }
 }
 
-/** The route may only write the two token accounts of the owner that the sale is about. */
-export function checkRouteWrites(
+/**
+ * The swap and its setup may not even name these: a message has one writable flag per account, so
+ * an account the sale's own instructions write is writable inside the swap too.
+ */
+export function checkSwapAccounts(swap: Swap, forbidden: readonly Address[]): void {
+  for (const instruction of [...swap.setup, swap.swap]) {
+    if ((instruction.accounts ?? []).some((meta) => forbidden.includes(meta.address))) {
+      refuse("the swap names an account of the owner it has no business with");
+    }
+  }
+}
+
+/**
+ * `writableTokenAccounts`: of the whole transaction. Only the two accounts of the owner that the
+ * sale is about may be among them.
+ */
+export function checkTokenWrites(
   writableTokenAccounts: readonly { readonly address: Address; readonly owner: Address }[],
   terms: Pick<SwapTerms, "owner" | "source" | "destination">,
 ): void {
@@ -162,7 +181,7 @@ export function checkRouteWrites(
       account.address !== terms.source &&
       account.address !== terms.destination
     ) {
-      refuse("the swap writes another token account of the owner");
+      refuse("the transaction writes another token account of the owner");
     }
   }
 }
@@ -193,6 +212,31 @@ export function assertBalanceInstruction(floor: TokenAccountFloor, owner: Addres
   };
 }
 
+/** What the sale may cost in SOL: the fee, a wallet's priority fee and one token account's rent. */
+export const MAX_SALE_LAMPORTS = 10_000_000n;
+
+/** A transfer of the owner's SOL to the owner: moves nothing, fails when it holds less. */
+export function assertLamportsInstruction(owner: Address, atLeast: bigint): Instruction {
+  const data = new Uint8Array(12);
+  const view = new DataView(data.buffer);
+  view.setUint32(0, 2, true);
+  view.setBigUint64(4, atLeast, true);
+  const self = { address: owner, role: AccountRole.WRITABLE_SIGNER } as const;
+  return { programAddress: SYSTEM_PROGRAM_ID, accounts: [self, self], data };
+}
+
+/** Clears any delegate the swap may have set; fails if the account changed owner. */
+function revokeInstruction(account: Address, tokenProgram: Address, owner: Address): Instruction {
+  return {
+    programAddress: tokenProgram,
+    accounts: [
+      { address: account, role: AccountRole.WRITABLE },
+      { address: owner, role: AccountRole.READONLY_SIGNER },
+    ],
+    data: Uint8Array.of(5),
+  };
+}
+
 export interface SellToRepay {
   readonly unwind: UnwindAccounts;
   readonly cash: CashAccounts;
@@ -203,6 +247,7 @@ export interface SellToRepay {
   /** The owner's shares and USDC, as read before the sale. */
   readonly shares: Omit<TokenAccountFloor, "atLeast"> & { readonly before: bigint };
   readonly usdc: Omit<TokenAccountFloor, "atLeast"> & { readonly before: bigint };
+  readonly lamportsBefore: bigint;
 }
 
 export function sellToRepayInstructions(
@@ -210,16 +255,18 @@ export function sellToRepayInstructions(
   swap: Swap,
   lists: TraderLists,
 ): Instruction[] {
+  const { owner } = plan.unwind;
+  const lamportsFloor = plan.lamportsBefore - MAX_SALE_LAMPORTS;
   return [
     setComputeUnitLimit(UNWIND_UNITS),
     ...swap.setup,
     beginUnwindInstruction(plan.unwind, plan.amount),
     swap.swap,
-    assertBalanceInstruction({ ...plan.shares, atLeast: plan.shares.before }, plan.unwind.owner),
-    assertBalanceInstruction(
-      { ...plan.usdc, atLeast: plan.usdc.before + swap.minimum },
-      plan.unwind.owner,
-    ),
+    revokeInstruction(plan.shares.account, plan.shares.tokenProgram, owner),
+    revokeInstruction(plan.usdc.account, plan.usdc.tokenProgram, owner),
+    assertBalanceInstruction({ ...plan.shares, atLeast: plan.shares.before }, owner),
+    assertBalanceInstruction({ ...plan.usdc, atLeast: plan.usdc.before + swap.minimum }, owner),
+    assertLamportsInstruction(owner, lamportsFloor > 0n ? lamportsFloor : 0n),
     // The program caps a repayment at the debt; the rest stays in the wallet.
     repayInstruction(plan.cash, swap.minimum, null),
     endUnwindInstruction(plan.unwind, plan.positionsAfter, lists),

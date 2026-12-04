@@ -10,6 +10,7 @@ import {
   pipe,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
+  signature as toSignature,
 } from "@solana/kit";
 import type { Address, Instruction, Transaction } from "@solana/kit";
 import { SolanaSignAndSendTransaction } from "@solana/wallet-standard-features";
@@ -76,4 +77,22 @@ export async function sendInstructions(
     throw new Error("the wallet returned no signature");
   }
   return getBase58Decoder().decode(output.signature);
+}
+
+/** Throws when the transaction failed, or was not confirmed within a minute. */
+export async function waitForConfirmation(signature: string): Promise<void> {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const { value } = await rpc()
+      .getSignatureStatuses([toSignature(signature)])
+      .send();
+    const status = value[0];
+    if (status?.err != null) {
+      throw new Error(`The transaction failed: ${signature}`);
+    }
+    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+  throw new Error(`Not confirmed after a minute, check before retrying: ${signature}`);
 }

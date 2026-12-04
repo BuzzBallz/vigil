@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import type { BorrowerState, Collateral } from "../../lib/chain.ts";
 import { formatUsd } from "../../lib/format.ts";
 import { prepareSale } from "../../lib/sell-to-repay.ts";
-import { sendInstructions } from "../../lib/send.ts";
+import { sendInstructions, waitForConfirmation } from "../../lib/send.ts";
 import { tokenOf } from "../../lib/tokens.ts";
 import { useConnection } from "../wallet.tsx";
 
@@ -22,6 +22,8 @@ export function SellToRepayForm({
   const [mint, setMint] = useState("");
   const [amount, setAmount] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  // One sale at a time: the balances it must preserve are read when it is prepared.
+  const [busy, setBusy] = useState(false);
   const { margin, derived } = state;
   if (margin === null || margin.debtShares === 0n || connection === null) {
     return null;
@@ -44,7 +46,9 @@ export function SellToRepayForm({
       sale.instructions,
       sale.lookupTables,
     );
-    setStatus(`Sent: ${signature}`);
+    setStatus(`Sent: ${signature}. Waiting for confirmation…`);
+    await waitForConfirmation(signature);
+    setStatus(`Confirmed: ${signature}`);
     onSent();
   };
 
@@ -61,10 +65,15 @@ export function SellToRepayForm({
           if (collateral === undefined || raw === null || raw === 0n) {
             return;
           }
+          setBusy(true);
           setStatus("Asking for a quote…");
-          void sell(collateral, raw).catch((error: unknown) => {
-            setStatus(`Failed: ${String(error)}`);
-          });
+          void sell(collateral, raw)
+            .catch((error: unknown) => {
+              setStatus(`Failed: ${String(error)}`);
+            })
+            .finally(() => {
+              setBusy(false);
+            });
         }}
       >
         <select
@@ -90,7 +99,7 @@ export function SellToRepayForm({
             setAmount(event.target.value);
           }}
         />{" "}
-        <button type="submit" disabled={raw === null || raw === 0n}>
+        <button type="submit" disabled={busy || raw === null || raw === 0n}>
           Sell and repay
         </button>
       </form>
