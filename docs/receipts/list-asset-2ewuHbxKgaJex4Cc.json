@@ -1,0 +1,176 @@
+{
+  "arguments": {
+    "capRaw": "3000000",
+    "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+    "perp": "TSLA",
+    "perpAssetIndex": 42,
+    "token": "TSLAx"
+  },
+  "balancesAfter": [
+    {
+      "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "after": "407095193",
+      "label": "signer SOL"
+    }
+  ],
+  "cluster": "mainnet-beta",
+  "command": "list-asset",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "outcome": "success",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "programSha256": "fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3",
+  "schema": "vigil.operator-receipt/1",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "simulationBeforeSigning": {
+    "balanceChanges": [
+      {
+        "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+        "after": "407095193",
+        "before": "410463153",
+        "delta": "-3367960",
+        "label": "signer SOL",
+        "unit": "SOL"
+      }
+    ],
+    "slot": 477403071,
+    "unitsConsumed": 38317
+  },
+  "state": {
+    "after": {
+      "asset": {
+        "account": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+        "state": {
+          "capRaw": "3000000",
+          "corporateActionUntil": 0,
+          "decimals": 8,
+          "guards": {
+            "bandMarginBps": 50,
+            "corporateActionThresholdBps": 100,
+            "deviationLimitBps": 100
+          },
+          "hedge": {
+            "liqBonusBps": 0,
+            "marginBps": [
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ]
+            ],
+            "maxSlippageBps": 0,
+            "rebalanceFeeBps": 0
+          },
+          "lastMultiplier": "1000000000000",
+          "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+          "openTier0": [
+            0,
+            0
+          ],
+          "paramsVersion": 0,
+          "perp": {
+            "orderbook": "9ZKCwuQDRYkxoMhwk8aiKfYmUYfymdtnYhprf995JmD2",
+            "perpAssetIndex": 42,
+            "splineCollection": "2QmJ5bTxadZm9o9vGt5PTU6ho9u3yz5d5xCM5VsSuQeH"
+          },
+          "status": {
+            "borrowingFrozen": false,
+            "delisted": false,
+            "depositsPaused": false
+          },
+          "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "totalEscrowedRaw": "0",
+          "weekendHedged": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "before": {
+      "asset": {
+        "account": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+        "state": null
+      }
+    }
+  },
+  "transaction": {
+    "accounts": 7,
+    "computeUnitLimit": 60000,
+    "computeUnitsConsumed": 38317,
+    "error": null,
+    "events": [
+      {
+        "data": "J0Bhor2WlgKYxDOxJllAkxatXle3CufBgVEQzAhWWeGkXKvlLxXY9BZlIYAuFyaLRDKwE5aT9JKC3/XWne1w66sYCIAsK+5eB+g1gkEf6hSC8JlLgKpRKpfJTyXfKDvsWmejgfyGK0oG3fbh7nWP3hhCXbzkbM3athr8TYO5DSf+vfko2KGL/Ag=",
+        "name": "AssetListed"
+      }
+    ],
+    "feeLamports": "5000",
+    "instructions": [
+      {
+        "accounts": [],
+        "dataHex": "0260ea0000",
+        "name": null,
+        "program": "ComputeBudget111111111111111111111111111111"
+      },
+      {
+        "accounts": [
+          {
+            "label": "signer (fee payer)",
+            "pubkey": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "label": "pool",
+            "pubkey": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "TSLAx mint",
+            "pubkey": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "TSLAx asset",
+            "pubkey": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "System program",
+            "pubkey": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "dataHex": "0b19fecd3dfc170f000100002a0000002a0000007f24aab798f250deab2638330383c8bda1b80cddd676406d545a105e428a22d114f22123b3a9c6ab25a76a5eee3d7fc8160eaeed1eab1e7c42744e4bd4aded9ec0c62d0000000000",
+        "name": "list_asset",
+        "program": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+      }
+    ],
+    "lookupTable": null,
+    "signature": "2ewuHbxKgaJex4CcYUC5v6yP2eji4azeu2vpEs7PLEQaCgxsuM87aB5MbSHP6EL52henCTNU3b3FWv5WY8cZpVaa",
+    "slot": 477403074,
+    "version": "legacy",
+    "wireBytes": 434,
+    "wireLimit": 1232
+  },
+  "writtenAt": "2026-12-04T14:12:44.486Z"
+}

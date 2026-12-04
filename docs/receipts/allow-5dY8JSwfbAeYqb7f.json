@@ -1,0 +1,110 @@
+{
+  "arguments": {
+    "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM"
+  },
+  "balancesAfter": [
+    {
+      "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "after": "406064113",
+      "label": "signer SOL"
+    }
+  ],
+  "cluster": "mainnet-beta",
+  "command": "allow",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "outcome": "success",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "programSha256": "fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3",
+  "schema": "vigil.operator-receipt/1",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "simulationBeforeSigning": {
+    "balanceChanges": [
+      {
+        "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+        "after": "406064113",
+        "before": "407090193",
+        "delta": "-1026080",
+        "label": "signer SOL",
+        "unit": "SOL"
+      }
+    ],
+    "slot": 477403134,
+    "unitsConsumed": 16382
+  },
+  "state": {
+    "after": {
+      "allowlist entry": {
+        "account": "7JpfhPq2ZghUtZJXrZ52sYbmte7jnjdfe9b2MszxnhHy",
+        "state": {
+          "exists": true,
+          "lamports": 1021080
+        }
+      }
+    },
+    "before": {
+      "allowlist entry": {
+        "account": "7JpfhPq2ZghUtZJXrZ52sYbmte7jnjdfe9b2MszxnhHy",
+        "state": null
+      }
+    }
+  },
+  "transaction": {
+    "accounts": 6,
+    "computeUnitLimit": 30000,
+    "computeUnitsConsumed": 16382,
+    "error": null,
+    "events": [
+      {
+        "data": "kFilu73U0UCYxDOxJllAkxatXle3CufBgVEQzAhWWeGkXKvlLxXY9AfrjL/Z7GeafPh5IkWo1zNh6YIyF7Dx1LTxF5lkXFAm",
+        "name": "OwnerAllowed"
+      }
+    ],
+    "feeLamports": "5000",
+    "instructions": [
+      {
+        "accounts": [],
+        "dataHex": "0230750000",
+        "name": null,
+        "program": "ComputeBudget111111111111111111111111111111"
+      },
+      {
+        "accounts": [
+          {
+            "label": "allowed owner (owner)",
+            "pubkey": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "label": "pool",
+            "pubkey": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "allowed owner's allowlist entry",
+            "pubkey": "7JpfhPq2ZghUtZJXrZ52sYbmte7jnjdfe9b2MszxnhHy",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "System program",
+            "pubkey": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "dataHex": "8bf5f533d20e90fb07eb8cbfd9ec679a7cf8792245a8d73361e9823217b0f1d4b4f11799645c5026",
+        "name": "allow_owner",
+        "program": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+      }
+    ],
+    "lookupTable": null,
+    "signature": "5dY8JSwfbAeYqb7fwKpojbzDAk7WSQGxCQCDF2KCxr1Ppj9k5xURtbSZ5nAUEteinxk5EWV86WSxsyVxby45dhou",
+    "slot": 477403137,
+    "version": "legacy",
+    "wireBytes": 349,
+    "wireLimit": 1232
+  },
+  "writtenAt": "2026-12-04T14:12:58.743Z"
+}
