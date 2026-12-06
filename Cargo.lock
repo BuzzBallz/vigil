@@ -6602,6 +6602,7 @@ dependencies = [
  "anchor-lang",
  "anyhow",
  "base64 0.22.1",
+ "bincode",
  "bs58",
  "clap",
  "flate2",

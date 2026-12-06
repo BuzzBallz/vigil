@@ -5,6 +5,7 @@
 #![allow(dead_code)]
 
 pub mod mainnet;
+pub mod rpc_server;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

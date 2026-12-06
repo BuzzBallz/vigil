@@ -23,6 +23,8 @@ pnpm-lock.yaml
 **/coverage/
 /scripts/g0-mainnet/pda-vectors.json
 /scripts/g0-mainnet/test/fixtures/
+# Calibration files in the risk package's own format (its hash is over the canonical form)
+/scripts/mainnet/monday/*.json
 
 # Measurement outputs and generated LaTeX: data, not prose
 evidence/

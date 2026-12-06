@@ -38,10 +38,17 @@ use vigil_tests::harness::vigil_so_path;
 /// The committed snapshot the rehearsal runs on.
 pub const SNAPSHOT: &str = "20261203T152838Z";
 
+/// The snapshot of the live launch, taken on Sunday 6 Dec (session
+/// `WEEKEND`), that Monday's sequence is rehearsed on
+/// (`tests/mainnet_monday.rs`).
+pub const MONDAY_SNAPSHOT: &str = "20261206T201655Z";
+
 pub fn snapshot_dir() -> PathBuf {
-    repo_root()
-        .join("tests/fixtures/mainnet-state")
-        .join(SNAPSHOT)
+    snapshot_dir_named(SNAPSHOT)
+}
+
+pub fn snapshot_dir_named(name: &str) -> PathBuf {
+    repo_root().join("tests/fixtures/mainnet-state").join(name)
 }
 
 /// The genesis hash this cluster answers: a local cluster with mainnet's
@@ -105,7 +112,12 @@ fn loader_of(snap: &Snapshot, program: &Pubkey) -> Pubkey {
 
 impl MainnetWorld {
     pub fn load() -> Self {
-        let snap = Snapshot::load(&snapshot_dir()).expect("the committed snapshot loads");
+        Self::load_named(SNAPSHOT)
+    }
+
+    /// The world of the committed snapshot `name`.
+    pub fn load_named(name: &str) -> Self {
+        let snap = Snapshot::load(&snapshot_dir_named(name)).expect("the committed snapshot loads");
         let mut notes = Vec::new();
 
         // Mainnet's feature gates as read at the snapshot.
