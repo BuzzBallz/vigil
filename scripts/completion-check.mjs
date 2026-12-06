@@ -24,7 +24,8 @@ const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const DEFAULT_ROOT = path.resolve(path.dirname(SCRIPT_PATH), "..");
 
 const PLAN_FILE = "docs/plan.json";
-const SKIP_DIRS = new Set(["node_modules", "target", ".venv", ".git", "__pycache__"]);
+// Build output is not something the audience reads: .next carries the TODOs of bundled dependencies.
+const SKIP_DIRS = new Set(["node_modules", "target", ".venv", ".git", "__pycache__", ".next"]);
 // Files never scanned for markers (relative to the root, posix separators).
 const MARKER_EXCLUDED_FILES = new Set([
   PLAN_FILE,
