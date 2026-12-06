@@ -530,7 +530,21 @@ pub struct TakeArgs {
     pub fixture_dir: PathBuf,
     /// Feature gates to read (the runtime's known features).
     pub feature_ids: Vec<Pubkey>,
+    /// Accounts no instruction of the launch names but a later sequence
+    /// reads (Vigil's lookup table), read in the same call as the rest.
+    pub extra: Vec<Pubkey>,
     pub out: PathBuf,
+}
+
+/// The launch's accounts followed by `extra`, each once, an extra labelled
+/// as such.
+pub fn with_extra(mut list: Vec<(Pubkey, String)>, extra: &[Pubkey]) -> Vec<(Pubkey, String)> {
+    for key in extra {
+        if !list.iter().any(|(k, _)| k == key) {
+            list.push((*key, "extra (--extra)".to_string()));
+        }
+    }
+    list
 }
 
 /// Discover the network and the target, then read every account of the
@@ -544,6 +558,7 @@ pub fn take(rpc: &JsonRpcCluster, args: &TakeArgs) -> CliResult<Value> {
         risk_params_path,
         fixture_dir,
         feature_ids,
+        extra,
         out,
     } = args;
     let out = out.as_path();
@@ -593,7 +608,7 @@ pub fn take(rpc: &JsonRpcCluster, args: &TakeArgs) -> CliResult<Value> {
     };
 
     // 2. The accounts, at one moment: one call per 100.
-    let list = launch_accounts(&net, &target);
+    let list = with_extra(launch_accounts(&net, &target), extra);
     let keys: Vec<Pubkey> = list.iter().map(|(k, _)| *k).collect();
     let mut accounts = Vec::new();
     let mut slots = Vec::new();
@@ -912,6 +927,13 @@ mod tests {
         }
         // Negative control: an unrelated address is not in it.
         assert!(!keys.contains(&Pubkey::new_unique()));
+        // An extra account is appended once, labelled; one already listed
+        // keeps its place and its label.
+        let table = Pubkey::new_unique();
+        let with = with_extra(list.clone(), &[table, LAUNCH_OWNER, table]);
+        assert_eq!(with.len(), list.len() + 1);
+        assert_eq!(with.last(), Some(&(table, "extra (--extra)".to_string())));
+        assert_eq!(&with[..list.len()], &list[..]);
         // No duplicates.
         let unique: std::collections::BTreeSet<_> = keys.iter().collect();
         assert_eq!(unique.len(), keys.len());

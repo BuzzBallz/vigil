@@ -3,7 +3,7 @@
 //! (`tools/vigil-cli/tests/mainnet_rehearsal.rs`).
 //!
 //! ```text
-//! cargo run -p vigil-cli --bin vigil-snapshot -- [--out DIR] [--owner ADDRESS] [--token TSLAx]
+//! cargo run -p vigil-cli --bin vigil-snapshot -- [--out DIR] [--owner ADDRESS] [--token TSLAx] [--extra ADDRESS]...
 //! ```
 //!
 //! Read-only: `getSlot`, `getMultipleAccounts`, `getAccountInfo`,
@@ -42,6 +42,10 @@ struct Args {
     /// JSON-RPC endpoint; default the public mainnet-beta endpoint. Never printed.
     #[arg(long)]
     rpc_url: Option<String>,
+    /// An account to read with the launch's (repeatable): Vigil's lookup
+    /// table, for a sequence that runs after the launch.
+    #[arg(long)]
+    extra: Vec<Pubkey>,
 }
 
 fn main() -> ExitCode {
@@ -84,6 +88,7 @@ fn main() -> ExitCode {
         risk_params_path: root.join("risk/out/risk-params.json"),
         fixture_dir: root.join("tests/fixtures/phoenix-mainnet"),
         feature_ids,
+        extra: args.extra,
         out: out.clone(),
     };
     match snapshot::take(&rpc, &take) {
