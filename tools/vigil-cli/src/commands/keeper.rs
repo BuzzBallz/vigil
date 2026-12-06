@@ -366,12 +366,25 @@ pub fn liquidate(
         )?;
         env.cluster.simulate(&compiled.tx, &[keys.margin_account])
     };
+    // The liquidator pays from its USDC account: a repayment above what it
+    // holds fails inside the token transfer, which the program cannot name.
+    let balance = chain::token_balance(env.cluster, &liquidator_usdc)?.unwrap_or(0);
+    let mut cap_note = None;
     let amount = match repay {
-        Repay::Amount(a) => a,
+        Repay::Amount(a) => {
+            if a > balance {
+                return Err(CliError::Refused(format!(
+                    "repay {} USDC: the liquidator's USDC account {liquidator_usdc} holds {} USDC",
+                    usdc(a),
+                    usdc(balance)
+                )));
+            }
+            a
+        }
         Repay::Cap => {
             let debt = super::borrower::debt_now(env, &margin)?;
             let sim = probe(env, debt.saturating_mul(2).max(1), None)?;
-            match (sim.error, logged_cap(&sim.logs)) {
+            let cap = match (sim.error, logged_cap(&sim.logs)) {
                 (_, Some(cap)) => cap,
                 (None, None) => debt.saturating_mul(2).max(1),
                 (Some(_), None) => {
@@ -385,6 +398,22 @@ pub fn liquidate(
                         logs: sim.logs,
                     })
                 }
+            };
+            if balance == 0 {
+                return Err(CliError::Refused(format!(
+                    "the program's cap is {} USDC, but the liquidator's USDC account {liquidator_usdc} holds nothing",
+                    usdc(cap)
+                )));
+            }
+            if balance < cap {
+                cap_note = Some(format!(
+                    "the program's cap is {} USDC; the liquidator's USDC account holds {} USDC: repaying what it holds",
+                    usdc(cap),
+                    usdc(balance)
+                ));
+                balance
+            } else {
+                cap
             }
         }
     };
@@ -440,6 +469,13 @@ pub fn liquidate(
         json!({"owner": owner.to_string(), "token": token, "mint": mint.to_string(), "repayAtoms": amount.to_string(), "trim": do_trim}),
     )
     .detail("repay", format!("{} USDC from {liquidator_usdc}", usdc(amount)))
+    .detail(
+        "repay bound",
+        cap_note.unwrap_or_else(|| match repay {
+            Repay::Cap => "the program's cap".to_string(),
+            Repay::Amount(_) => "the amount asked".to_string(),
+        }),
+    )
     .detail("position", format!("{} {token}", human(position, asset.decimals)))
     .detail(
         "hedge short",
