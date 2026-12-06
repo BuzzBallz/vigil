@@ -19,7 +19,17 @@ on:
         description: Run one pass now, even outside the weekend window
         type: boolean
         default: false
+      until:
+        description: "Keep reading in one job until this UTC time, at most 5 h 30 away (2026-12-07T01:50:00Z)"
+        type: string
+        default: ""
+      dense_from:
+        description: "With until: every 5 minutes from this UTC time, every 30 minutes before it"
+        type: string
+        default: ""
   schedule:
+    # Best effort only: over the weekend GitHub started 7 of the roughly 110 runs these two lines
+    # ask for. A window that must be covered is one dispatched run with `until`.
     # GitHub delays schedules at the top of the hour: minutes 7 and 37 instead of 0 and 30.
     - cron: "7,37 * * * *"
     # Every 5 minutes on Sat 5 Dec and Mon 7 Dec, 00:00 to 01:59 UTC (Fri and Sun 19:00 to 20:59 ET).
@@ -29,7 +39,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: weekend-measure
+  # A long run has its own group, so the scheduled passes keep running beside it.
+  group: weekend-measure-${{ inputs.until && 'long' || 'single' }}
   cancel-in-progress: false
 
 env:
@@ -50,7 +61,8 @@ env:
 jobs:
   measure:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # GitHub stops a job at 360 minutes whatever is written here.
+    timeout-minutes: ${{ inputs.until && 350 || 60 }}
     steps:
       - name: Inside the weekend window?
         id: window
@@ -88,23 +100,45 @@ jobs:
 
       - name: One pass, one oracle window, one reading of the account
         if: steps.window.outputs.run == 'true'
+        env:
+          UNTIL: ${{ inputs.until }}
+          DENSE_FROM: ${{ inputs.dense_from }}
         run: |
-          stamp=$(date -u +%Y%m%dT%H%M%SZ)
           mkdir -p out/account
-          ./bin/vigil-measure pass --out out --payer "$PAYER" --trader "$TRADER" 2>>out/run.log ||
-            echo "$stamp WARN  [ci] pass failed" >>out/run.log
-          ./bin/vigil-measure cadence --out out 2>>out/run.log ||
-            echo "$stamp WARN  [ci] cadence window failed" >>out/run.log
-          {
-            echo "# read at $stamp"
-            ./bin/vigil status
-            ./bin/vigil clock
-            ./bin/vigil markets | grep -E '^(=== markets|token|TSLAx)'
-          } >"out/account/account_$stamp.txt" 2>>out/account/journal.log || true
+          reading() {
+            stamp=$(date -u +%Y%m%dT%H%M%SZ)
+            ./bin/vigil-measure pass --out out --payer "$PAYER" --trader "$TRADER" 2>>out/run.log ||
+              echo "$stamp WARN  [ci] pass failed" >>out/run.log
+            ./bin/vigil-measure cadence --out out 2>>out/run.log ||
+              echo "$stamp WARN  [ci] cadence window failed" >>out/run.log
+            {
+              echo "# read at $stamp"
+              ./bin/vigil status
+              ./bin/vigil clock
+              ./bin/vigil markets | grep -E '^(=== markets|token|TSLAx)'
+            } >"out/account/account_$stamp.txt" 2>>out/account/journal.log || true
+            tail -n 2 out/run.log || true
+          }
+          reading
+          if [ -n "$UNTIL" ]; then
+            until_s=$(date -u -d "$UNTIL" +%s)
+            dense_s=$until_s
+            if [ -n "$DENSE_FROM" ]; then dense_s=$(date -u -d "$DENSE_FROM" +%s); fi
+            while :; do
+              now=$(date -u +%s)
+              if [ "$now" -ge "$dense_s" ]; then every=300; else every=1800; fi
+              next=$(((now / every + 1) * every))
+              # The first dense reading falls on the dense start, not on the half hour after it.
+              if [ "$now" -lt "$dense_s" ] && [ "$next" -gt "$dense_s" ]; then next=$dense_s; fi
+              if [ "$next" -ge "$until_s" ]; then break; fi
+              sleep $((next - now))
+              reading
+            done
+          fi
           ls -la out out/account
-          tail -n 5 out/run.log || true
-          # A blocked endpoint must show as a failed run, not as an empty success.
-          if ! ls out/pass_*.json >/dev/null 2>&1; then
+          # A blocked endpoint must show as a failed run, not as an empty success. A failed pass
+          # leaves pass_<stamp>.error.json, which is not a pass.
+          if ! ls out | grep -E '^pass_[0-9TZ]+\.json$' >/dev/null; then
             echo "::error::no pass file: the endpoint refused the runner or the tool failed"
             exit 1
           fi
