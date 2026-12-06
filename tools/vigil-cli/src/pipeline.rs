@@ -301,13 +301,49 @@ pub fn explain_failure(sim: &Simulation, action: &Action) -> String {
                     return format!("instruction {index}: Vigil error {code} {name}: {msg}");
                 }
             }
-            format!(
+            let base = format!(
                 "instruction {index}: custom error {code} of {}",
                 program.map_or("?".into(), |p| p.to_string())
-            )
+            );
+            match innermost_failure(&sim.logs) {
+                Some((failed, message)) if Some(failed) != program => format!(
+                    "{base}, raised inside it by {}{}",
+                    program_name(&failed),
+                    message.map_or(String::new(), |m| format!(": {m}"))
+                ),
+                _ => base,
+            }
         }
         None => error.clone(),
     }
+}
+
+/// The program whose failure the others propagated (the first `failed`
+/// line of the logs) and the last message it logged before failing.
+pub fn innermost_failure(logs: &[String]) -> Option<(Pubkey, Option<String>)> {
+    let at = logs
+        .iter()
+        .position(|l| l.starts_with("Program ") && l.contains(" failed: "))?;
+    let program: Pubkey = logs[at].split_whitespace().nth(1)?.parse().ok()?;
+    let message = logs[..at]
+        .iter()
+        .rev()
+        .take_while(|l| !l.starts_with(&format!("Program {program} invoke")))
+        .find_map(|l| l.strip_prefix("Program log: "))
+        .map(|m| m.chars().take(160).collect());
+    Some((program, message))
+}
+
+fn program_name(program: &Pubkey) -> String {
+    let name = match *program {
+        p if p == phoenix_cpi::SPL_TOKEN_PROGRAM_ID => "SPL Token",
+        p if p == vigil_ix::TOKEN_2022_PROGRAM_ID => "Token-2022",
+        p if p == phoenix_cpi::PHOENIX_PROGRAM_ID => "Phoenix Eternal",
+        p if p == phoenix_cpi::EMBER_PROGRAM_ID => "Phoenix Ember",
+        p if p == phoenix_cpi::HAWKEYE_PROGRAM_ID => "Phoenix Hawkeye",
+        _ => return program.to_string(),
+    };
+    format!("{name} ({program})")
 }
 
 /// `(event name, base64 data)` of every `Program data:` line.
@@ -717,4 +753,63 @@ pub fn run(
         receipt: Some(receipt),
         receipt_path,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn logs(lines: &[&str]) -> Vec<String> {
+        lines.iter().map(|l| (*l).to_string()).collect()
+    }
+
+    /// The liquidation of 6 Dec's rehearsal whose repayment exceeded the
+    /// wallet: the program's code 1 is SPL Token's `InsufficientFunds`.
+    #[test]
+    fn a_failure_raised_inside_a_cpi_names_the_inner_program_and_its_message() {
+        let token = phoenix_cpi::SPL_TOKEN_PROGRAM_ID;
+        let sim = Simulation {
+            error: Some("InstructionError(1, Custom(1))".into()),
+            custom_error: Some((1, 1)),
+            logs: logs(&[
+                "Program BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY invoke [1]",
+                "Program log: Instruction: Liquidate",
+                &format!("Program {token} invoke [2]"),
+                "Program log: Instruction: Transfer",
+                "Program log: Error: insufficient funds",
+                &format!("Program {token} consumed 192 of 424022 compute units"),
+                &format!("Program {token} failed: custom program error: 0x1"),
+                "Program BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY consumed 276170 of 700000 compute units",
+                "Program BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY failed: custom program error: 0x1",
+            ]),
+            units_consumed: None,
+            return_data: None,
+            post_accounts: Vec::new(),
+            slot: 0,
+        };
+        let action = Action::new("liquidate", "test", json!({})).ix(
+            Instruction {
+                program_id: vigil::ID,
+                accounts: Vec::new(),
+                data: Vec::new(),
+            },
+            Kind::Liquidate,
+        );
+        assert_eq!(
+            explain_failure(&sim, &action),
+            format!("instruction 1: custom error 1 of {}, raised inside it by SPL Token ({token}): Error: insufficient funds", vigil::ID)
+        );
+        // A failure of the instruction's own program keeps the short form.
+        let own = Simulation {
+            logs: logs(&[
+                "Program BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY invoke [1]",
+                "Program BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY failed: custom program error: 0x1",
+            ]),
+            ..sim
+        };
+        assert_eq!(
+            explain_failure(&own, &action),
+            format!("instruction 1: custom error 1 of {}", vigil::ID)
+        );
+    }
 }
