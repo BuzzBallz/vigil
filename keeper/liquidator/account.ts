@@ -44,7 +44,7 @@ import { SIMULATION_LIFETIME, liquidatePlan, prepare, rebalancePlan } from "./co
 import type { InstructionPlan, LiquidateInputs, PositionPair, Prepared } from "./compose.ts";
 import { CompositionRefusal, ConfirmationError } from "./errors.ts";
 import type { LiquidatedEvent } from "./events.ts";
-import { liquidatedEvents, parseLogs } from "./events.ts";
+import { hedgeRebalancedEvents, liquidatedEvents, parseLogs } from "./events.ts";
 import type { Exit } from "./exit.ts";
 import type { TableStatus } from "./lookup.ts";
 import {
@@ -537,7 +537,11 @@ async function simulateRebalance(
   ctx: Context,
   state: PoolState,
   plan: InstructionPlan,
-): Promise<{ verdict: HedgeVerdict; refusal: CompositionRefusal | null }> {
+): Promise<{
+  verdict: HedgeVerdict;
+  refusal: CompositionRefusal | null;
+  logs: readonly string[];
+}> {
   const prepared = prepareOrRefuse(ctx, state, plan);
   if (prepared instanceof CompositionRefusal) {
     return {
@@ -546,10 +550,29 @@ async function simulateRebalance(
         failure: { instructionIndex: null, code: null, kind: prepared.refusal },
       },
       refusal: prepared,
+      logs: [],
     };
   }
   const simulated = await ctx.chain.simulate(prepared, [], { replaceBlockhash: true });
-  return { verdict: readHedge(simulated), refusal: null };
+  return { verdict: readHedge(simulated), refusal: null, logs: simulated.logs };
+}
+
+/**
+ * Why an accepted `rebalance_hedge` after a liquidation is not a trim, or null when it is one.
+ * A trim only shortens the short and lends nothing: on an account still below its initial level
+ * the program answers the same call by growing or topping up the hedge (`docs/liquidator.md`,
+ * "The trim"), which the bot must not send in a trim's name.
+ */
+export function notATrim(logs: readonly string[], programId: Address): string | null {
+  const events = hedgeRebalancedEvents(parseLogs(logs), programId);
+  const event = events.at(-1);
+  if (event === undefined) {
+    return "the simulation shows no HedgeRebalanced event: what the rebalance would do is unknown";
+  }
+  if (event.lotsAfter > event.lotsBefore || event.marginAdded > 0n) {
+    return `the rebalance would grow or top up the hedge (short ${event.lotsBefore.toString()} -> ${event.lotsAfter.toString()} lots, margin lent ${event.marginAdded.toString()} atoms), not trim it: left to a keeper`;
+  }
+  return null;
 }
 
 function hedgeReport(
@@ -1187,12 +1210,17 @@ async function trimAfter(
   if (plan === null) {
     return hedgeReport(exit.mint, "refused", null);
   }
-  const { verdict, refusal } = await simulateRebalance(ctx, state, plan);
+  const { verdict, refusal, logs } = await simulateRebalance(ctx, state, plan);
   if (verdict.kind === "nothing_to_move") {
     return hedgeReport(exit.mint, "nothing_to_move", verdict);
   }
   if (verdict.kind === "refused") {
     return hedgeReport(exit.mint, "refused", verdict, { detail: refusal?.message ?? null });
+  }
+  const notTrim = notATrim(logs, ctx.chain.programId);
+  if (notTrim !== null) {
+    ctx.log.warn({ marginAccount: address, mint: exit.mint, detail: notTrim }, "trim not sent");
+    return hedgeReport(exit.mint, "refused", null, { detail: notTrim });
   }
   return sendRebalance(ctx, state, "trim", view, position, plan);
 }

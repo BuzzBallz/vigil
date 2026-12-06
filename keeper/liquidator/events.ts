@@ -200,6 +200,71 @@ export function liquidatedEvents(parsed: ParsedLogs, programId: Address): Liquid
   );
 }
 
+/** `HedgeRebalanced`'s Anchor discriminator, `sha256("event:HedgeRebalanced")[..8]`. */
+export const HEDGE_REBALANCED_DISCRIMINATOR = Uint8Array.of(
+  0xa8,
+  0x45,
+  0x1f,
+  0xf6,
+  0x6b,
+  0xe1,
+  0x21,
+  0xee,
+);
+/** 8 + 3 × 32 + 20 × 8 + 2 + 1. */
+export const HEDGE_REBALANCED_LEN = 267;
+
+/** The fields of `programs/vigil/src/events.rs::HedgeRebalanced` a trim is judged on. */
+export interface HedgeRebalancedEvent {
+  readonly marginAccount: Address;
+  /** The short in base lots before, the program's target, and after. */
+  readonly lotsBefore: bigint;
+  readonly lotsTarget: bigint;
+  readonly lotsAfter: bigint;
+  /** USDC atoms the pool lent into the hedge account, and what came back to it. */
+  readonly marginAdded: bigint;
+  readonly marginReturned: bigint;
+}
+
+/** Decode one `HedgeRebalanced` payload (discriminator included). */
+export function decodeHedgeRebalanced(bytes: Uint8Array): HedgeRebalancedEvent {
+  if (bytes.length !== HEDGE_REBALANCED_LEN) {
+    throw new EventDecodeError(
+      `HedgeRebalanced: ${String(bytes.length)} bytes, expected ${String(HEDGE_REBALANCED_LEN)}`,
+    );
+  }
+  if (!HEDGE_REBALANCED_DISCRIMINATOR.every((byte, index) => bytes[index] === byte)) {
+    throw new EventDecodeError("HedgeRebalanced: wrong discriminator");
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  // 8 discriminator, 3 pubkeys, then the u64 and i64 fields in order (17 before margin_added).
+  const u64 = (index: number): bigint => view.getBigUint64(104 + 8 * index, true);
+  return {
+    marginAccount: addressDecoder.decode(bytes.subarray(8, 40)),
+    lotsBefore: u64(0),
+    lotsTarget: u64(1),
+    lotsAfter: u64(2),
+    marginAdded: u64(17),
+    marginReturned: u64(18),
+  };
+}
+
+/** Every `HedgeRebalanced` event the program emitted, in order. */
+export function hedgeRebalancedEvents(
+  parsed: ParsedLogs,
+  programId: Address,
+): HedgeRebalancedEvent[] {
+  return parsed.lines.flatMap((line) =>
+    line.program === programId &&
+    line.kind === "data" &&
+    line.bytes !== null &&
+    line.bytes.length >= 8 &&
+    HEDGE_REBALANCED_DISCRIMINATOR.every((byte, index) => line.bytes?.[index] === byte)
+      ? [decodeHedgeRebalanced(line.bytes)]
+      : [],
+  );
+}
+
 const CAP_LINE = /^liquidation cap (\d+)$/;
 const U64_MAX = 2n ** 64n - 1n;
 

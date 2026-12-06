@@ -1,10 +1,11 @@
-import { generateKeyPairSigner } from "@solana/kit";
+import { generateKeyPairSigner, getAddressEncoder } from "@solana/kit";
 import type { Address } from "@solana/kit";
 import { decodeMarginAccount, decodePool } from "@vigil/client";
 import { describe, expect, it } from "vitest";
 
 import { processAccount } from "../liquidator/account.ts";
 import type { AccountOutcome, Context, DecisionSettings } from "../liquidator/account.ts";
+import { HEDGE_REBALANCED_DISCRIMINATOR, HEDGE_REBALANCED_LEN } from "../liquidator/events.ts";
 import type { LiquidatedEvent } from "../liquidator/events.ts";
 import { PROGRAM_CODES, debtOf, valueOfSeized } from "../liquidator/plan.ts";
 import type { SimulationOutcome } from "../liquidator/plan.ts";
@@ -573,9 +574,22 @@ describe("steps 6 and 7: the event and the profit", () => {
   });
 });
 
+/** A `HedgeRebalanced` log line: the short `before` to `after` lots, `added` atoms lent. */
+function hedgeLine(before: bigint, after: bigint, added: bigint): string {
+  const bytes = new Uint8Array(HEDGE_REBALANCED_LEN);
+  bytes.set(HEDGE_REBALANCED_DISCRIMINATOR, 0);
+  bytes.set(getAddressEncoder().encode(PROGRAM), 8);
+  const view = new DataView(bytes.buffer);
+  view.setBigUint64(104, before, true);
+  view.setBigUint64(112, after, true);
+  view.setBigUint64(120, after, true);
+  view.setBigUint64(104 + 17 * 8, added, true);
+  return `Program data: ${Buffer.from(bytes).toString("base64")}`;
+}
+
 describe("send mode: the liquidation, its receipt and the trim", () => {
   async function sendWorld(
-    trim: "needed" | "nothing",
+    trim: "needed" | "nothing" | "grows" | "silent",
     table = true,
   ): Promise<{ decision: AccountOutcome; world: World; receipts: MemoryReceipts }> {
     const signer = fromKeyPairSigner(await generateKeyPairSigner());
@@ -590,7 +604,16 @@ describe("send mode: the liquidation, its receipt and the trim", () => {
     let liquidated = false;
     world.respond = (call) => {
       if (call.kind === "rebalance_hedge") {
-        return liquidated && trim === "needed" ? okOutcome() : refusedOutcome(call.index, 6096);
+        if (!liquidated || trim === "nothing") {
+          return refusedOutcome(call.index, 6096);
+        }
+        // A trim shortens the short and lends nothing; on an account still below its initial
+        // level the program grows the hedge instead (6 Dec's rehearsal on mainnet's state).
+        return trim === "needed"
+          ? okOutcome([hedgeLine(10n, 4n, 0n)])
+          : trim === "grows"
+            ? okOutcome([hedgeLine(0n, 13n, 1_061_519n)])
+            : okOutcome();
       }
       if (call.repay === 2n * debt) return refusedOutcome(call.index, 6117, [capLine(cap)]);
       return okOutcome([eventLine(eventFor(world, call, signer.address, cap))]);
@@ -650,6 +673,24 @@ describe("send mode: the liquidation, its receipt and the trim", () => {
     const { decision, world } = await sendWorld("nothing");
     expect(decision.status).toBe("liquidated");
     expect(decision.trim).toMatchObject({ status: "nothing_to_move" });
+    expect(world.sent.map((s) => s.call.kind)).toEqual(["liquidate"]);
+  });
+
+  it("a rebalance that would grow the hedge after the liquidation is not sent as a trim", async () => {
+    const { decision, world, receipts } = await sendWorld("grows");
+    expect(decision.status).toBe("liquidated");
+    expect(decision.trim).toMatchObject({ status: "refused" });
+    expect(decision.trim?.detail).toMatch(
+      /grow or top up the hedge \(short 0 -> 13 lots, margin lent 1061519 atoms\)/,
+    );
+    expect(world.sent.map((s) => s.call.kind)).toEqual(["liquidate"]);
+    expect(receipts.written.map((r) => r.kind)).toEqual(["liquidate"]);
+  });
+
+  it("an accepted rebalance without its event is not sent as a trim", async () => {
+    const { decision, world } = await sendWorld("silent");
+    expect(decision.trim).toMatchObject({ status: "refused" });
+    expect(decision.trim?.detail).toMatch(/no HedgeRebalanced event/);
     expect(world.sent.map((s) => s.call.kind)).toEqual(["liquidate"]);
   });
 

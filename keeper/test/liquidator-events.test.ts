@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   EventDecodeError,
+  decodeHedgeRebalanced,
   decodeLiquidated,
+  hedgeRebalancedEvents,
   liquidatedEvents,
   liquidationCap,
   parseLogs,
 } from "../liquidator/events.ts";
+import { notATrim } from "../liquidator/account.ts";
 import type { LiquidatedEvent } from "../liquidator/events.ts";
 import { estimateProfit, saleCost, valueOfSeized } from "../liquidator/plan.ts";
 import {
@@ -175,5 +178,60 @@ describe("logs: attribution to the program that wrote each line", () => {
       `Program log: liquidation cap ${(2n ** 64n).toString()}`,
     ]);
     expect(liquidationCap(parsed, PROGRAM)).toBeNull();
+  });
+});
+
+describe("HedgeRebalanced: the program's event on mainnet's state", () => {
+  // The rebalance_hedge a keeper or the bot's trim would send on Monday 7 Dec once TSLAx's weights
+  // are lowered (tools/vigil-cli/tests/mainnet_monday.rs, the Sunday snapshot moved to the open):
+  // the program opens a 26-lot short and lends 1.061519 USDC of margin.
+  const GROW =
+    "qEUf9mvhIe5+x8JBd0rPHf/f7TERLgGHLK8ZJ4udR7qqq8u6NcMiQBZlIYAuFyaLRDKwE5aT9JKC3/XWne1w66sYCIAsK+5eB+uMv9nsZ5p8+HkiRajXM2HpgjIXsPHUtPEXmWRcUCYAAAAAAAAAABoAAAAAAAAAGgAAAAAAAAAaAAAAAAAAADqBpQAAAAAAUILdGAAAAADJoAAAAAAAAAAAAAAAAAAAoPGkAAAAAAAAAAAAAAAAAC2CEAAAAAAAXGE+AAAAAADrk04AAAAAACWNKQAAAAAAJY0pAAAAAACT3DEAAAAAAJl1OAAAAAAAjzIQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB";
+  const bytes = Uint8Array.from(Buffer.from(GROW, "base64"));
+
+  it("decodes the lots and the margin the program reports", () => {
+    expect(decodeHedgeRebalanced(bytes)).toMatchObject({
+      marginAccount: "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+      lotsBefore: 0n,
+      lotsTarget: 26n,
+      lotsAfter: 26n,
+      marginAdded: 1_061_519n,
+      marginReturned: 0n,
+    });
+  });
+
+  it("refuses a payload of the wrong length or discriminator", () => {
+    expect(() => decodeHedgeRebalanced(bytes.subarray(0, 266))).toThrow(EventDecodeError);
+    const wrong = Uint8Array.from(bytes);
+    wrong[0] = 0;
+    expect(() => decodeHedgeRebalanced(wrong)).toThrow(EventDecodeError);
+  });
+
+  it("is found in the program's logs and judged not a trim", () => {
+    const logs = [
+      `Program ${PROGRAM} invoke [1]`,
+      `Program data: ${GROW}`,
+      `Program ${PROGRAM} success`,
+    ];
+    expect(hedgeRebalancedEvents(parseLogs(logs), PROGRAM)).toHaveLength(1);
+    expect(notATrim(logs, PROGRAM)).toMatch(/short 0 -> 26 lots, margin lent 1061519 atoms/);
+    // The same event from another program is not the program's.
+    const foreign = [
+      `Program 11111111111111111111111111111111 invoke [1]`,
+      `Program data: ${GROW}`,
+    ];
+    expect(hedgeRebalancedEvents(parseLogs(foreign), PROGRAM)).toHaveLength(0);
+    expect(notATrim(foreign, PROGRAM)).toMatch(/no HedgeRebalanced event/);
+  });
+
+  it("a shrink that lends nothing is a trim", () => {
+    const shrink = Uint8Array.from(bytes);
+    const view = new DataView(shrink.buffer);
+    view.setBigUint64(104, 14n, true);
+    view.setBigUint64(112, 6n, true);
+    view.setBigUint64(120, 6n, true);
+    view.setBigUint64(104 + 17 * 8, 0n, true);
+    const line = `Program data: ${Buffer.from(shrink).toString("base64")}`;
+    expect(notATrim([`Program ${PROGRAM} invoke [1]`, line], PROGRAM)).toBeNull();
   });
 });

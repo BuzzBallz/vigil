@@ -102,7 +102,12 @@ errors (name and code, never the message).
    sent. Then **the trim**: the pool and the account are re-read and `rebalance_hedge` is
    simulated on the exit's asset with the positions left (an emptied slot is fine: the program
    closes the orphaned short [R, `rebalance_hedge.rs`]); 6096 means nothing to trim; accepted, it
-   is sent as its own transaction with its own receipt.
+   is sent as its own transaction with its own receipt **only if the simulation's `HedgeRebalanced`
+   event shows the short shrinking and no margin lent** (fix of 6 Dec). On an account still below
+   its initial level, as after a liquidation repaying less than the cap, the program answers the
+   same call by opening or growing a hedge with margin lent by the pool [E, 6 Dec, on mainnet's
+   state: after a 1 USDC liquidation on lowered weights, 0.939036 USDC lent]; that is refused as a
+   trim, reported `refused` with the lots and the margin, and left to a keeper.
 
 Simulation mode does not simulate the trim: the liquidation did not happen, and a simulation of
 `rebalance_hedge` would see the state before it. The decision line says `not_chainable`.
