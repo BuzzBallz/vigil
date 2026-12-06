@@ -122,6 +122,10 @@ enum Command {
         max_slippage_bps: u16,
         #[arg(long, default_value_t = 0)]
         rebalance_fee_bps: u16,
+        /// Calibration file; default risk/out/risk-params.json. Its hash must be
+        /// the canonical one and its version not below the pool's.
+        #[arg(long)]
+        risk_params: Option<PathBuf>,
         #[command(flatten)]
         send: Send,
     },
@@ -390,9 +394,19 @@ fn build(env: &mut Env<'_>, command: &Command) -> Result<(Action, bool), CliErro
             token,
             max_slippage_bps,
             rebalance_fee_bps,
+            risk_params,
             send,
         } => (
-            admin::set_weights(env, token, *max_slippage_bps, *rebalance_fee_bps)?,
+            match risk_params {
+                Some(path) => admin::set_weights_from(
+                    env,
+                    token,
+                    *max_slippage_bps,
+                    *rebalance_fee_bps,
+                    path,
+                )?,
+                None => admin::set_weights(env, token, *max_slippage_bps, *rebalance_fee_bps)?,
+            },
             send.send,
         ),
         SetGuards {

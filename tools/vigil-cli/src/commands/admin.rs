@@ -256,9 +256,24 @@ pub fn set_weights(
     max_slippage_bps: u16,
     rebalance_fee_bps: u16,
 ) -> CliResult<Action> {
+    let path = env.config.risk_params_path.clone();
+    set_weights_from(env, token, max_slippage_bps, rebalance_fee_bps, &path)
+}
+
+/// `set-weights --risk-params <FILE>`: the same, from another calibration
+/// file than `risk/out/risk-params.json` (a version that lowers or restores
+/// a weight table, `scripts/mainnet/monday/`). The file is held to the same
+/// rules: a canonical hash, a version not below the pool's.
+pub fn set_weights_from(
+    env: &mut Env<'_>,
+    token: &str,
+    max_slippage_bps: u16,
+    rebalance_fee_bps: u16,
+    risk_params: &std::path::Path,
+) -> CliResult<Action> {
     let signer = require_admin(env)?;
     let net = env.network.clone();
-    let rp = load_risk_params(&env.config.risk_params_path)?;
+    let rp = load_risk_params(risk_params)?;
     let t = rp.token(token)?.clone();
     let table = t.table.ok_or_else(|| {
         CliError::Refused(format!("{} has no weight table (not listed)", t.token))
@@ -301,6 +316,7 @@ pub fn set_weights(
         json!({"token": t.token, "riskParamsVersion": rp.version, "riskParamsHash": rp.hash_hex, "maxSlippageBps": max_slippage_bps, "rebalanceFeeBps": rebalance_fee_bps}),
     )
     .detail("calibration", format!("version {}, {} , hash {}", rp.version, rp.calibration_date, rp.hash_hex))
+    .detail("calibration file", risk_params.display().to_string())
     .detail("tier 0 initial/maintenance (bps)", rows)
     .detail(
         "size thresholds (USD)",

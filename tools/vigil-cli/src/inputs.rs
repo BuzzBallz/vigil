@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use solana_pubkey::Pubkey;
 use vigil::state::{AssetClass, HedgeParams, WeightPair, WeightRow, WeightTable};
 
@@ -106,6 +107,68 @@ fn pair(v: &Value, what: &str) -> CliResult<WeightPair> {
     })
 }
 
+/// The calibration's canonical serialization of a JSON value
+/// (`vigil_risk.calibrate.canonical_bytes`: keys sorted, no whitespace,
+/// non-ASCII escaped as `\uXXXX`), written out key by key so that it does
+/// not depend on how `serde_json` orders a map.
+pub fn canonical_json(value: &Value) -> String {
+    fn string(out: &mut String, text: &str) {
+        out.push('"');
+        for c in text.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                '\u{08}' => out.push_str("\\b"),
+                '\u{0c}' => out.push_str("\\f"),
+                c if (c as u32) < 0x20 || (c as u32) > 0x7e => {
+                    let mut units = [0u16; 2];
+                    for unit in c.encode_utf16(&mut units) {
+                        out.push_str(&format!("\\u{unit:04x}"));
+                    }
+                }
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+    }
+    fn write(out: &mut String, value: &Value) {
+        match value {
+            Value::Object(map) => {
+                let mut keys: Vec<&String> = map.keys().collect();
+                keys.sort();
+                out.push('{');
+                for (i, key) in keys.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    string(out, key);
+                    out.push(':');
+                    write(out, &map[key.as_str()]);
+                }
+                out.push('}');
+            }
+            Value::Array(items) => {
+                out.push('[');
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    write(out, item);
+                }
+                out.push(']');
+            }
+            Value::String(text) => string(out, text),
+            other => out.push_str(&other.to_string()),
+        }
+    }
+    let mut out = String::new();
+    write(&mut out, value);
+    out
+}
+
 pub fn parse_risk_params(text: &str) -> CliResult<RiskParams> {
     let file: Value = serde_json::from_str(text).map_err(|e| bad(&format!("not JSON: {e}")))?;
     let hashed = &file["hashed"];
@@ -129,6 +192,16 @@ pub fn parse_risk_params(text: &str) -> CliResult<RiskParams> {
     let hash_hex = crate::config::encode_hex(&hash);
     if file["hash"]["hex"] != hash_hex.as_str() {
         return Err(bad("hash.hex and hash.bytes32 disagree"));
+    }
+    // The hash must be the calibration's own (`vigil_risk.calibrate.params_hash`):
+    // a file edited without re-hashing would write weights the pool's
+    // `risk_params_hash` does not identify.
+    let canonical: [u8; 32] = Sha256::digest(canonical_json(hashed).as_bytes()).into();
+    if canonical != hash {
+        return Err(bad(&format!(
+            "hash.hex is {hash_hex}, but the SHA-256 of the canonical form of `hashed` is {}: the file was edited without re-hashing",
+            crate::config::encode_hex(&canonical)
+        )));
     }
     let order: Vec<&str> = hashed["row_order"]
         .as_array()
@@ -344,6 +417,53 @@ mod tests {
         assert_ne!(text, tampered);
         assert!(parse_risk_params(&tampered).is_err());
         assert!(parse_risk_params(&text).is_ok());
+    }
+
+    /// A weight edited without re-hashing is refused; the same edit with
+    /// the hash of its canonical form (the calibration's) is accepted.
+    #[test]
+    fn a_weight_edited_without_rehashing_is_refused() {
+        let text =
+            std::fs::read_to_string(repo_root().join("risk/out/risk-params.json")).expect("read");
+        let mut file: Value = serde_json::from_str(&text).expect("JSON");
+        let tsla = file["hashed"]["assets"]
+            .as_array_mut()
+            .expect("assets")
+            .iter_mut()
+            .find(|a| a["token"] == "TSLAx")
+            .expect("TSLAx");
+        tsla["weight_table"]["rows"][0]["tiers"][0]["initial"] = serde_json::json!(8601);
+        let edited = file.to_string();
+        let error = parse_risk_params(&edited).expect_err("refused").to_string();
+        assert!(error.contains("edited without re-hashing"), "{error}");
+        let digest: [u8; 32] = Sha256::digest(canonical_json(&file["hashed"]).as_bytes()).into();
+        file["hash"]["bytes32"] = serde_json::json!(digest.to_vec());
+        file["hash"]["hex"] = serde_json::json!(crate::config::encode_hex(&digest));
+        let rehashed = parse_risk_params(&file.to_string()).expect("accepted once re-hashed");
+        assert_eq!(
+            rehashed
+                .token("TSLAx")
+                .expect("TSLAx")
+                .table
+                .expect("listed")
+                .rows[0]
+                .tiers[0]
+                .initial,
+            8601
+        );
+    }
+
+    /// The canonical form is Python's `json.dumps(sort_keys=True,
+    /// separators=(",", ":"), ensure_ascii=True)`, whatever the input order.
+    #[test]
+    fn the_canonical_form_sorts_keys_and_escapes_like_the_calibration() {
+        let v: Value =
+            serde_json::from_str(r#"{"b": [1, {"z": "é\"\n", "a": -2}], "a": "\u007f"}"#)
+                .expect("JSON");
+        assert_eq!(
+            canonical_json(&v),
+            "{\"a\":\"\\u007f\",\"b\":[1,{\"a\":-2,\"z\":\"\\u00e9\\\"\\n\"}]}"
+        );
     }
 
     #[test]
