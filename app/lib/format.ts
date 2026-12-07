@@ -61,3 +61,38 @@ export function formatCountdown(seconds: number): string {
     .join(":");
   return days === 0 ? clock : `${String(days)}d ${clock}`;
 }
+
+/**
+ * Micro-USD with nothing rounded away below ten dollars (up to six decimals, at least two), and
+ * as `formatUsd` from there: a debt of 0.400001 or a position worth 37 cents stays readable.
+ */
+export function formatUsdExact(micro: bigint): string {
+  const absolute = micro < 0n ? -micro : micro;
+  if (absolute >= 10_000_000n) return formatUsd(micro);
+  const fraction = (absolute % 1_000_000n)
+    .toString()
+    .padStart(6, "0")
+    .replace(/0{1,4}$/, "");
+  return `${micro < 0n ? "-" : ""}$${(absolute / 1_000_000n).toString()}.${fraction}`;
+}
+
+/** A profit or a loss: `formatUsdExact` with its sign written, zero without one. */
+export const formatUsdSigned = (micro: bigint): string =>
+  `${micro > 0n ? "+" : ""}${formatUsdExact(micro)}`;
+
+/** Basis points as a signed percentage, two decimals: `+1.38%`. */
+export const formatPercentSigned = (bps: number): string =>
+  `${bps > 0 ? "+" : ""}${(bps / 100).toFixed(2)}%`;
+
+/** A signature is 88 characters: its two ends. */
+export function shortSignature(signature: string): string {
+  return signature.length <= 16 ? signature : `${signature.slice(0, 6)}…${signature.slice(-6)}`;
+}
+
+/** `HH:MM:SS` in the reader's time zone. */
+export function formatTimeOfDay(ms: number): string {
+  const date = new Date(ms);
+  return [date.getHours(), date.getMinutes(), date.getSeconds()]
+    .map((part) => String(part).padStart(2, "0"))
+    .join(":");
+}

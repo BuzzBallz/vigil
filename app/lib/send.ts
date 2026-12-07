@@ -17,6 +17,7 @@ import { SolanaSignAndSendTransaction } from "@solana/wallet-standard-features";
 import type { SolanaSignAndSendTransactionFeature } from "@solana/wallet-standard-features";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 
+import { describeTransactionError } from "./activity.ts";
 import { rpc } from "./chain.ts";
 
 /** The unsigned v0 transaction, its accounts looked up in `lookupTables`. */
@@ -123,7 +124,7 @@ export async function waitForConfirmation(signature: string): Promise<void> {
       .send();
     const status = value[0];
     if (status?.err != null) {
-      throw new Error(`The transaction failed: ${signature}`);
+      throw new Error(`The transaction failed on chain: ${describeTransactionError(status.err)}`);
     }
     if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
       return;
