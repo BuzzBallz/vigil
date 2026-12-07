@@ -1,4 +1,4 @@
-import type { RowName, Session, SessionState } from "@vigil/client";
+import type { RowName, SessionState } from "@vigil/client";
 import type { ReactNode } from "react";
 
 import type { ClockAsset } from "../../lib/clock.ts";
@@ -16,18 +16,14 @@ export function MarketBar({
   onMint,
   state,
   now,
-  night,
   lines,
-  sourceLabel,
 }: {
   readonly assets: readonly ClockAsset[];
   readonly asset: ClockAsset;
   readonly onMint: (mint: string) => void;
   readonly state: SessionState;
   readonly now: number;
-  readonly night: Session | null;
   readonly lines: readonly WeightLine[];
-  readonly sourceLabel: string;
 }): ReactNode {
   const pair = (rows: readonly RowName[] | null): ReactNode => {
     const initial = rows === null ? null : lowestWeight(lines, rows, "initial");
@@ -37,10 +33,7 @@ export function MarketBar({
       : `${formatBps(initial)} / ${formatBps(maintenance)}`;
   };
   const items: readonly (readonly [string, ReactNode])[] = [
-    ["Initial / maintenance now", pair(rowsNow(state))],
-    ["Tonight", pair(night === null ? null : ["EXTENDED", night])],
-    ["Weekend", pair(["WEEKEND"])],
-    ["Source", sourceLabel],
+    ["Initial / maintenance", pair(rowsNow(state))],
   ];
   return (
     <div className="market-bar">

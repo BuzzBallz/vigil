@@ -2304,3 +2304,84 @@ main:has(> .land) {
   border-radius: 50%;
   border: 1px solid var(--fg);
 }
+
+/* Calmer terminal: one idea per panel, room to breathe. */
+
+.t-panel {
+  padding: var(--s4) var(--s5);
+}
+
+.t-title {
+  margin-bottom: var(--s4);
+}
+
+.t-tabs .week-legend,
+.t-tabs .week figcaption,
+.t-tabs figcaption {
+  display: none;
+}
+
+.market-bar {
+  gap: var(--s2) var(--s6);
+}
+
+.book tr[aria-current="true"] > * {
+  border-bottom: 1px solid var(--line);
+}
+
+.book tr[aria-current="true"] > :first-child {
+  box-shadow: inset 3px 0 0 var(--fg);
+}
+
+.book th,
+.book td,
+.markets th,
+.markets td {
+  padding-block: var(--s2);
+}
+
+.product {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.t-head h1 {
+  font-size: 1.5rem;
+}
+
+.t-ticket .controller .chip {
+  border-width: 1px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.t-ticket .next {
+  color: var(--muted);
+}
+
+.t-panel {
+  padding-block: var(--s3);
+}
+
+.t-title {
+  margin-bottom: var(--s3);
+}
+
+.book th,
+.book td {
+  padding-block: var(--s1);
+}
+
+.limit-chart svg {
+  height: clamp(5rem, 14vh, 12rem);
+}
+
+.chart-head {
+  margin-bottom: var(--s1);
+}
+
+@media (min-width: 72rem) {
+  .term {
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr);
+  }
+}

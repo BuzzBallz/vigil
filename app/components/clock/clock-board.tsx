@@ -141,14 +141,6 @@ export function ClockBoard({
       : asset === undefined
         ? 0n
         : creditForRows(asset.weights, rows, value ?? 0n, "initial");
-  const sourceLabel =
-    account !== null
-      ? demo
-        ? "Demo account, fictional"
-        : "Your account, on chain"
-      : asset?.source === "chain"
-        ? "Pool, read on chain"
-        : "Risk calibration";
   const accountView = (
     <>
       {account === null ? (
@@ -188,9 +180,7 @@ export function ClockBoard({
             onMint={setMint}
             state={state}
             now={now}
-            night={night}
             lines={lines}
-            sourceLabel={sourceLabel}
           />
         </section>
       )}
@@ -202,13 +192,6 @@ export function ClockBoard({
         </p>
         <header className="t-head">
           <h1>{state.pre ? `${SESSION_COPY[state.nextSession].name} ahead` : copy.title}</h1>
-          <p>
-            {watched === "nothing"
-              ? "Nothing to watch yet."
-              : state.pre
-                ? `The lower of the two sessions' weights applies from now.`
-                : copy.line}
-          </p>
         </header>
         <div className="t-scene">
           <Dial calendar={source.calendar} now={now} onPreview={setPreview}>
@@ -248,21 +231,11 @@ export function ClockBoard({
       <section className="t-panel t-book" aria-label="Weight book">
         <h2 className="t-title">Weight book</h2>
         <WeightBook lines={lines} />
-        <p className="muted">
-          Initial sets how much you can borrow. Maintenance sets when an account is liquidated.
-        </p>
       </section>
 
       <section className="t-panel t-markets" aria-label="Markets">
         <h2 className="t-title">Markets</h2>
-        <MarketsList
-          assets={source.assets}
-          mint={mint}
-          onMint={setMint}
-          calendar={source.calendar}
-          state={state}
-          now={now}
-        />
+        <MarketsList assets={source.assets} mint={mint} onMint={setMint} state={state} />
       </section>
 
       <section className="t-panel t-ticket" aria-label="Order ticket">

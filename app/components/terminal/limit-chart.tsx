@@ -54,7 +54,7 @@ export function LimitChart({
       <div className="chart-head">
         <p className="figures" aria-live="off">
           {at === undefined || cursor === null
-            ? "Move over the line to read it"
+            ? ""
             : `${formatNewYork(cursor)} · ${at.session ?? "not covered"} · ${at.amount === null ? "not available" : formatUsd(at.amount)}`}
         </p>
         <div className="switch" role="group" aria-label="Chart range">

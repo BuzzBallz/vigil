@@ -19,7 +19,7 @@ export function WeightBook({ lines }: { readonly lines: readonly WeightLine[] })
           <tr key={line.row} aria-current={line.inForce ? "true" : undefined}>
             <th scope="row">
               {line.row}
-              {line.inForce && <span className="muted"> · in force</span>}
+              {line.inForce && <span className="sr-only"> (in force)</span>}
             </th>
             {[line.initial, line.maintenance].map((bps, index) => (
               <td
