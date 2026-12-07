@@ -47,11 +47,12 @@ import type {
   Session,
 } from "@vigil/client";
 
+import { upstreamRpcUrl } from "./rpc-relay.ts";
+
 export function rpc(): ReturnType<typeof createSolanaRpc> {
-  const url = process.env.NEXT_PUBLIC_RPC_URL;
-  if (url === undefined) {
-    throw new Error("NEXT_PUBLIC_RPC_URL is not set (see app/.env.example)");
-  }
+  // The browser goes through the app's own relay: the public endpoint refuses it, and a provider's key stays on the server.
+  const url =
+    typeof window === "undefined" ? upstreamRpcUrl() : `${window.location.origin}/api/rpc`;
   return createSolanaRpc(url);
 }
 const programId = PROGRAM_ID as Address;
