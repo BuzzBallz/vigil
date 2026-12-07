@@ -15,7 +15,7 @@ const ratio = (part: bigint, whole: bigint): number =>
   whole <= 0n ? 0 : Math.min(1, Math.max(0, Number((part * 10_000n) / whole) / 10_000));
 
 /** The rows in force: both sides of the boundary inside the PRE window. */
-export const rowsNow = (state: SessionState): RowName[] =>
+export const rowsNow = (state: SessionState): Session[] =>
   state.pre ? [state.session, state.nextSession] : [state.session];
 
 /** A typed position, unhedged and before any debt. The gauge is the weight. */

@@ -1807,3 +1807,622 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
   font-size: clamp(1.3rem, 2.4vw, 1.8rem);
   white-space: nowrap;
 }
+
+/* Terminal: the clock as panels. Seven on a wide screen, one column on a phone. */
+
+main:has(> .term) {
+  max-width: none;
+  padding: 0;
+}
+
+.term {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "bar" "watch" "ticket" "chart" "book" "markets" "tabs";
+  grid-template-rows: none;
+  gap: 1px;
+  background: var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.t-panel {
+  min-width: 0;
+  min-height: 0;
+  padding: var(--s3) var(--s4);
+  overflow: auto;
+  background: var(--bg);
+}
+
+.t-bar {
+  grid-area: bar;
+  overflow-x: auto;
+}
+
+.t-watch {
+  grid-area: watch;
+  text-align: center;
+}
+
+.t-chart {
+  grid-area: chart;
+}
+
+.t-book {
+  grid-area: book;
+}
+
+.t-markets {
+  grid-area: markets;
+}
+
+.t-ticket {
+  grid-area: ticket;
+}
+
+.t-tabs {
+  grid-area: tabs;
+}
+
+.t-title {
+  margin: 0 0 var(--s2);
+  font-family: var(--text);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.t-head h1 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.t-head p {
+  margin: var(--s1) 0 0;
+  font-size: 0.875rem;
+}
+
+.product {
+  margin: 0 0 var(--s3);
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.t-scene {
+  margin-top: var(--s3);
+}
+
+.t-scene .dial-face {
+  width: min(100%, 17rem);
+}
+
+.market-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s2) var(--s5);
+  white-space: nowrap;
+}
+
+.market-bar p {
+  margin: 0;
+}
+
+.market-item {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+
+.market-item .muted {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.market-select select {
+  padding: var(--s1) var(--s3);
+  border: 2px solid var(--fg);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: 500 1.05rem var(--display);
+}
+
+.limit-chart {
+  margin: 0;
+}
+
+.chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+
+.chart-head p {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.chart-head .switch button {
+  padding: 0 var(--s3);
+}
+
+.limit-chart svg {
+  display: block;
+  width: 100%;
+  height: clamp(6rem, 17vh, 14rem);
+  touch-action: pan-y;
+}
+
+.limit-line {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 2.5;
+}
+
+.limit-now {
+  stroke: var(--lamp);
+  stroke-width: 3;
+}
+
+.limit-cursor {
+  stroke: var(--fg);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.limit-band {
+  stroke-width: 1;
+}
+
+.limit-band[data-session="OPEN"] {
+  fill: none;
+  stroke: var(--fg);
+}
+
+.limit-band[data-session="EXTENDED"] {
+  fill: color-mix(in srgb, var(--fg) 16%, var(--bg));
+}
+
+.limit-band[data-session="NIGHT"] {
+  fill: color-mix(in srgb, var(--fg) 34%, var(--bg));
+}
+
+.limit-band[data-session="WEEKEND"] {
+  fill: var(--fg);
+}
+
+.limit-band[data-session="NONE"] {
+  fill: none;
+  stroke: var(--fg);
+  stroke-dasharray: 3 3;
+}
+
+.chart-scale {
+  display: flex;
+  justify-content: space-between;
+  margin: var(--s1) 0 0;
+  font-size: 0.75rem;
+}
+
+.book,
+.markets,
+.table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.book th,
+.book td,
+.markets th,
+.markets td,
+.table-wrap :is(th, td) {
+  padding: var(--s1) var(--s2);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-weight: 400;
+}
+
+.book thead th,
+.markets thead th,
+.table-wrap thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.book tr[aria-current="true"] > *,
+.markets tr[aria-current="true"] > * {
+  font-weight: 600;
+  border-bottom: 2px solid var(--fg);
+}
+
+.book td.depth {
+  position: relative;
+}
+
+.book td.depth::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 0;
+  width: var(--w);
+  background: color-mix(in srgb, var(--fg) 14%, var(--bg));
+}
+
+.book td.depth span {
+  position: relative;
+}
+
+.markets button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.table-wrap th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+}
+
+.rows {
+  margin: 0 0 var(--s3);
+  font-size: 0.875rem;
+}
+
+.rows :is(dt, dd, .row) {
+  margin: 0;
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s1) var(--s3);
+}
+
+.rows .row {
+  display: contents;
+}
+
+.rows dd {
+  text-align: right;
+}
+
+.tabs [role="tablist"] {
+  display: flex;
+  gap: var(--s1);
+  margin-bottom: var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs [role="tab"] {
+  padding: var(--s1) var(--s3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--fg);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.t-ticket .cards {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+  margin: var(--s3) 0;
+}
+
+.t-ticket .card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0 var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: 12px;
+}
+
+.t-ticket .card h2 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.t-ticket .card-lead {
+  display: none;
+}
+
+.t-ticket .card-amount {
+  font-size: 1.1rem;
+  text-align: right;
+}
+
+.t-ticket .card .gauge {
+  grid-column: 1 / -1;
+}
+
+.t-ticket .card-small {
+  grid-column: 1 / -1;
+}
+
+.t-ticket .card[data-current] {
+  box-shadow: 3px 3px 0 var(--fg);
+  border-width: 2px;
+}
+
+.t-ticket .next {
+  margin: 0 0 var(--s3);
+  font-size: 0.8125rem;
+}
+
+@media (min-width: 56rem) {
+  .term {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "bar bar" "watch chart" "ticket book" "markets tabs";
+  }
+}
+
+@media (min-width: 72rem) {
+  body:has(.term) {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  main:has(> .term) {
+    min-height: 0;
+    display: flex;
+  }
+
+  .term {
+    flex: 1;
+    grid-template-columns: 21rem minmax(0, 1fr) 24rem;
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr);
+    grid-template-areas: "bar bar bar" "watch chart ticket" "watch book ticket" "markets tabs ticket";
+  }
+}
+
+/* Landing: one screen per section. */
+
+main:has(> .land) {
+  max-width: 64rem;
+}
+
+.site-header .landing-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.open-app {
+  padding: var(--s2) var(--s5);
+  border: 3px solid var(--fg);
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  box-shadow: 4px 4px 0 color-mix(in srgb, var(--fg) 40%, var(--bg));
+  text-decoration: none;
+}
+
+.land {
+  display: block;
+}
+
+.land > section {
+  min-height: min(60vh, 32rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: var(--s6);
+  border-top: 1px solid var(--rule);
+}
+
+.land > section:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+  align-items: center;
+  gap: var(--s6);
+  border-top: 0;
+}
+
+.land h1 {
+  font-size: clamp(2rem, 5vw, 3.25rem);
+}
+
+.land .lead {
+  max-width: 34rem;
+  font-size: 1.15rem;
+}
+
+.land .steps {
+  display: grid;
+  gap: var(--s3);
+  padding-left: var(--s5);
+  font-size: 1.15rem;
+}
+
+.live-line {
+  font-size: 1.25rem;
+}
+
+.live-line strong {
+  font-size: 1.75rem;
+}
+
+@media (max-width: 55.99rem) {
+  .land > section:first-child {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .land > section {
+    min-height: 0;
+  }
+}
+
+.card-amount {
+  min-width: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.receipt-text {
+  overflow-x: auto;
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  font: 0.8125rem/1.5 var(--figures);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.status .dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: var(--s2);
+  border-radius: 50%;
+  border: 1px solid var(--fg);
+}
+
+/* Calmer terminal: one idea per panel, room to breathe. */
+
+.t-panel {
+  padding: var(--s4) var(--s5);
+}
+
+.t-title {
+  margin-bottom: var(--s4);
+}
+
+.t-tabs .week-legend,
+.t-tabs .week figcaption,
+.t-tabs figcaption {
+  display: none;
+}
+
+.market-bar {
+  gap: var(--s2) var(--s6);
+}
+
+.book tr[aria-current="true"] > * {
+  border-bottom: 1px solid var(--line);
+}
+
+.book tr[aria-current="true"] > :first-child {
+  box-shadow: inset 3px 0 0 var(--fg);
+}
+
+.book th,
+.book td,
+.markets th,
+.markets td {
+  padding-block: var(--s2);
+}
+
+.product {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.t-head h1 {
+  font-size: 1.5rem;
+}
+
+.t-ticket .controller .chip {
+  border-width: 1px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.t-ticket .next {
+  color: var(--muted);
+}
+
+.t-panel {
+  padding-block: var(--s3);
+}
+
+.t-title {
+  margin-bottom: var(--s3);
+}
+
+.book th,
+.book td {
+  padding-block: var(--s1);
+}
+
+.limit-chart svg {
+  height: clamp(5rem, 14vh, 12rem);
+}
+
+.chart-head {
+  margin-bottom: var(--s1);
+}
+
+@media (min-width: 72rem) {
+  .term {
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr);
+  }
+}
+
+/* Reading pages (Judge, Risk, Lend, Borrow without demo): panels with small title bars. */
+
+main:has(> h1):not(:has(> .play, > .term, > .land)) {
+  max-width: 80rem;
+}
+
+main:has(> h1):not(:has(> .play, > .term, > .land)) > h1,
+main:has(> h1):not(:has(> .play, > .term, > .land)) > :is(p, .error) {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 72rem) {
+  main:has(> h1):not(:has(> .play, > .term, > .land)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s5);
+    align-content: start;
+  }
+
+  main:has(> h1):not(:has(> .play, > .term, > .land)) > section:has(.table-wrap) {
+    grid-column: 1 / -1;
+  }
+}
+
+main:has(> h1):not(:has(> .play, > .term, > .land)) > section {
+  margin: 0;
+  padding: var(--s4) var(--s5);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+main:has(> h1):not(:has(> .play, > .term, > .land)) > section > h2 {
+  margin: 0 0 var(--s3);
+  font-family: var(--text);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}

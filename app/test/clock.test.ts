@@ -9,7 +9,7 @@ import { nextChange } from "../components/clock/next-change.ts";
 import { segmentsOfDay } from "../components/clock/segments.ts";
 import { mascotState } from "../components/mascot/state.ts";
 import { toWeights } from "../lib/weights.ts";
-import riskParams from "../../risk/out/risk-params.json" with { type: "json" };
+import { riskParams } from "../lib/risk-params.ts";
 
 const calendar: Calendar = {
   firstDay: dayNumber(2026, 12, 1),

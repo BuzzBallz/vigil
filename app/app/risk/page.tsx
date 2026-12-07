@@ -4,12 +4,11 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import calendar from "../../../tests/fixtures/calendar/nyse-2026-12_2027-12.json";
-import riskParams from "../../../risk/out/risk-params.json";
+import { riskParams } from "../../lib/risk-params.ts";
 import { ReceiptList } from "../../components/risk/receipt-list.tsx";
 import { fetchAssets, fetchPool } from "../../lib/chain.ts";
-import { formatBps, formatUsd, shortAddress } from "../../lib/format.ts";
+import { formatBps, formatTokens, formatUsd, shortAddress } from "../../lib/format.ts";
 import { readReceipts } from "../../lib/receipts.ts";
-import { repoFile } from "../../lib/repo.ts";
 import { toWeights } from "../../lib/weights.ts";
 
 export const dynamic = "force-dynamic";
@@ -56,13 +55,13 @@ export default async function Risk(): Promise<ReactNode> {
       .join(", ") || "None left in the calendar";
   const [small, large] = params.size_thresholds_usd.map((micro) => formatUsd(BigInt(micro)));
 
-  let chainVersion = "No pool deployed to compare with";
+  let chainVersion = "No pool to compare with";
   if (pool !== null) {
     chainVersion =
       pool.riskParamsVersion === params.params_version &&
       hexOf(pool.riskParamsHash) === riskParams.hash.hex
         ? "Matches the pool"
-        : `The pool holds version ${String(pool.riskParamsVersion)}: they differ`;
+        : `The pool holds version ${String(pool.riskParamsVersion)}`;
   }
 
   return (
@@ -70,15 +69,19 @@ export default async function Risk(): Promise<ReactNode> {
       <h1>Risk</h1>
       {pool === null && (
         <p className="error">
-          The program is not deployed on mainnet yet. What follows is Vigil&apos;s risk calibration:
-          no figure here is a live account.
+          No pool found. What follows is Vigil&apos;s risk calibration, not a live account.
         </p>
       )}
       <section>
         <h2>Parameters</h2>
         <dl>
           <dt>Version</dt>
-          <dd>{params.params_version}</dd>
+          <dd>
+            {params.params_version}
+            {pool !== null && pool.riskParamsVersion === params.params_version
+              ? ", the one the pool holds"
+              : ""}
+          </dd>
           <dt>Calibrated on</dt>
           <dd>{params.calibration_date}</dd>
           <dt>Confidence levels</dt>
@@ -90,63 +93,68 @@ export default async function Risk(): Promise<ReactNode> {
           <dd>
             Up to {small}, up to {large}, and above
           </dd>
-          <dt>Hash</dt>
+          <dt>Fingerprint</dt>
           <dd title={riskParams.hash.hex}>{shortAddress(riskParams.hash.hex)}</dd>
-          <dt>On chain</dt>
+          <dt>Pool check</dt>
           <dd>{chainVersion}</dd>
         </dl>
         <p>
-          <a href={repoFile("risk/out/risk-params.json")}>Parameter file</a>
+          <a href={"/receipts/risk-calibration"}>Calibration method</a>
           {" · "}
-          <a href={repoFile("docs/risk-calibration.md")}>Calibration method</a>
-          {" · "}
-          <a href={repoFile("docs/backtest.md")}>Backtest</a>
+          <a href={"/receipts/backtest"}>Backtest</a>
         </p>
       </section>
 
       <section>
         <h2>Accepted collateral</h2>
         <p>
-          Each cell reads initial weight above, maintenance weight below, for the first size tier
-          and an unhedged position. Borrowing is limited by the initial weight; liquidation looks at
-          the maintenance one.
+          Initial weight above, maintenance below. Smallest size tier, no hedge. Initial limits
+          borrowing. Maintenance triggers liquidation.
         </p>
-        <table>
-          <thead>
-            <tr>
-              <th>Token</th>
-              <th>Issuer</th>
-              {ROW_NAMES.map((name) => (
-                <th key={name}>{name}</th>
-              ))}
-              {pool !== null && (
-                <>
-                  <th>Cap (token atoms)</th>
-                  <th>Escrowed</th>
-                </>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {listed.map((asset) => (
-              <tr key={asset.mint}>
-                <th scope="row" title={asset.mint}>
-                  {asset.token}
-                </th>
-                <td>{asset.issuer}</td>
-                <WeightCells weights={asset.weights} />
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Token</th>
+                <th>Issuer</th>
+                {ROW_NAMES.map((name) => (
+                  <th key={name}>{name}</th>
+                ))}
                 {pool !== null && (
                   <>
-                    <td className="figures">{asset.chain?.capRaw.toString() ?? "not on chain"}</td>
-                    <td className="figures">
-                      {asset.chain?.totalEscrowedRaw.toString() ?? "not on chain"}
-                    </td>
+                    <th>Cap</th>
+                    <th>Escrowed</th>
                   </>
                 )}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {listed.map((asset) => (
+                <tr key={asset.mint}>
+                  <th scope="row" title={asset.mint}>
+                    {asset.token}
+                  </th>
+                  <td>{asset.issuer}</td>
+                  <WeightCells weights={asset.weights} />
+                  {pool !== null && (
+                    <>
+                      <td className="figures">
+                        {asset.chain === null
+                          ? "not on chain"
+                          : formatTokens(asset.chain.capRaw, asset.chain.decimals)}
+                      </td>
+                      <td className="figures">
+                        {asset.chain === null
+                          ? "not on chain"
+                          : formatTokens(asset.chain.totalEscrowedRaw, asset.chain.decimals)}
+                      </td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section>
@@ -154,26 +162,28 @@ export default async function Risk(): Promise<ReactNode> {
         {refused.length === 0 ? (
           <p>No calibrated token is refused.</p>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Token</th>
-                <th>Issuer</th>
-                <th>Reason</th>
-              </tr>
-            </thead>
-            <tbody>
-              {refused.map((asset) => (
-                <tr key={asset.mint}>
-                  <th scope="row" title={asset.mint}>
-                    {asset.token}
-                  </th>
-                  <td>{asset.issuer}</td>
-                  <td>{asset.listing_reason}</td>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Token</th>
+                  <th>Issuer</th>
+                  <th>Reason</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {refused.map((asset) => (
+                  <tr key={asset.mint}>
+                    <th scope="row" title={asset.mint}>
+                      {asset.token}
+                    </th>
+                    <td>{asset.issuer}</td>
+                    <td>{asset.listing_reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -189,16 +199,12 @@ export default async function Risk(): Promise<ReactNode> {
           <dt>Next early closes ({calendar.early_close_et} ET)</dt>
           <dd>{upcoming(calendar.early_closes)}</dd>
         </dl>
-        <p>
-          <a href={repoFile("tests/fixtures/calendar/nyse-2026-12_2027-12.json")}>Calendar file</a>
-        </p>
       </section>
 
       <section>
         <h2>Proven and not proven</h2>
         <p>
-          Proven means the point was checked by an actual run. Open a receipt to see where it ran:
-          nothing here is a mainnet claim unless its line says so.
+          Proven means a real run checked it. Nothing is a mainnet claim unless its line says so.
         </p>
         <ReceiptList receipts={receipts} />
       </section>

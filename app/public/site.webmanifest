@@ -1,6 +1,7 @@
 {
   "name": "Vigil",
   "short_name": "Vigil",
+  "start_url": "/app",
   "icons": [
     {
       "src": "/icon-192.png",

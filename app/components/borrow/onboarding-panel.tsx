@@ -14,7 +14,7 @@ import { CashPanel } from "./cash-panel.tsx";
 import { SellToRepayForm } from "./sell-to-repay.tsx";
 import { TradeTicket } from "./trade-ticket.tsx";
 import { fetchBorrower } from "../../lib/chain.ts";
-import { shortAddress } from "../../lib/format.ts";
+import { formatTokens, shortAddress } from "../../lib/format.ts";
 import { sendInstructions } from "../../lib/send.ts";
 import { tokenOf } from "../../lib/tokens.ts";
 import { useOwnerRead } from "../use-owner-read.ts";
@@ -95,9 +95,7 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
         </li>
         <li>
           Phoenix accounts:{" "}
-          {state.phoenixReady
-            ? "registered"
-            : "not registered yet: register and activate them first (scripts/g0-mainnet, `pnpm register`)"}
+          {state.phoenixReady ? "registered" : "not registered yet. Register them first."}
         </li>
         <li>
           Link to Phoenix:{" "}
@@ -134,24 +132,26 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (collateral !== undefined && raw !== null && raw > 0n) {
-              void send(
-                depositCollateralInstruction(
-                  {
-                    owner,
-                    pool: derived.pool.address,
-                    marginAccount: derived.marginAccount.address,
-                    allowed: state.allowed,
-                    asset: collateral.assetAddress,
-                    mint: collateral.asset.mint,
-                    source: collateral.source,
-                    escrow: collateral.escrow,
-                    tokenProgram: collateral.asset.tokenProgram,
-                  },
-                  raw,
-                ),
-              );
+            if (collateral === undefined || raw === null || raw === 0n) {
+              setStatus("Choose a token and an amount above zero.");
+              return;
             }
+            void send(
+              depositCollateralInstruction(
+                {
+                  owner,
+                  pool: derived.pool.address,
+                  marginAccount: derived.marginAccount.address,
+                  allowed: state.allowed,
+                  asset: collateral.assetAddress,
+                  mint: collateral.asset.mint,
+                  source: collateral.source,
+                  escrow: collateral.escrow,
+                  tokenProgram: collateral.asset.tokenProgram,
+                },
+                raw,
+              ),
+            );
           }}
         >
           <select
@@ -174,23 +174,29 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
               setAmount(event.target.value);
             }}
           />{" "}
-          <button type="submit" disabled={raw === null || raw === 0n}>
-            Deposit
-          </button>
+          <button type="submit">Deposit</button>
           {state.collaterals.length === 0 && (
             <p className="muted">No collateral asset is listed on chain yet.</p>
           )}
         </form>
       )}
-      {margin !== null && margin.positions.length > 0 && (
-        <ul>
-          {margin.positions.map((position) => (
-            <li key={position.mint}>
-              {tokenOf(position.mint)}: {position.amount.toString()} raw units
-            </li>
-          ))}
-        </ul>
-      )}
+      {margin !== null &&
+        (margin.positions.length === 0 ? (
+          <p className="muted">No collateral deposited. Choose a token above.</p>
+        ) : (
+          <ul>
+            {margin.positions.map((position) => {
+              const decimals =
+                state.collaterals.find((entry) => entry.asset.mint === position.mint)?.asset
+                  .decimals ?? 0;
+              return (
+                <li key={position.mint}>
+                  {tokenOf(position.mint)}: {formatTokens(position.amount, decimals)}
+                </li>
+              );
+            })}
+          </ul>
+        ))}
       <CashPanel state={state} onSent={refresh} />
       <TradeTicket state={state} onSent={refresh} />
       <SellToRepayForm state={state} onSent={refresh} />

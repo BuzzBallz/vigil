@@ -11,7 +11,6 @@ import { fetchPool } from "../../lib/chain.ts";
 import { loadClock } from "../../lib/clock.ts";
 import { DEMO } from "../../lib/demo.ts";
 import { formatBps, formatUsd, shortAddress } from "../../lib/format.ts";
-import { repoFile } from "../../lib/repo.ts";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Lend" };
@@ -29,22 +28,24 @@ function poolFigures(pool: Pool | null): Figure[] {
     figure("Borrow rate", "per year, paid by borrowers", (p) =>
       formatBps(Number(borrowRateBps(p))),
     ),
-    figure("Room under the cap", "what can still be deposited", (p) => formatUsd(lendHeadroom(p))),
+    figure("Room under the cap", "cap minus what lenders are owed, reserve included", (p) =>
+      formatUsd(lendHeadroom(p)),
+    ),
     figure("USDC in the pool", "available to redeem or borrow", (p) => formatUsd(p.ledger.cash)),
   ];
 }
 
 export default async function Lend(): Promise<ReactNode> {
   const { account: pool, address } = await fetchPool();
-  const clock = DEMO && pool === null ? await loadClock() : null;
+  const clock = DEMO ? await loadClock() : null;
   const firstMint = clock?.status === "ok" ? clock.assets[0]?.mint : undefined;
   return (
     <>
       <h1>Lend</h1>
-      <p>Deposit USDC into the pool that borrowers draw from, and receive shares of it.</p>
+      <p>Deposit USDC into the pool borrowers draw from. You receive shares of it.</p>
       {pool === null && (
         <p className="error">
-          No pool at {shortAddress(address)}: the program is not deployed on mainnet yet.{" "}
+          No pool found at {shortAddress(address)}.{" "}
           {firstMint === undefined ? "There is nothing to deposit into." : "Try the demo below."}
         </p>
       )}
@@ -56,16 +57,16 @@ export default async function Lend(): Promise<ReactNode> {
         ) : (
           <DemoLend firstMint={firstMint} />
         )}
-        {pool !== null && (
+        {pool !== null && firstMint === undefined && (
           <p className="muted">
             Lending cap {formatUsd(pool.lending.maxTotalLent)}. Allowlist{" "}
             {pool.guarded ? "on" : "off"}. Deposits {pool.depositsPaused ? "paused" : "open"}.
-            Figures are as of the last accrual.
+            Figures date from the last interest update.
           </p>
         )}
       </section>
 
-      {pool !== null && (
+      {pool !== null && firstMint === undefined && (
         <section>
           <h2>Your position</h2>
           <LendPanel />
@@ -76,17 +77,14 @@ export default async function Lend(): Promise<ReactNode> {
         <h2>Before you lend</h2>
         <ul>
           <li>
-            Redeeming is limited by the USDC actually in the pool. While it is lent out, a
-            redemption can be refused.
+            Redeeming depends on the USDC in the pool. It can be refused while the pool is lent out.
           </li>
-          <li>
-            Bad debt is absorbed by the reserve first. A loss beyond the reserve reaches lenders.
-          </li>
-          <li>The lending cap refuses deposits above it. It does not block redeeming.</li>
-          <li>The code is not audited, and interest on real debt has not run on mainnet.</li>
+          <li>Bad debt hits the reserve first. A larger loss reaches lenders.</li>
+          <li>Deposits stop at the cap. The cap never blocks redeeming.</li>
+          <li>Not audited. Interest has only run on mainnet at tiny sizes.</li>
         </ul>
         <p>
-          <a href={repoFile("docs/pool.md")}>Lender pool receipt, with what it does not prove</a>
+          <a href={"/receipts/pool"}>Lender pool receipt</a>
         </p>
       </section>
     </>

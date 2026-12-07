@@ -14,7 +14,6 @@ import { DEMO } from "../../lib/demo.ts";
 import { formatNewYork, formatUsd, shortAddress } from "../../lib/format.ts";
 import { LAUNCH_OWNER } from "../../lib/launch.ts";
 import { readMainnetTransactions } from "../../lib/mainnet-receipts.ts";
-import { repoFile } from "../../lib/repo.ts";
 import { tokenOf } from "../../lib/tokens.ts";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +42,7 @@ async function Account({
     const view = clock.NOW;
     return (
       <>
-        <p className="chip">Live account, simulated view_health</p>
+        <p className="chip">Live account, valued by the program. Nothing is sent.</p>
         <p className="muted">
           Slot {view.slot.toString()}, {formatNewYork(Number(view.unixTimestamp))}
         </p>
@@ -59,26 +58,28 @@ async function Account({
           <dt>Phoenix linked</dt>
           <dd>{view.linked ? "yes" : "no"}</dd>
         </dl>
-        <table>
-          <thead>
-            <tr>
-              <th>Collateral</th>
-              <th>Value</th>
-              <th>Initial credit</th>
-              <th>Hedged by the program</th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.positions.map((position) => (
-              <tr key={position.mint}>
-                <th scope="row">{tokenOf(position.mint)}</th>
-                <td className="figures">{formatUsd(position.value)}</td>
-                <td className="figures">{formatUsd(position.creditInit)}</td>
-                <td className="figures">{formatUsd(position.hedged)}</td>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Collateral</th>
+                <th>Value</th>
+                <th>Initial credit</th>
+                <th>Hedged by the program</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {view.positions.map((position) => (
+                <tr key={position.mint}>
+                  <th scope="row">{tokenOf(position.mint)}</th>
+                  <td className="figures">{formatUsd(position.value)}</td>
+                  <td className="figures">{formatUsd(position.creditInit)}</td>
+                  <td className="figures">{formatUsd(position.hedged)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </>
     );
   } catch (error: unknown) {
@@ -91,30 +92,34 @@ async function Transactions(): Promise<ReactNode> {
   return (
     <section>
       <h2>What ran on mainnet</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Step</th>
-            <th>Transaction</th>
-            <th>Receipt</th>
-          </tr>
-        </thead>
-        <tbody>
-          {transactions.map((entry) => (
-            <tr key={entry.signature}>
-              <th scope="row">{entry.label}</th>
-              <td>
-                <a href={`https://solscan.io/tx/${entry.signature}`}>
-                  {shortAddress(entry.signature)}
-                </a>
-              </td>
-              <td>
-                <a href={repoFile(entry.file)}>receipt</a>
-              </td>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>Transaction</th>
+              <th>Receipt</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {transactions.map((entry) => (
+              <tr key={entry.signature}>
+                <th scope="row">{entry.label}</th>
+                <td>
+                  <a href={`https://solscan.io/tx/${entry.signature}`}>
+                    {shortAddress(entry.signature)}
+                  </a>
+                </td>
+                <td>
+                  <a href={`/receipts/${entry.file.replace(/^docs\/receipts\/|\.json$/g, "")}`}>
+                    receipt
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

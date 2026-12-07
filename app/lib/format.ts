@@ -5,6 +5,13 @@ export function formatUsdc(atoms: bigint): string {
   return `${whole.toString()}.${fraction}`;
 }
 
+/** A raw token amount in whole tokens, four decimals, without floating point. */
+export function formatTokens(raw: bigint, decimals: number): string {
+  const unit = 10n ** BigInt(decimals);
+  const fraction = ((raw % unit) * 10_000n) / unit;
+  return `${(raw / unit).toLocaleString("en-US")}.${fraction.toString().padStart(4, "0")}`;
+}
+
 export function shortAddress(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
@@ -15,6 +22,22 @@ export function formatUsd(micro: bigint): string {
   const cents = (absolute / 10_000n) % 100n;
   const dollars = (absolute / 1_000_000n).toLocaleString("en-US");
   return `${micro < 0n ? "-" : ""}$${dollars}.${cents.toString().padStart(2, "0")}`;
+}
+
+/** Like `formatUsd`, but a million or more is abbreviated: $1.25M. The exact figure stays in `formatUsd`. */
+export function formatUsdShort(micro: bigint): string {
+  const absolute = micro < 0n ? -micro : micro;
+  const steps = [
+    [1_000_000_000_000_000n, "B"],
+    [1_000_000_000_000n, "M"],
+  ] as const;
+  const step = steps.find(([unit]) => absolute >= unit);
+  if (step === undefined) return formatUsd(micro);
+  const [unit, suffix] = step;
+  const hundredths = (absolute * 100n) / unit;
+  const whole = (hundredths / 100n).toString();
+  const fraction = (hundredths % 100n).toString().padStart(2, "0").replace(/0+$/, "");
+  return `${micro < 0n ? "-" : ""}$${whole}${fraction === "" ? "" : `.${fraction}`}${suffix}`;
 }
 
 export const formatBps = (bps: number): string => `${(bps / 100).toFixed(2)}%`;

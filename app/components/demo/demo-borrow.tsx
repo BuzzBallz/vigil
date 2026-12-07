@@ -143,7 +143,7 @@ export function DemoBorrow({
         >
           Reset the demo
         </button>
-        <Link href="/">See it on the clock</Link>
+        <Link href="/app">See it on the clock</Link>
       </p>
     </div>
   );

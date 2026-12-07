@@ -18,14 +18,18 @@ export function accountFigures(account: AccountClock, night: Session | null): Fi
     {
       label: "Buying power now",
       value: formatUsd(account.NOW.buyingPower),
-      note: "computed on chain, as of now",
+      note: "valued by the program, as of now",
     },
     {
       label: "Tonight",
       value: tonight === null ? "not available" : formatUsd(tonight),
-      note: night === null ? "not covered" : `the lower of EXTENDED and ${night}`,
+      note: night === null ? "not covered" : `the lower of extended and ${night.toLowerCase()}`,
     },
-    { label: "This weekend", value: formatUsd(account.WEEKEND.buyingPower), note: "WEEKEND" },
+    {
+      label: "This weekend",
+      value: formatUsd(account.WEEKEND.buyingPower),
+      note: "weekend weights",
+    },
   ];
 }
 
@@ -50,7 +54,7 @@ export function Freeze({ flags }: { readonly flags: number }): ReactNode {
   return (
     <p className="error">
       {(flags & COLLATERAL_FLAGS.TWO_CLOCK_DISAGREEMENT) !== 0
-        ? "The two clocks disagree (calendar and Phoenix price regime): the more conservative weights apply. "
+        ? "The calendar and Phoenix disagree on the session: the lower weights apply. "
         : ""}
       Borrowing is frozen for this account right now.
     </p>

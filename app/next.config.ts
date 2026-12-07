@@ -8,7 +8,11 @@ const config: NextConfig = {
   outputFileTracingRoot: root,
   turbopack: { root },
   // The risk and judge pages read the receipts at request time: a serverless build must ship them.
-  outputFileTracingIncludes: { "/risk": ["../docs/*.md"], "/judge": ["../docs/receipts/*.json"] },
+  outputFileTracingIncludes: {
+    "/risk": ["../docs/*.md"],
+    "/judge": ["../docs/receipts/*.json"],
+    "/receipts/[name]": ["../docs/*.md", "../docs/receipts/*.json"],
+  },
 };
 
 export default config;

@@ -1,4 +1,4 @@
-import riskParams from "../../risk/out/risk-params.json";
+import { riskParams } from "./risk-params.ts";
 import { shortAddress } from "./format.ts";
 
 /** The calibration's name of a mint, or its short address. */

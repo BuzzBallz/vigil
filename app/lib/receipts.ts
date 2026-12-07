@@ -1,18 +1,19 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-const RECEIPTS = [
-  "collateral-side",
-  "valuation",
-  "pool",
-  "health",
-  "hedge",
-  "recovery",
-  "unwind",
-  "operator",
-  "g0-local",
-  "g0-predeploy",
-] as const;
+/** Receipt files and the plain title shown for each: the documents keep their working titles. */
+const RECEIPTS = {
+  "collateral-side": "Collateral: registry, calendar, escrow, allowlist",
+  valuation: "Valuation",
+  pool: "Lender pool",
+  health: "Health and borrowing",
+  hedge: "Automatic hedge and carry floor",
+  recovery: "Recovery and liquidation",
+  unwind: "Sell collateral to repay",
+  operator: "Operator tool and deploy steps",
+  "g0-local": "Local checks before the deploy",
+  "g0-predeploy": "Changes before the deploy",
+} as const;
 const UNPROVEN_HEADING = /^##\s+(what is not proven|not proven|still unproven)/i;
 
 export interface Receipt {
@@ -54,14 +55,19 @@ export function unprovenItems(lines: readonly string[]): string[] {
   return items.map(sentence);
 }
 
+/** A claim carries `[E]` on a table row, a heading or a bullet; code names in brackets are dropped. */
 export function provenRows(lines: readonly string[]): string[] {
   return lines.flatMap((line) => {
-    const cells = line.split("|").map((cell) => cell.trim());
-    const [, first, ...rest] = cells;
-    const status = rest.findLast((cell) => cell !== "");
-    return line.startsWith("|") && first !== undefined && status?.startsWith("[E]")
-      ? [sentence(first)]
-      : [];
+    if (line.startsWith("|")) {
+      const [, first, ...rest] = line.split("|").map((cell) => cell.trim());
+      const status = rest.findLast((cell) => cell !== "");
+      return first !== undefined && status?.startsWith("[E]") ? [sentence(first)] : [];
+    }
+    const marked =
+      /^#{2,6}\s+(.*?)\s*\[E\]\s*$/.exec(line)?.[1] ??
+      /^\s*(?:[-*]|\d+\.)\s+(.*\[E\].*)$/.exec(line)?.[1]?.replace(/\s*\[E\]\s*/g, " ");
+    const text = marked?.replace(/\s*\([^)]*`[^)]*\)/g, "").trim();
+    return text === undefined || text === "" ? [] : [sentence(text)];
   });
 }
 
@@ -69,9 +75,8 @@ export function provenRows(lines: readonly string[]): string[] {
 export async function readReceipts(): Promise<Receipt[]> {
   const docs = path.join(process.cwd(), "..", "docs");
   return Promise.all(
-    RECEIPTS.map(async (name) => {
+    Object.entries(RECEIPTS).map(async ([name, title]) => {
       const lines = (await readFile(path.join(docs, `${name}.md`), "utf8")).split("\n");
-      const title = sentence((lines[0] ?? "").replace(/^#\s*|\s+slice\b|:\s*receipt\b/gi, ""));
       return {
         file: `docs/${name}.md`,
         title,
@@ -80,4 +85,18 @@ export async function readReceipts(): Promise<Receipt[]> {
       };
     }),
   );
+}
+
+/** The receipt a link points to: a launch transaction (`docs/receipts/`) or a document (`docs/`). Null if unknown. */
+export async function readReceiptText(name: string): Promise<string | null> {
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) return null;
+  const docs = path.join(process.cwd(), "..", "docs");
+  for (const file of [path.join(docs, "receipts", `${name}.json`), path.join(docs, `${name}.md`)]) {
+    try {
+      return await readFile(file, "utf8");
+    } catch {
+      // not this one: try the next place
+    }
+  }
+  return null;
 }

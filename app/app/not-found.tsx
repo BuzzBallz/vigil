@@ -9,7 +9,7 @@ export default function NotFound(): ReactNode {
       <div>
         <h1>Nothing here</h1>
         <p>
-          This page does not exist. <Link href="/">Back to the clock</Link>.
+          This page does not exist. <Link href="/app">Back to the clock</Link>.
         </p>
       </div>
     </div>
