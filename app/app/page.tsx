@@ -91,7 +91,10 @@ export default async function Landing(): Promise<ReactNode> {
       <section>
         <h2>On mainnet</h2>
         <p className="muted">
-          A guarded launch ran from 4 to 7 December, with tiny sizes. The pool is empty now.
+          A guarded launch ran from 4 to 7 December, with tiny sizes: 12 USDC lent, 4 borrowed
+          against TSLAx. The program opened a short on the TSLA perp on Friday and closed it on
+          Monday, after TSLA opened about 10% lower: the short returned 0.713688 USDC more than the
+          margin it took. One wallet played every role. The pool is empty now.
         </p>
         <LaunchPanel launch={launch} />
       </section>
