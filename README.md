@@ -2,46 +2,53 @@
 
 Vigil is a Solana lending pool that lends USDC against tokenized stocks, with a collateral weight that follows the market clock. Before a period when the stock cannot trade (the night, a weekend, an earnings release), the program hedges the position with a short on the stock's Phoenix perp instead of selling it, and that hedge protects the loan without adding borrowing power.
 
-The program is live on Solana mainnet as a guarded launch: one asset (TSLAx), one borrower, caps of 5.5 USDC of debt, 12 USDC lent. Everything below says whether it was proven on mainnet, on a local chain, or not at all.
+The program has been on Solana mainnet since 4 December 2026. A guarded launch ran one real position from 4 to 7 December: it was opened, hedged over the weekend, partly liquidated, sold to repay, and closed with no debt left. The sizes were tiny on purpose, and one wallet played every role (see below).
 
 ## The problem
 
-Tokenized stocks trade around the clock, but the stocks they track trade six and a half hours a weekday. A lender that takes them as collateral at one flat weight lends too little on a weekday afternoon and too much on the eve of an earnings release. Vigil indexes the weight on the session (open, extended hours, night, weekend, earnings window), the size of the position and a confidence level. When the next session has a lower weight, a keeper hedges the position before it starts, so the borrower is not sold out.
+Tokenized stocks trade around the clock, but the stocks they track trade six and a half hours a weekday. A lender that takes them as collateral at one flat weight lends too little on a weekday afternoon and too much on the eve of an earnings release. Vigil indexes the weight on the session (open, extended hours, night, weekend, earnings window), the size of the position and a confidence level. When the next session has a lower weight, a keeper can ask the program to hedge the position before it starts, so the borrower is not sold out.
 
 Three measures of health keep the hedge honest: one judges maintenance, one sizes the hedge, one limits new borrowing. A hedge the program places gives no new borrowing power.
 
 The derivation, the calibration and the limits of the evidence are in the working paper, `paper/vigil-paper.pdf`.
 
-## What a borrower can do
+## What happened on mainnet
 
-- Deposit TSLAx as collateral and borrow USDC (`borrow`).
-- Set a hedge floor: the share of the position the program must keep hedged (`set-hedge-floor`).
-- Trade on Phoenix from the trading account the pool funds (a market order the wallet signs; Vigil is not in the path).
-- Sell some of the collateral to repay the debt in one transaction: release the shares, swap them on Jupiter, check that the wallet still holds them and received at least the guaranteed USDC, repay, check health. Everything lands or nothing does (`docs/unwind.md`).
+Every line below has a receipt in `docs/receipts/`, and `docs/launch-facts.md` lists them in order. A claim that is not in that page is not backed.
 
-Lenders deposit USDC and earn interest on a kinked rate curve (`lend`, `redeem`).
+| What                                   | Result                                                                                                                                                                                       |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deploy, 4 Dec                          | the bytes on chain equal the local build (`deploy-4fAngP3K…`)                                                                                                                                |
+| Position                               | 12 USDC lent, 0.0262 TSLAx posted as collateral, 4 USDC borrowed into a Phoenix trader account                                                                                               |
+| Hedge opened by the program, Fri 4 Dec | a short on the TSLA perp, 0.565799 USDC of margin (`rebalance-hedge-nrLqsmF5…`)                                                                                                              |
+| Weekend gap                            | TSLA was about 12% under Friday's mark when the cash session opened on Monday                                                                                                                |
+| Hedge released, Mon 7 Dec              | 1.279487 USDC came back to the pool, +0.713688 over the weekend; by our estimate about half of the collateral's fall, which is what a 50% hedge floor asks for (`rebalance-hedge-3BsRvoXL…`) |
+| One liquidation by the bot             | repaid 1.2 USDC, seized 0.00338264 TSLAx worth 1.219679: a 1.64% bonus (`liquidate-bot-2FxFC69R…`)                                                                                           |
+| Sell to repay                          | 0.001 TSLAx sold through a live Jupiter route and the debt repaid in the same transaction, 649 bytes (`unwind-5Eg4CcwN…`)                                                                    |
+| Exit                                   | debt 0, collateral and cash back in the wallet, the lender got 12.002261 for 12 USDC                                                                                                         |
 
-## What is proven, and where
-
-| Claim                                                                                                                                                 | Evidence                                                                                   | Status                                                                                                                                          |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| The program is deployed and the on-chain bytes equal the local build                                                                                  | `docs/receipts/deploy-4fAngP3KaAZ1zh8q.json`                                               | proven on mainnet                                                                                                                               |
-| The pool, the calendar and the TSLAx listing were created; a lender deposited 12 USDC; a borrower deposited TSLAx and borrowed 4 USDC                 | `docs/receipts/` (`init-pool`, `init-calendar`, `list-asset`, `lend`, `deposit`, `borrow`) | proven on mainnet, 4 Dec                                                                                                                        |
-| The program placed a hedge on the TSLA perp (`HedgeRebalanced`), and two Phoenix orders were sent from the trading account                            | `set-hedge-floor`, `rebalance-hedge`, `trade` receipts                                     | proven on mainnet, 4 Dec                                                                                                                        |
-| Account health, the session clock and the hedge simulate correctly against live mainnet                                                               | the keeper's weekend simulation (Fri 21:36 UTC to Mon 10:36 UTC), the app's judge page     | simulated, nothing signed                                                                                                                       |
-| Sell-to-repay is built in the app and the client, and its transaction simulates successfully on mainnet for a sale of 10% and of 100% of the position | `packages/client`, `app/lib/sell-to-repay.ts`                                              | simulated; **no landed transaction through a real Jupiter route**                                                                               |
-| The program's rules (lending, health, hedge, liquidation, unwind)                                                                                     | Rust tests on LiteSVM with the real Phoenix binaries                                       | proven on a local chain                                                                                                                         |
-| The rule loses 0.0398% of loans a year in the paper's out-of-sample backtest, against 0.453% for a flat weight matched to the same borrowing capacity | `paper/`, `docs/backtest.md`                                                               | measured; the difference with the flat weight is **not distinguishable at 95%**, the difference with session-aware weights without the hedge is |
-| The Phoenix perp had depth and a live index at night (a $100k sale cost 13 to 21 bps against the mark, median per session)                            | `evidence/night-20261202`                                                                  | measured on one night, other nights not shown                                                                                                   |
+The operator tool (`tools/vigil-cli`) and the liquidator bot sent these transactions; the app and the keeper did not. The keeper's weekend simulation on the launch account (4 Dec 21:36 UTC to 7 Dec 10:36 UTC, 723 complete ticks, 578 `rebalance_hedge` simulations) is in `docs/receipts/launch-keeper-weekend.json`; nothing in it was signed.
 
 ## What is not proven
 
-- No keeper sends transactions. The hedges of the launch were sent by hand with the operator tool (`tools/vigil-cli`, binary `vigil`); the keeper in `keeper/` calculates them and simulates them, and its journal is the record.
-- Sell-to-repay has not landed on mainnet. A live Jupiter route cannot be replayed offline.
-- The borrower flow in the app has not been signed from a real wallet.
-- The app's wallet panels need a browser RPC provider; the public mainnet endpoint refuses browser requests.
-- Prices and the order book at Monday's open were not seen before the rehearsal. The Monday sequence (release the weekend hedge, one liquidation, the exit) was rehearsed on a copy of the live state (`scripts/mainnet/MONDAY.md`, `tools/vigil-cli/tests/mainnet_monday.rs`); the rehearsal is not a receipt.
-- The pool is guarded: the admin can pause, and the caps are small. That is a launch choice, not a claim of decentralization.
+- **One wallet played every role**: lender, borrower, admin and liquidator. The receipts show the mechanism running with real funds, not an independent liquidator and not a second user.
+- **The liquidation was staged.** The account was healthy; the admin lowered the collateral's weights for four and a half minutes so the program would allow one liquidation, then restored them. It shows the program accepts a correct liquidation, caps it and pays the bonus. It does not show an account going under on its own.
+- **Both hedge transactions were sent by hand.** The keeper in `keeper/src` computes and simulates the same call and has no path to sign or send. The hedge the program sizes by itself as a close approaches, and its release at the next open, are tested on LiteSVM against mainnet's Phoenix binaries (`docs/hedge.md`), not on mainnet.
+- **The sizes are tiny on purpose**: 12 USDC lent, about $11 of collateral, caps enforced by the program. Nothing here says how it behaves at size.
+- **Sell to repay ran once, on 0.001 TSLAx.** Exiting a whole hedged account through the sale is tested on LiteSVM, not on mainnet.
+- **The launch is over.** The program is still deployed and the pool still exists, but nobody is on the allowlist. A page that reads mainnet now shows an empty protocol.
+- **The app's wallet panels have not been signed from a browser wallet** against the launch account.
+- **The paper's backtest**: out of sample, the program's rule loses 0.0398% of loans a year against 0.453% for a flat weight matched to the same borrowing capacity. That difference is not distinguishable at 95%. The difference with session-aware weights without the hedge is.
+- **Depth**: 50 read-only passes on Phoenix's stock perps over the weekend (`evidence/weekend-20261205`) show no refused quote and a median cost of 9 bps for a $100,000 sale of TSLA. They are quotes, not fills, and the schedule missed many passes (the README of that folder has the gaps).
+
+## What a borrower can do
+
+- Deposit TSLAx as collateral and borrow USDC.
+- Set a hedge floor: the share of the position the program must keep hedged.
+- Trade on Phoenix from the trading account the pool funds (a market order the wallet signs; Vigil is not in the path).
+- Sell some of the collateral to repay the debt in one transaction: release the shares, swap them on Jupiter, check that the wallet still holds them and received at least the guaranteed USDC, repay, check health. Everything lands or nothing does (`docs/unwind.md`).
+
+Lenders deposit USDC and earn interest on a kinked rate curve.
 
 ## Run it
 
@@ -52,23 +59,19 @@ cargo test --workspace     # program and tools, needs the Solana toolchain
 pnpm --filter @vigil/app dev
 ```
 
-Set `NEXT_PUBLIC_DEMO_DATA=1` to run the app with fictional data (labelled on screen). The judge page (`/judge`) reads the real launch account without a wallet.
-
-A hosted demo with fictional data: https://vigil-demo-six.vercel.app
+The app reads mainnet through its own `/api/rpc`, which relays to the server's `RPC_URL` (the public endpoint when unset). Set `NEXT_PUBLIC_DEMO_DATA=1` to run it with fictional data, labelled on screen. A hosted demo with fictional data: https://vigil-demo-six.vercel.app
 
 ## Layout
 
-| Path                        | Content                                                                     |
-| --------------------------- | --------------------------------------------------------------------------- |
-| `programs/vigil`            | the Anchor program (mainnet `BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY`) |
-| `crates/phoenix-cpi`        | the pinned Phoenix interface                                                |
-| `app`                       | Next.js app: borrower, lender, risk and judge pages                         |
-| `packages/client`           | TypeScript client, health reads, sell-to-repay                              |
-| `keeper`                    | keeper (simulation) and `keeper/liquidator`                                 |
-| `tools/vigil-cli`           | operator tool; writes the receipts                                          |
-| `risk`, `paper`, `evidence` | calibration, working paper, measurements                                    |
-| `docs`                      | design documents and `docs/receipts/`                                       |
+| Path                        | Content                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------- |
+| `programs/vigil`            | the Anchor program (mainnet `BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY`)         |
+| `crates/phoenix-cpi`        | the pinned Phoenix interface                                                        |
+| `app`                       | Next.js app: borrower, lender, risk and judge pages                                 |
+| `packages/client`           | TypeScript client, health reads, sell-to-repay                                      |
+| `keeper`                    | keeper (simulation only) and `keeper/liquidator`, the bot that sent the liquidation |
+| `tools/vigil-cli`           | operator tool; writes the receipts                                                  |
+| `risk`, `paper`, `evidence` | calibration, working paper, measurements                                            |
+| `docs`                      | design documents, `launch-facts.md` and `docs/receipts/`                            |
 
-## Receipts
-
-`docs/receipts/` holds one JSON file per transaction sent to a real cluster, with public chain data only (`docs/receipts/README.md` gives the schema and how to check one against the chain).
+`docs/receipts/README.md` gives the receipt schema and how to check one against the chain.
