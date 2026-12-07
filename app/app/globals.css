@@ -2280,3 +2280,9 @@ main:has(> .land) {
     min-height: 0;
   }
 }
+
+.card-amount {
+  min-width: 0;
+  text-align: right;
+  white-space: nowrap;
+}

@@ -1,7 +1,7 @@
 import { lendHeadroom } from "@vigil/client";
 
 import { fetchAssets, fetchPool } from "./chain.ts";
-import { formatUsd } from "./format.ts";
+import { formatTokens, formatUsd } from "./format.ts";
 import { readMainnetTransactions } from "./mainnet-receipts.ts";
 import type { MainnetTransaction } from "./mainnet-receipts.ts";
 import { riskParams } from "./risk-params.ts";
@@ -14,12 +14,6 @@ export interface LaunchFigures {
 }
 
 const WAD = 10n ** 18n;
-
-function tokens(raw: bigint, decimals: number): string {
-  const unit = 10n ** BigInt(decimals);
-  const cents = ((raw % unit) * 10_000n) / unit;
-  return `${(raw / unit).toLocaleString("en-US")}.${cents.toString().padStart(4, "0")}`;
-}
 
 /** What the pool holds now and what ran on mainnet. Null: the pool cannot be read, say so. */
 export async function loadLaunch(): Promise<LaunchFigures | null> {
@@ -39,7 +33,12 @@ export async function loadLaunch(): Promise<LaunchFigures | null> {
         const account = assets[index]?.account;
         return account === null || account === undefined
           ? []
-          : [{ token: asset.token, amount: tokens(account.totalEscrowedRaw, account.decimals) }];
+          : [
+              {
+                token: asset.token,
+                amount: formatTokens(account.totalEscrowedRaw, account.decimals),
+              },
+            ];
       }),
       transactions,
     };

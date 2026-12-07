@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 
-import { formatBps, formatUsd } from "../../lib/format.ts";
+import { formatBps, formatUsd, formatUsdShort } from "../../lib/format.ts";
 import type { Card } from "./cards.ts";
 import { Roll } from "./roll.tsx";
 
@@ -34,8 +34,11 @@ export function Cards({
             ) : (
               <>
                 <p className="card-lead">Borrow up to</p>
-                <p className="card-amount figures">
-                  <Roll text={formatUsd(card.amount)} />
+                <p className="card-amount figures" title={formatUsd(card.amount)}>
+                  <span aria-hidden="true">
+                    <Roll text={formatUsdShort(card.amount)} />
+                  </span>
+                  <span className="sr-only">{formatUsd(card.amount)}</span>
                 </p>
               </>
             )}

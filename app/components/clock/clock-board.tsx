@@ -295,7 +295,15 @@ export function ClockBoard({
           <Cards
             cards={cards}
             unit={account === null ? "of the position" : "of your credit"}
-            notes={[nowNote, night === null ? "not covered" : null, null]}
+            notes={[
+              nowNote,
+              night === null
+                ? "not covered"
+                : cards[0]?.amount !== null && cards[0]?.amount === cards[1]?.amount
+                  ? "Same as now: on a weekday the open, extended and night rows share one weight."
+                  : null,
+              null,
+            ]}
           />
         )}
         {figure !== null && (
