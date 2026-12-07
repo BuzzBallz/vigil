@@ -26,6 +26,20 @@ void describe("receipts", () => {
     assert.deepEqual(provenRows(RECEIPT), ["Escrow of mint"]);
   });
 
+  void it("counts [E] on headings and bullets too, without code names", () => {
+    assert.deepEqual(
+      provenRows([
+        "## Size and rent [E]",
+        "### The scenario (`tests/x.rs::run`) [E]",
+        "- [E] A hedge opens",
+        "- A hedge closes [E]",
+        "## Not marked",
+        "- plain bullet",
+      ]),
+      ["Size and rent", "The scenario", "A hedge opens", "A hedge closes"],
+    );
+  });
+
   void it("reads the unproven bullets, nested and wrapped lines included", () => {
     assert.deepEqual(unprovenItems(RECEIPT), [
       "Nothing on mainnet: · fees, · costs.",

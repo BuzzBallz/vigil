@@ -44,14 +44,17 @@ export function ReceiptList({ receipts }: { readonly receipts: readonly Receipt[
       <summary>
         <h3>{receipt.title}</h3>
         <span className="muted">
-          {receipt.proven.length} proven · {receipt.unproven.length} not proven
+          {receipt.proven.length === 0
+            ? "See the receipt"
+            : `${String(receipt.proven.length)} proven`}{" "}
+          · {receipt.unproven.length} not proven
         </span>
       </summary>
       <div className="claims">
         <Claims
           heading="Proven"
           items={receipt.proven}
-          none="This receipt marks no point as proven. Read it for the runs it records."
+          none="Nothing is marked as proven here. The receipt records the runs."
         />
         <Claims heading="Not proven" items={receipt.unproven} none="No list in this receipt." />
       </div>
