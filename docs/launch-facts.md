@@ -12,11 +12,13 @@ decision. Amounts are USDC unless said otherwise; times are UTC (Paris is UTC+1)
 Vigil's program has been on mainnet since 4 Dec 2026 and has not been upgraded since. From 4 to
 7 Dec it ran one real position end to end: 12 USDC lent to the pool, 0.0262 TSLAx posted as
 collateral, 4 USDC borrowed into a Phoenix trader account, a short opened by the program on the
-TSLA perp on Friday and held over the weekend. By Monday's session TSLA was about 12% under
-Friday's mark: the hedge returned 1.279487 to the pool for 0.565799 of margin, the account was then
-liquidated once (on weights lowered for the demonstration), sold collateral to repay in one
-transaction, and was closed with no debt left. The lender got 12.002261 back for 12, and the launch is now exited:
-nothing is lent, borrowed or escrowed.
+TSLA perp on Friday and held over the weekend. When Monday's cash session opened TSLA was about
+10% under Friday's mark, and 12.5% under seven minutes later: the hedge returned 1.279487 to the
+pool for 0.565799 of margin, the account was then liquidated once (on weights lowered for the
+demonstration), sold 0.001 TSLAx to repay part of its debt in one transaction, repaid the rest from
+its cash, and was left with no position and no debt (the margin account itself is still open). The
+lender got 12.002261 back for 12, and the launch is now exited: nothing is lent, borrowed or
+escrowed.
 
 ## 2. What is on chain
 
@@ -39,9 +41,15 @@ Caps set by the program for this launch [E, `set-lending-5MvQeQmd…`, `list-ass
 
 ## 3. The receipts, in order
 
-34 files in `docs/receipts/`, 35 transactions (creating the lookup table took two). The name is
-the command and the first 16 characters of the signature. Every transaction was simulated before it
-was signed, and signed by the wallet's owner by hand.
+34 receipts in `docs/receipts/`, 35 transactions (creating the lookup table took two), not counting
+the write transactions that loaded the binary before the deploy, which the deploy receipt does not
+list. The folder also holds the keeper's weekend simulation journal, which sent nothing. The name is
+the command and the first 16 characters of the signature.
+
+28 of the 34 record the simulation run before signing; the deploy, the two swaps and the three
+lookup-table receipts record none. The 24 written by the operator tool also record the state
+before and after. Every transaction was signed with the wallet owner's key and started by the
+owner: by hand for all but the liquidation, which the bot signed and sent.
 
 ### 2 Dec: the two Phoenix trader accounts (gate G0)
 
