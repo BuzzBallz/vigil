@@ -1,0 +1,39 @@
+{
+  "schema": "vigil.keeper-simulation-journal/1",
+  "mode": "simulation-only: the keeper holds no key, signs nothing and sends nothing",
+  "cluster": "mainnet-beta (public RPC)",
+  "program": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "marginAccount": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+  "asset": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+  "caller": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "lookupTable": "Ai4j6EfF5EDHQmHhtVahBqhwho2Y67NZjDnmZYRBmQrt",
+  "from": "2026-12-04T21:36:08Z",
+  "to": "2026-12-07T10:36:08Z",
+  "tickSeconds": 300,
+  "journal": {
+    "file": "keeper-weekend-journal.jsonl",
+    "lines": 2185,
+    "sha256": "71b632f11d7dc402f60c359d594d1053869904fcb699eadf3ad94eace2ae05a1"
+  },
+  "commits": [
+    "b8b8a78795414b520c9d525e4f34627ca44f4c19 (first run)",
+    "0fa701a21bc65d24ca32b1aaaa47799c35a6a68c (restarted 2026-12-04T23:38:06Z after the clock fix)"
+  ],
+  "counts": {
+    "completeTicks": 723,
+    "failedTicks": 9,
+    "accrueSimulated": 723,
+    "rebalanceHedgeSimulated": 578,
+    "hedgeAlreadyAtTarget": 145,
+    "liquidationProbeHealthNotEstablished": 723
+  },
+  "notes": [
+    "The 9 failed ticks (RPC error -32004, block not available) all precede the restart at 23:38:06Z; none follows it. The fix is PR 16.",
+    "The liquidation probe answered 6112 (LiquidationOutsideOpen) every tick: the market was closed, so health was not established. That is the expected answer, not a failure.",
+    "6096 (NothingToRebalance) is the expected answer of rebalance_hedge when the hedge is at its target (145 ticks)."
+  ],
+  "unproven": [
+    "Nothing was sent: no simulation here is a landed transaction.",
+    "Simulations ran against the public RPC at each tick's slot; the market was closed for most of the run, so behaviour in the cash session is not shown."
+  ]
+}
