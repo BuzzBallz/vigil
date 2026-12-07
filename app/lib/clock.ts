@@ -6,7 +6,7 @@ import { PROGRAM_ID, decodeCalendar, deriveCalendar, sessionState } from "@vigil
 import type { Asset, Calendar, Session } from "@vigil/client";
 import { cache } from "react";
 
-import riskParams from "../../risk/out/risk-params.json";
+import { riskParams } from "./risk-params.ts";
 import calendarFile from "../../tests/fixtures/calendar/nyse-2026-12_2027-12.json";
 import { fetchAssets, fetchPool, rpc } from "./chain.ts";
 import { toWeights } from "./weights.ts";

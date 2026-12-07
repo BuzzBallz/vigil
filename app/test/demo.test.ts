@@ -7,7 +7,7 @@ import type { ClockAsset } from "../lib/clock.ts";
 import { applyDemo, startingBook } from "../lib/demo.ts";
 import type { DemoAction, DemoBook } from "../lib/demo.ts";
 import { toWeights } from "../lib/weights.ts";
-import riskParams from "../../risk/out/risk-params.json" with { type: "json" };
+import { riskParams } from "../lib/risk-params.ts";
 
 const aapl = riskParams.hashed.assets.find((asset) => asset.token === "AAPLx");
 assert.ok(aapl?.weight_table);

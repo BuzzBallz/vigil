@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import riskParams from "../../../risk/out/risk-params.json";
+import { riskParams } from "../../lib/risk-params.ts";
 import { OnboardingPanel } from "../../components/borrow/onboarding-panel.tsx";
 import { DemoBorrow } from "../../components/demo/demo-borrow.tsx";
 import { loadClock } from "../../lib/clock.ts";

@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import calendar from "../../../tests/fixtures/calendar/nyse-2026-12_2027-12.json";
-import riskParams from "../../../risk/out/risk-params.json";
+import { RISK_PARAMS_FILE, riskParams } from "../../lib/risk-params.ts";
 import { ReceiptList } from "../../components/risk/receipt-list.tsx";
 import { fetchAssets, fetchPool } from "../../lib/chain.ts";
 import { formatBps, formatUsd, shortAddress } from "../../lib/format.ts";
@@ -96,7 +96,7 @@ export default async function Risk(): Promise<ReactNode> {
           <dd>{chainVersion}</dd>
         </dl>
         <p>
-          <a href={repoFile("risk/out/risk-params.json")}>Parameter file</a>
+          <a href={repoFile(RISK_PARAMS_FILE)}>Parameter file</a>
           {" · "}
           <a href={repoFile("docs/risk-calibration.md")}>Calibration method</a>
           {" · "}

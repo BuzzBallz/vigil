@@ -8,7 +8,7 @@ import { limitSeries } from "../lib/limit-series.ts";
 import type { LimitStep } from "../lib/limit-series.ts";
 import { toWeights } from "../lib/weights.ts";
 import { weightLines } from "../lib/weight-rows.ts";
-import riskParams from "../../risk/out/risk-params.json" with { type: "json" };
+import { riskParams } from "../lib/risk-params.ts";
 
 const calendar: Calendar = {
   firstDay: dayNumber(2026, 12, 1),
