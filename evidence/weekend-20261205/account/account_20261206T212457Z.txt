@@ -1,0 +1,30 @@
+# read at 20261206T212457Z
+=== status ===
+program                           : BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY sha256 fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3 (as configured); upgrade authority XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM
+pool                              : BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd
+admin                             : XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM
+switches                          : guarded true deposits paused false borrowing paused false
+caps (USDC)                       : lent 12.000000 total debt 5.500000 per account 5.500000; ceiling 5000 bps
+books (USDC)                      : cash 7.434201 debt 4.565830 reserve 0.000002 shares 12000000000; vault holds 7.434201
+risk parameters                   : version 2 hash 9f3b8e79419e950255239f6961aa9422011d42bc664b5d721a2f962a67607549
+owner                             : XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM (allowlisted true)
+lender position                   : 12000000000 shares, worth about 12.000026 USDC
+margin account                    : 9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH linked true recovery Active
+  position 0                      : 0.02619886 XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB (floor 5000 bps)
+trading account                   : DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH cash 3.998838 USDC, position authority XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM, 0 perp entries (0 open)
+hedge account                     : 8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f cash 0.563782 USDC, position authority GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b, 1 perp entries (1 open)
+health                            : WEEKEND (next NIGHT): C_init 9.072051 C_maint 9.808242 E 0.509168 D 4.567707 initial excess 5.013512 | healthy true initial ok true
+health flags                      : INTERNAL_REGIME
+  XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB: P_init 405.310000 P_maint 405.310000 value 10.618659 credit 9.072051/9.808242 hedged 5.674340 flags INTERNAL_REGIME
+=== clock of XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM ===
+session                    buying power           C_init          C_maint  healthy  init ok
+now (WEEKEND)                  5.013512         9.072051         9.808242     true     true
+OPEN                           5.479670         9.538209         9.935320     true     true
+EXTENDED                       5.479670         9.538209         9.935320     true     true
+NIGHT                          5.479670         9.538209         9.935320     true     true
+WEEKEND                        5.013512         9.072051         9.808242     true     true
+EVENT (earnings)               3.086225         7.144764         8.673010     true     true
+(an override forces the exit clock's session and takes the two clocks to agree; prices are read as they are now)
+=== markets (slot 478332431, 115 perps in Phoenix's map) ===
+token    perp   entry listed            mark        index       P_init  fresh mark age regime    flags
+TSLAx    TSLA      42 on chain    415.560000   415.560000   405.310000    5/5        1 internal  INTERNAL_REGIME

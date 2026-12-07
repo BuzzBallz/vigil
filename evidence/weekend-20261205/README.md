@@ -2,8 +2,36 @@
 
 Labels: **[E]** executed, **[I]** inferred, **[D]** decision.
 
-**Status: not run yet.** The run is scheduled from Fri 4 Dec 20:30 UTC to Mon 7 Dec 09:30 UTC (15:30 ET Friday to
-04:30 ET Monday). This folder holds the job and its analysis; the outputs will be added after the run.
+**Status: run, with gaps [E].** 50 passes from Fri 4 Dec 16:29 UTC to Mon 7 Dec 05:44 UTC: 36 in the weekend band
+(Fri 20:00 to Sun 20:00 ET), 12 in the night after the reopen, one in the open session and one after the close.
+`analysis.txt` and `analysis.json` are the output of `analyze_weekend.py` on the files of this folder.
+
+**It is not a pass every 30 minutes.** The laptop that ran `weekend_loop.sh` was offline for most of the weekend
+(14 passes, 78 attempts that could not reach the endpoint: the `pass_*.error.json` files). The same reads were
+moved to GitHub's runners on 4 Dec, and its scheduler started 10 runs where the cron lines ask for about 110. The
+Sunday reopen is covered in full by one dispatched run that looped for 5 h 37: 25 passes, every 5 minutes from
+00:30 to 01:45 UTC on 7 Dec (19:30 to 20:45 ET), none failed. Friday's start of the band (00:30 to 01:45 UTC on
+5 Dec) has no pass: the first weekend pass is at 04:43 UTC. `run.log` is the laptop's log, `run.github.log` the
+runners'. `account/` holds 114 readings of the guarded launch's own account over the same days.
+
+**What the passes show [E], TSLA unless said otherwise:**
+
+- **A weekend hedge can be opened and closed.** No quote was refused in any session. A sell costs, against the
+  mark, 2 bps at the median and 33 at the worst for $1,000, 4 and 35 for $10,000, 9 and 39 for $100,000; a buy of
+  $100,000 costs 9 and 40. The $100,000 orders filled in full on every pass on 11 of the 12 markets; NVDA had one
+  weekend pass where one did not fill at all.
+- **The band.** Every weekend pass was priced internally, band radius 500 bps. The mark moved 225 bps (median) and
+  263 bps (worst) away from the last known index. After the reopen 8% of the passes were still internal.
+- **The spread** stayed at 3.9 bps (worst 4.2 over the weekend, 6.6 in the night after).
+- **Funding** as Hawkeye returns it (unit not documented) was level through the weekend and about twice as high in
+  the night after the reopen (24,288 against 48,597 at the median).
+- **The oracles keep writing over the weekend**, about 18 writes a minute for each, but they repeat: at most 13
+  distinct spot values in a two-minute window against 67 after the reopen.
+
+The band holds the weekend mark within 5% of Friday's index, and TSLA opened on Monday about 11% below Friday's
+level: the weekend hedge of the launch account was marked at a small loss on Sunday and returned 1.279 USDC for
+0.566 USDC of margin when it was released at the open (`docs/receipts/rebalance-hedge-3BsRvoXL…`). A hedge's
+result over a weekend is known at the reopen, not from the weekend's mark.
 
 ## Why
 

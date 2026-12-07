@@ -1,0 +1,180 @@
+passes: 50 from Fri 11:29 ET to Mon 00:44 ET; failed to start: 78
+  OPEN             1 passes  (Fri 11:29 to Fri 11:29 ET)
+  EXTENDED-post    1 passes  (Fri 18:30 to Fri 18:30 ET)
+  WEEKEND         36 passes  (Fri 23:43 to Sun 19:55 ET)
+  NIGHT           12 passes  (Sun 20:00 to Mon 00:44 ET)
+
+COST of a $1,000 SELL versus the mark, bps (median/worst)
+market            OPEN   EXTENDED-post         WEEKEND           NIGHT
+AAPL               0/0             3/3            1/17           -1/22
+ANT                6/6           -1/-1            1/55            4/29
+CRCL               2/2           -1/-1            2/44           -0/45
+GOOGL              5/5             9/9            4/25            -1/4
+META               5/5             2/2            3/21             1/4
+MU               -7/-7           10/10           4/110            -1/4
+NVDA             -3/-3           -7/-7            2/58           -3/20
+QQQ                4/4             4/4            3/40            -1/4
+SPCX               7/7             5/5            3/29            -1/5
+SPY              -0/-0             7/7            1/19            -2/2
+TLT                1/1             0/0           16/29           11/20
+TSLA             -2/-2             2/2            2/33            2/10
+
+COST of a $10,000 SELL versus the mark, bps (median/worst)
+market            OPEN   EXTENDED-post         WEEKEND           NIGHT
+AAPL               1/1             6/6            3/18            1/23
+ANT              10/10             3/3            4/59            8/33
+CRCL               5/5             2/2            7/46            2/47
+GOOGL              6/6           10/10            5/27             0/5
+META               7/7             4/4            6/23             3/6
+MU               -8/-8           15/15          10/118            4/15
+NVDA               1/1           -5/-5            3/65            1/22
+QQQ                7/7             6/6            5/44             2/5
+SPCX             14/14             8/8            7/32             1/7
+SPY                2/2             7/7            4/20             0/4
+TLT                3/3             2/2           17/30           12/22
+TSLA               0/0             4/4            4/35            4/13
+
+COST of a $100,000 SELL versus the mark, bps (median/worst)
+market            OPEN   EXTENDED-post         WEEKEND           NIGHT
+AAPL               8/8           12/12            8/24            5/28
+ANT              16/16             5/5           11/67           14/41
+CRCL               9/9             6/6           11/48            6/47
+GOOGL            13/13           16/16           10/32            7/11
+META               9/9             8/8           10/25            7/11
+MU               -0/-0           22/22          17/121           11/28
+NVDA               9/9             1/1           10/67            7/24
+QQQ              12/12           10/10           10/48            6/12
+SPCX             20/20             7/7           13/37            9/18
+SPY                8/8           13/13            8/24             5/9
+TLT              13/13           11/11           27/40           22/32
+TSLA               5/5             9/9            9/39            9/17
+
+COST of a $1,000 BUY versus the mark, bps (median/worst)
+market            OPEN   EXTENDED-post         WEEKEND           NIGHT
+AAPL               2/2             5/5            0/12             3/5
+ANT                4/4             3/3            1/72           -2/18
+CRCL               3/3             8/8           2/144            4/20
+GOOGL            -2/-2           -4/-4           -1/32            3/13
+META               3/3             6/6            0/31            4/15
+MU               21/21           10/10           -3/70            3/15
+NVDA               5/5           12/12           -1/48            5/18
+QQQ                1/1             1/1            2/26            5/11
+SPCX             -7/-7           20/20           0/121            4/10
+SPY                3/3             8/8            1/14             4/7
+TLT                1/1             2/2           14/26           19/30
+TSLA               7/7             2/2            2/33             2/6
+
+COST of a $10,000 BUY versus the mark, bps (median/worst)
+market            OPEN   EXTENDED-post         WEEKEND           NIGHT
+AAPL               3/3             6/6            2/14             5/7
+ANT                8/8             7/7            5/77            2/21
+CRCL               5/5           10/10           3/138            6/26
+GOOGL            -0/-0           -2/-2            0/34            3/14
+META               5/5             8/8            3/33            6/16
+MU               24/24           15/15            3/73            9/19
+NVDA               6/6           14/14            1/52            5/21
+QQQ                3/3             6/6            4/28            8/13
+SPCX             -4/-4           23/23           3/116            7/13
+SPY                3/3           10/10            3/16             6/9
+TLT                3/3             4/4           16/28           21/32
+TSLA               9/9             5/5            5/36             4/9
+
+COST of a $100,000 BUY versus the mark, bps (median/worst)
+market            OPEN   EXTENDED-post         WEEKEND           NIGHT
+AAPL               8/8           12/12            7/19           10/13
+ANT              15/15           18/18           12/85           10/28
+CRCL             10/10           15/15           7/149           12/32
+GOOGL              3/3             3/3            6/39            9/20
+META             13/13           12/12            7/38           10/21
+MU               31/31           22/22           10/83           17/25
+NVDA               9/9           21/21            6/57           13/27
+QQQ                7/7           12/12            8/32           13/17
+SPCX               4/4           28/28           9/130           13/19
+SPY                8/8           18/18            7/20           10/13
+TLT              13/13           14/14           27/38           31/38
+TSLA             18/18             9/9            9/40           10/13
+
+FILLED fraction of the $100k orders, sell and buy (lowest over the passes)
+market            OPEN   EXTENDED-post         WEEKEND           NIGHT
+AAPL              1.00            1.00            1.00            1.00
+ANT               1.00            1.00            1.00            1.00
+CRCL              1.00            1.00            1.00            1.00
+GOOGL             1.00            1.00            1.00            1.00
+META              1.00            1.00            1.00            1.00
+MU                1.00            1.00            1.00            1.00
+NVDA              1.00            1.00            0.00            1.00
+QQQ               1.00            1.00            1.00            1.00
+SPCX              1.00            1.00            1.00            1.00
+SPY               1.00            1.00            1.00            1.00
+TLT               1.00            1.00            1.00            1.00
+TSLA              1.00            1.00            1.00            1.00
+
+QUOTES not accepted, by session and status
+  OPEN           none
+  EXTENDED-post  none
+  WEEKEND        none
+  NIGHT          none
+
+BAND: share of passes priced internally, band radius bps, |mark - last known index| bps (median/worst)
+market            OPEN   EXTENDED-post         WEEKEND           NIGHT
+AAPL          0% 500 -        0% 500 -  100% 500 52/97    8% 500 44/44
+ANT           0% 500 -        0% 500 -  100% 500 62/292      8% 500 3/3
+CRCL         0% 1000 -       0% 1000 -  100% 1000 230/461  8% 1000 214/214
+GOOGL         0% 500 -        0% 500 -  100% 500 195/236  8% 500 175/175
+META          0% 500 -        0% 500 -  100% 500 97/138    8% 500 74/74
+MU            0% 667 -        0% 667 -  100% 667 436/574  8% 667 168/168
+NVDA          0% 500 -        0% 500 -  100% 500 454/498  8% 500 384/384
+QQQ           0% 500 -        0% 500 -  100% 500 150/210  8% 500 110/110
+SPCX          0% 667 -        0% 667 -  100% 667 240/316  8% 667 170/170
+SPY           0% 500 -        0% 500 -  100% 500 91/116    8% 500 74/74
+TLT           0% 500 -        0% 500 -  100% 500 14/22      8% 500 2/2
+TSLA          0% 500 -        0% 500 -  100% 500 225/263  8% 500 188/188
+
+BOOK: spread bps and |mark - index| bps (median/worst)
+AAPL   spread         2.3/2.3       10.1/10.1         1.7/1.7         1.7/1.7
+AAPL   m-i            1.7/1.7         1.7/1.7        0.4/14.7        7.0/10.1
+ANT    spread       10.9/10.9         2.4/2.4        1.6/14.2         2.8/4.0
+ANT    m-i            0.0/0.0         0.8/0.8        8.3/52.5        0.0/10.2
+CRCL   spread         4.7/4.7       35.6/35.6         3.9/8.9         4.3/6.9
+CRCL   m-i            7.7/7.7         0.0/0.0      10.7/137.1        4.1/11.2
+GOOGL  spread         2.1/2.1         5.0/5.0        2.1/14.1         2.1/2.1
+GOOGL  m-i            3.8/3.8         0.0/0.0        2.6/33.4        8.1/13.4
+META   spread         7.4/7.4         7.3/7.3         3.8/4.0         3.9/4.6
+META   m-i            4.2/4.2         1.5/1.5        3.1/20.1         0.0/3.7
+MU     spread         8.2/8.2       19.6/19.6         2.7/4.1         4.2/4.3
+MU     m-i            1.4/1.4         4.2/4.2        5.4/80.8        6.3/11.1
+NVDA   spread         1.4/1.4         4.5/4.5         1.4/1.5         1.5/1.5
+NVDA   m-i            4.3/4.3         1.5/1.5        2.1/36.8        2.9/11.1
+QQQ    spread         0.8/0.8         2.6/2.6         0.3/1.1         0.3/1.1
+QQQ    m-i            3.2/3.2         7.4/7.4        5.5/27.1         5.7/8.0
+SPCX   spread         0.8/0.8       24.6/24.6         4.5/5.2         0.8/0.8
+SPCX   m-i            3.8/3.8         0.8/0.8        6.3/38.8         1.1/4.6
+SPY    spread         1.0/1.0       11.0/11.0         0.3/0.5         0.3/0.3
+SPY    m-i            3.1/3.1       12.8/12.8        2.9/12.8         5.3/7.6
+TLT    spread         2.5/2.5         2.5/2.5       29.8/29.9       29.8/29.9
+TLT    m-i            0.0/0.0         0.0/0.0        5.6/13.7        1.2/11.2
+TSLA   spread         3.9/3.9         3.9/3.9         3.9/4.2         3.9/6.6
+TSLA   m-i            1.0/1.0         0.2/0.2        3.8/30.7         6.1/8.1
+
+FUNDING, Hawkeye's current rate as returned (field current_funding_rate_micro_bps; unit not documented in the SDK), median per session
+market            OPEN   EXTENDED-post         WEEKEND           NIGHT
+AAPL             28776           28881           28826           72380
+ANT              33481           31885          -24046            8023
+CRCL             22582           23133           33564           45622
+GOOGL            34756           35390           34772          158246
+META             31429          -16130           16172           32171
+MU              136967               0               0               0
+NVDA                 0               0               0               0
+QQQ              30372         -169405           22794           22983
+SPCX                 0               0               0               0
+SPY              27342         -165551           13770           27509
+TLT              24798           37239               0           37241
+TSLA             24190           24592           24288           48597
+
+ORACLES (cadence windows): writes per minute per oracle (median/lowest), third-freshest age in slots (worst), distinct spot values seen (max)
+market                OPEN       EXTENDED-post             WEEKEND               NIGHT
+NVDA       18.0/18.0 14 30      17.7/17.7 13 8      18.0/17.8 21 8     18.1/17.9 14 66
+SPY        18.0/18.0 14 60      17.7/17.7 12 5     18.0/17.8 21 11     18.1/17.9 14 72
+TSLA       18.0/18.0 14 50     17.7/17.7 12 17     18.0/17.8 21 13     18.1/17.9 14 67
+
+asset_flags values seen over the whole run: [1, 5]
