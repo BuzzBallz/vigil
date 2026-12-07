@@ -15,14 +15,11 @@ import type { Address, Instruction, MaybeEncodedAccount } from "@solana/kit";
 import {
   HEADER_ONLY_TRADER_LISTS,
   MAINNET_USDC_MINT,
-  PHOENIX_PROGRAM_ID,
   PROGRAM_ID,
   decodeAsset,
   decodeMarginAccount,
-  decodeLenderPosition,
   decodePool,
   decodeViewHealth,
-  deriveAddresses,
   deriveAllowed,
   deriveAssociatedTokenAccount,
   deriveAsset,
@@ -41,7 +38,6 @@ import type {
   DerivedAddresses,
   HealthView,
   LenderAccounts,
-  LenderPosition,
   MarginAccount,
   Pool,
   Session,
@@ -178,14 +174,6 @@ export async function fetchAccountClock(owner: Address): Promise<AccountClock | 
   return { NOW, OPEN, EXTENDED, NIGHT, WEEKEND };
 }
 
-export interface LenderState {
-  readonly pool: Pool;
-  /** Null until the first `lend`. */
-  readonly position: LenderPosition | null;
-  readonly usdcAccountExists: boolean;
-  readonly accounts: LenderAccounts;
-}
-
 /** The accounts `lend` and `redeem` name for `owner`: derivations only, nothing is read. */
 export async function lenderAccounts(
   owner: Address,
@@ -205,25 +193,6 @@ export async function lenderAccounts(
     usdcMint: pool.usdcMint,
     usdcVault: pool.usdcVault,
     lenderUsdc: lenderUsdc.address,
-  };
-}
-
-/** The pool, the owner's lender position and the accounts `lend` and `redeem` need. Null: no pool. */
-export async function fetchLender(owner: Address): Promise<LenderState | null> {
-  const { address: poolAddress, account: pool } = await fetchPool();
-  if (pool === null) {
-    return null;
-  }
-  const accounts = await lenderAccounts(owner, poolAddress, pool);
-  const [lenderPosition, usdcAccount] = await Promise.all([
-    fetchDecoded(accounts.lenderPosition, decodeLenderPosition),
-    fetchEncodedAccount(rpc(), accounts.lenderUsdc),
-  ]);
-  return {
-    pool,
-    position: lenderPosition.account,
-    usdcAccountExists: usdcAccount.exists,
-    accounts,
   };
 }
 
@@ -290,30 +259,4 @@ export async function assembleBorrower(reads: BorrowerReads): Promise<BorrowerSt
     phoenixReady,
     collaterals,
   };
-}
-
-/** What the borrower still has to do. Null: no pool. */
-export async function fetchBorrower(
-  owner: Address,
-  mints: readonly string[],
-): Promise<BorrowerState | null> {
-  const { account: pool } = await fetchPool();
-  if (pool === null) {
-    return null;
-  }
-  const derived = await deriveAddresses(programId, pool.usdcMint, owner);
-  const [{ account: margin }, traders, assets] = await Promise.all([
-    fetchMarginAccount(owner),
-    fetchEncodedAccounts(rpc(), [derived.tradeTrader.address, derived.hedgeTrader.address]),
-    fetchAssets(mints),
-  ]);
-  return assembleBorrower({
-    pool,
-    derived,
-    margin,
-    phoenixReady: traders.every(
-      (trader) => trader.exists && trader.programAddress === PHOENIX_PROGRAM_ID,
-    ),
-    assets,
-  });
 }
