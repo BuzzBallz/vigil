@@ -2385,3 +2385,44 @@ main:has(> .land) {
     grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr);
   }
 }
+
+/* Reading pages (Judge, Risk, Lend, Borrow without demo): panels with small title bars. */
+
+main:has(> h1):not(:has(> .play, > .term, > .land)) {
+  max-width: 80rem;
+}
+
+main:has(> h1):not(:has(> .play, > .term, > .land)) > h1,
+main:has(> h1):not(:has(> .play, > .term, > .land)) > :is(p, .error) {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 72rem) {
+  main:has(> h1):not(:has(> .play, > .term, > .land)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s5);
+    align-content: start;
+  }
+
+  main:has(> h1):not(:has(> .play, > .term, > .land)) > section:has(.table-wrap) {
+    grid-column: 1 / -1;
+  }
+}
+
+main:has(> h1):not(:has(> .play, > .term, > .land)) > section {
+  margin: 0;
+  padding: var(--s4) var(--s5);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+main:has(> h1):not(:has(> .play, > .term, > .land)) > section > h2 {
+  margin: 0 0 var(--s3);
+  font-family: var(--text);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
