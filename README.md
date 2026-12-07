@@ -2,7 +2,7 @@
 
 Vigil is a Solana lending pool that lends USDC against tokenized stocks, with a collateral weight that follows the market clock. Before a period when the stock cannot trade (the night, a weekend, an earnings release), the program hedges the position with a short on the stock's Phoenix perp instead of selling it, and that hedge protects the loan without adding borrowing power.
 
-The program has been on Solana mainnet since 4 December 2026. A guarded launch ran one real position from 4 to 7 December: it was opened, hedged over the weekend, partly liquidated, sold to repay, and closed with no debt left. The sizes were tiny on purpose, and one wallet played every role (see below).
+The program has been on Solana mainnet since 4 December 2026. A guarded launch ran one real position from 4 to 7 December: it was opened, hedged over the weekend, partly liquidated, sold to repay, and left with no position and no debt. The sizes were tiny on purpose, and one wallet played every role (see below).
 
 ## The problem
 
@@ -21,7 +21,7 @@ Every line below has a receipt in `docs/receipts/`, and `docs/launch-facts.md` l
 | Deploy, 4 Dec                          | the bytes on chain equal the local build (`deploy-4fAngP3K…`)                                                                                                                                |
 | Position                               | 12 USDC lent, 0.0262 TSLAx posted as collateral, 4 USDC borrowed into a Phoenix trader account                                                                                               |
 | Hedge opened by the program, Fri 4 Dec | a short on the TSLA perp, 0.565799 USDC of margin (`rebalance-hedge-nrLqsmF5…`)                                                                                                              |
-| Weekend gap                            | TSLA was about 12% under Friday's mark when the cash session opened on Monday                                                                                                                |
+| Weekend gap                            | TSLA was about 10% under Friday's mark when the cash session opened on Monday, and 12.5% under seven minutes later                                                                           |
 | Hedge released, Mon 7 Dec              | 1.279487 USDC came back to the pool, +0.713688 over the weekend; by our estimate about half of the collateral's fall, which is what a 50% hedge floor asks for (`rebalance-hedge-3BsRvoXL…`) |
 | One liquidation by the bot             | repaid 1.2 USDC, seized 0.00338264 TSLAx worth 1.219679: a 1.64% bonus (`liquidate-bot-2FxFC69R…`)                                                                                           |
 | Sell to repay                          | 0.001 TSLAx sold through a live Jupiter route and the debt repaid in the same transaction, 649 bytes (`unwind-5Eg4CcwN…`)                                                                    |
