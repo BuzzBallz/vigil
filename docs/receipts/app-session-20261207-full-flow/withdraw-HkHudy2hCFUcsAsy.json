@@ -1,0 +1,406 @@
+{
+  "arguments": {
+    "amountRaw": "500000",
+    "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+    "token": "TSLAx"
+  },
+  "balancesAfter": [
+    {
+      "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "after": "14657499",
+      "label": "signer SOL"
+    },
+    {
+      "account": "QrYXVnW7c39AryZXTLtWiX6QbYEHLNJPAvD5K8AuUBh",
+      "after": "2519886",
+      "label": "signer token account"
+    },
+    {
+      "account": "5G9M9c4SydyN9SZh1SgZuLiVSHsiaqXfZNDowQMFiJff",
+      "after": "0",
+      "label": "escrow"
+    }
+  ],
+  "cluster": "mainnet-beta",
+  "command": "withdraw",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "outcome": "success",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "programSha256": "fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3",
+  "schema": "vigil.operator-receipt/1",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "simulationBeforeSigning": {
+    "balanceChanges": [
+      {
+        "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+        "after": "14657499",
+        "before": "14662499",
+        "delta": "-5000",
+        "label": "signer SOL",
+        "unit": "SOL"
+      },
+      {
+        "account": "QrYXVnW7c39AryZXTLtWiX6QbYEHLNJPAvD5K8AuUBh",
+        "after": "2519886",
+        "before": "2019886",
+        "delta": "500000",
+        "label": "signer token account",
+        "unit": "raw/10^d"
+      },
+      {
+        "account": "5G9M9c4SydyN9SZh1SgZuLiVSHsiaqXfZNDowQMFiJff",
+        "after": "0",
+        "before": "500000",
+        "delta": "-500000",
+        "label": "escrow",
+        "unit": "raw/10^d"
+      }
+    ],
+    "slot": 478714192,
+    "unitsConsumed": 59511
+  },
+  "state": {
+    "after": {
+      "Phoenix hedge account": {
+        "account": "8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f",
+        "state": {
+          "authority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 477434672,
+          "perpEntries": {
+            "entries": 0,
+            "open": 0
+          },
+          "positionAuthority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "quoteLotCollateral": "0"
+        }
+      },
+      "Phoenix trading account": {
+        "account": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+        "state": {
+          "authority": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 478713423,
+          "perpEntries": {
+            "entries": 0,
+            "open": 0
+          },
+          "positionAuthority": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "quoteLotCollateral": "0"
+        }
+      },
+      "asset": {
+        "account": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+        "state": {
+          "capRaw": "3000000",
+          "corporateActionUntil": 0,
+          "decimals": 8,
+          "guards": {
+            "bandMarginBps": 50,
+            "corporateActionThresholdBps": 100,
+            "deviationLimitBps": 100
+          },
+          "hedge": {
+            "liqBonusBps": 164,
+            "marginBps": [
+              [
+                982,
+                694
+              ],
+              [
+                750,
+                464
+              ],
+              [
+                750,
+                464
+              ],
+              [
+                1829,
+                1352
+              ],
+              [
+                5121,
+                3484
+              ]
+            ],
+            "maxSlippageBps": 100,
+            "rebalanceFeeBps": 0
+          },
+          "lastMultiplier": "1000000000000",
+          "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+          "openTier0": [
+            8602,
+            9147
+          ],
+          "paramsVersion": 4,
+          "perp": {
+            "orderbook": "9ZKCwuQDRYkxoMhwk8aiKfYmUYfymdtnYhprf995JmD2",
+            "perpAssetIndex": 42,
+            "splineCollection": "2QmJ5bTxadZm9o9vGt5PTU6ho9u3yz5d5xCM5VsSuQeH"
+          },
+          "status": {
+            "borrowingFrozen": false,
+            "delisted": false,
+            "depositsPaused": false
+          },
+          "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "totalEscrowedRaw": "0",
+          "weekendHedged": [
+            9299,
+            9505
+          ]
+        }
+      },
+      "margin account": {
+        "account": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+        "state": {
+          "debtShares": "0",
+          "layoutVersion": 5,
+          "linked": true,
+          "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "positions": [],
+          "recovery": "Active",
+          "usdcDefunded": "3009240",
+          "usdcFunded": "4965799"
+        }
+      }
+    },
+    "before": {
+      "Phoenix hedge account": {
+        "account": "8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f",
+        "state": {
+          "authority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 477434672,
+          "perpEntries": {
+            "entries": 0,
+            "open": 0
+          },
+          "positionAuthority": "GpaeVQiYCrP9wGihpFQeigUwMvHVCk6HbbsSJLfhbz8b",
+          "quoteLotCollateral": "0"
+        }
+      },
+      "Phoenix trading account": {
+        "account": "DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH",
+        "state": {
+          "authority": "JD86bPZkF3u68EX5D4Qcf446zHWVpegQ8DE4UUkb8VSS",
+          "capabilityFlags": "0x3e",
+          "hot": false,
+          "lastDepositSlot": 478713423,
+          "perpEntries": {
+            "entries": 0,
+            "open": 0
+          },
+          "positionAuthority": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "quoteLotCollateral": "0"
+        }
+      },
+      "asset": {
+        "account": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+        "state": {
+          "capRaw": "3000000",
+          "corporateActionUntil": 0,
+          "decimals": 8,
+          "guards": {
+            "bandMarginBps": 50,
+            "corporateActionThresholdBps": 100,
+            "deviationLimitBps": 100
+          },
+          "hedge": {
+            "liqBonusBps": 164,
+            "marginBps": [
+              [
+                982,
+                694
+              ],
+              [
+                750,
+                464
+              ],
+              [
+                750,
+                464
+              ],
+              [
+                1829,
+                1352
+              ],
+              [
+                5121,
+                3484
+              ]
+            ],
+            "maxSlippageBps": 100,
+            "rebalanceFeeBps": 0
+          },
+          "lastMultiplier": "1000000000000",
+          "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+          "openTier0": [
+            8602,
+            9147
+          ],
+          "paramsVersion": 4,
+          "perp": {
+            "orderbook": "9ZKCwuQDRYkxoMhwk8aiKfYmUYfymdtnYhprf995JmD2",
+            "perpAssetIndex": 42,
+            "splineCollection": "2QmJ5bTxadZm9o9vGt5PTU6ho9u3yz5d5xCM5VsSuQeH"
+          },
+          "status": {
+            "borrowingFrozen": false,
+            "delisted": false,
+            "depositsPaused": false
+          },
+          "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "totalEscrowedRaw": "500000",
+          "weekendHedged": [
+            9299,
+            9505
+          ]
+        }
+      },
+      "margin account": {
+        "account": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+        "state": {
+          "debtShares": "0",
+          "layoutVersion": 5,
+          "linked": true,
+          "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "positions": [
+            {
+              "amount": "500000",
+              "hedgeFloorBps": 0,
+              "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+              "slot": 0
+            }
+          ],
+          "recovery": "Active",
+          "usdcDefunded": "3009240",
+          "usdcFunded": "4965799"
+        }
+      }
+    }
+  },
+  "transaction": {
+    "accounts": 16,
+    "computeUnitLimit": 80000,
+    "computeUnitsConsumed": 59511,
+    "error": null,
+    "events": [
+      {
+        "data": "M+CFakqtSFJ+x8JBd0rPHf/f7TERLgGHLK8ZJ4udR7qqq8u6NcMiQAfoNYJBH+oUgvCZS4CqUSqXyU8l3yg77Fpno4H8hitKIKEHAAAAAAAAAAAAAAAAAA==",
+        "name": "CollateralWithdrawn"
+      }
+    ],
+    "feeLamports": "5000",
+    "instructions": [
+      {
+        "accounts": [],
+        "dataHex": "0280380100",
+        "name": null,
+        "program": "ComputeBudget111111111111111111111111111111"
+      },
+      {
+        "accounts": [
+          {
+            "label": "owner (owner)",
+            "pubkey": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "label": "pool",
+            "pubkey": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "owner's margin account",
+            "pubkey": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "TSLAx asset",
+            "pubkey": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "TSLAx mint",
+            "pubkey": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "signer's token account",
+            "pubkey": "QrYXVnW7c39AryZXTLtWiX6QbYEHLNJPAvD5K8AuUBh",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "escrow",
+            "pubkey": "5G9M9c4SydyN9SZh1SgZuLiVSHsiaqXfZNDowQMFiJff",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "Token-2022 program",
+            "pubkey": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "Phoenix perp asset map",
+            "pubkey": "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "Phoenix global config",
+            "pubkey": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "Phoenix program",
+            "pubkey": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "calendar",
+            "pubkey": "4MznYgGcjTrLCy1NCwUw9x4wNdeoaUMXneJ4YU4gyeoB",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "owner's Phoenix hedge account",
+            "pubkey": "8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "Hawkeye program",
+            "pubkey": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "dataHex": "7387a86a8bd68a9620a1070000000000",
+        "name": "withdraw_collateral",
+        "program": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+      }
+    ],
+    "lookupTable": null,
+    "signature": "HkHudy2hCFUcsAsyiWZPFL4Pakt6EyHwaeKY28Z49Zdy4YwHzgZpMXp3QsomfgVNqHDDoZ8qp81SksDU4EaeARM",
+    "slot": 478714196,
+    "version": "legacy",
+    "wireBytes": 655,
+    "wireLimit": 1232
+  },
+  "writtenAt": "2026-12-07T20:00:47.129Z"
+}

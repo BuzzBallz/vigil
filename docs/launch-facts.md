@@ -187,24 +187,33 @@ Say these as they are; each has been checked.
 
 ## 8. The state today, for the app [E]
 
-Read on 7 Dec at 20:30 Paris, after the session of section 9:
+Read on 7 Dec at 20:14 UTC, after the two sessions of section 9 (the pool, the margin account and
+the trader accounts as the operator tool's last receipts of the second session recorded them, at
+20:00:40 to 20:00:50; the vault, the allowlist entry and the wallet read again at 20:14):
 
-- pool: no shares, no debt, 0.000254 in the vault (0.000251 of it is the reserve), risk parameters
+- pool: no shares, no debt, 0.000255 in the vault (0.000251 of it is the reserve), risk parameters
   **version 4**,
   hash `f83edbee6c19bac57a4ec9c4c258b70bb1bd1b73de8136440ee09caba5230d1c`;
 - margin account: still open and linked, no position, no debt; both Phoenix trader accounts empty,
   no perp entry;
 - allowlist: empty; lookup table `Ai4j6EfF…`: closed, so any saved configuration that names it
   must drop it;
-- wallet: 14.868153 USDC, 0.02519886 TSLAx, 0.016708034 SOL.
+- wallet: 14.867764 USDC, 0.02519886 TSLAx, 0.015673579 SOL.
 
 A page that reads mainnet shows an empty protocol. To show the launch, show the receipts.
 
 ## 9. After the exit: a browser wallet signed in the app [E]
 
 On the evening of 7 Dec, after the exit, the owner ran the app locally against mainnet, without demo
-data, and signed from a browser wallet (Phantom) for the first time. Four transactions; their
-receipts are in `docs/receipts/app-session-20261207/` and are not counted in the 34 of section 3.
+data, and signed from a browser wallet (Phantom), in two sessions. Across both, the browser wallet
+signed ten transactions: first a lend and a redeem of 1 USDC; then a lend, a deposit of 0.005 TSLAx,
+a borrow of 0.4 USDC into the trading account, a buy and a reduce-only sell of 0.001 TSLA on the
+Phoenix perp, a repay from the wallet, a withdrawal from the trading account and a redeem. None of
+these receipts is counted in the 34 of section 3.
+
+### First session: the Lend panel
+
+Four transactions; their receipts are in `docs/receipts/app-session-20261207/`.
 
 | Time (UTC) | Step | Sent by | Signature |
 |---|---|---|---|
@@ -217,11 +226,56 @@ receipts are in `docs/receipts/app-session-20261207/` and are not counted in the
   a browser wallet signs and sends it. The redeem ran with nobody on the allowlist: the program does
   not gate redeeming.
 - **What it does not show.** A second user: it is the launch wallet, which is also the admin. The
-  borrower panels (deposit, borrow, repay, withdraw, trade, sell to repay): none was signed from a
-  browser wallet.
+  borrower panels: none was signed in this session (the second session signed most of them).
 - **Cost.** 170,000 lamports of fees (two of 5,000 and two of 80,000: the wallet added a priority
   fee, the app sets none) and one atom of USDC kept by the pool's rounding.
 - **Found on the day.** After the lend the panel read the chain before the confirmation and still
   showed 0 shares, so the redeem could not be typed without a reload. Fixed in commit `acc3cac`: the
   panels wait for the confirmation before they read again. The two app receipts were written from
   chain data after the fact: the app writes none.
+
+### Second session: the borrower's pages
+
+From 19:56:28 to 20:00:50, with the app built from `main` at `3606a99`. Twelve transactions, all
+accepted; eight were signed in the browser wallet. Their receipts are in
+`docs/receipts/app-session-20261207-full-flow/`; the eight app receipts were written from chain
+data after the fact.
+
+| Time (UTC) | Step | Sent by | Signature |
+|---|---|---|---|
+| 19:56:28 | allow the wallet | operator tool | `4LKqwthu…` |
+| 19:57:17 | lend 1 USDC | browser wallet, through the app's Lend panel | `5ULSCJ3g…` |
+| 19:57:34 | deposit 0.005 TSLAx as collateral | browser wallet, through the app's Borrow page | `29EuNDT9…` |
+| 19:58:00 | borrow 0.4 USDC into the trading account | browser wallet, through the app's Borrow page | `2GWyFHmY…` |
+| 19:58:39 | Phoenix market order: buy 0.001 TSLA on the perp | browser wallet, through the app's trade ticket, as the trading account's delegate | `2MXVM2KH…` |
+| 19:59:07 | Phoenix market order: sell 0.001 TSLA, reduce only (closes the position) | browser wallet, through the app's trade ticket, as the trading account's delegate | `3itd95BG…` |
+| 19:59:51 | repay from the wallet: 0.5 typed, the program capped it at the debt and took 0.400001 | browser wallet, through the app's Borrow page | `2fn4h4Wb…` |
+| 20:00:11 | withdraw 0.39 USDC from the trading account | browser wallet, through the app's Borrow page | `Pbeytpqx…` |
+| 20:00:27 | redeem every share, 1.000000 USDC back | browser wallet, through the app's Lend panel | `4RxJaW96…` |
+| 20:00:40 | withdraw the rest of the trading account's cash, 0.009612 | operator tool (`withdraw-cash all`) | `2mqQC4L9…` |
+| 20:00:46 | withdraw the 0.005 TSLAx of collateral | operator tool: the app has no button for it | `HkHudy2h…` |
+| 20:00:50 | revoke the wallet | operator tool | `5ssDgTPX…` |
+
+- **What it shows.** The deployed program accepts the borrower's transactions as the app builds
+  them, signed and sent by a browser wallet: a deposit, a borrow into the Phoenix trading account,
+  a repay from the wallet (capped by the program at the debt) and a withdrawal from the trading
+  account. The trade ticket places Phoenix market orders that the wallet signs directly as the
+  trading account's delegate; those two transactions hold no Vigil instruction. The position the
+  buy opened was closed by the reduce-only sell, and every amount came back: nothing lent, borrowed
+  or escrowed, no perp position, nobody on the allowlist.
+- **What it does not show.** A second user: it is the launch wallet, which is also the admin. The
+  deployed site: the app was a local build. Not signed from a browser wallet in either session:
+  opening and linking the margin account (it existed already), repay from the trading account, and
+  sell to repay (it cannot run since the lookup table was closed at the exit). The app has no button
+  to withdraw collateral, so the operator tool withdrew the 0.005 TSLAx and the last 0.009612 of
+  trading cash; the allow and the revoke were the operator tool's.
+- **Cost.** 1,034,455 lamports of fees: four of 5,000 (operator tool), three of 80,000 (lend,
+  deposit, redeem), four of 155,000 and one of 154,455 (borrow, the two orders, repay, withdrawal).
+  The app sets no compute budget on the lend, deposit and redeem, and only a compute-unit limit of
+  400,000 on the borrower's cash panel and the trade ticket; the unit price (375,000 micro-lamports,
+  373,637 on the withdrawal) was added by the wallet, so the priority fee above 5,000 lamports is the
+  wallet's. USDC: 0.000389 lost net, 0.000388 of it on the Phoenix round trip (0.4 went into the
+  trading account, 0.399612 came out) and one atom of interest on the debt. The allowlist entry's
+  rent (1,021,080 lamports) was locked by the allow and came back at the revoke.
+- **Found on the day.** The borrower page shows no debt, trading cash, health or perp position, and
+  each panel is replaced by a "Reading your account…" line at every refresh.
