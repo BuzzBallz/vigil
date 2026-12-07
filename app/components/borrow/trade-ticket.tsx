@@ -1,25 +1,16 @@
 "use client";
 
-import {
-  HEADER_ONLY_TRADER_LISTS,
-  limitTicks,
-  microUsdPerShare,
-  parseTokenAmount,
-  placeMarketOrderInstruction,
-  setComputeUnitLimit,
-} from "@vigil/client";
+import { microUsdPerShare } from "@vigil/client";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
+import { TOLERANCE_BPS, orderInstructions } from "../../lib/borrow-actions.ts";
 import type { BorrowerState, Collateral } from "../../lib/chain.ts";
 import { formatUsd } from "../../lib/format.ts";
 import { sendInstructions, waitForConfirmation } from "../../lib/send.ts";
 import { tokenOf } from "../../lib/tokens.ts";
 import { fetchPerpMarket } from "../../lib/trade.ts";
 import { useConnection } from "../wallet.tsx";
-
-const TOLERANCE_BPS = 100;
-const ORDER_UNITS = 400_000;
 
 export function TradeTicket({
   state,
@@ -41,27 +32,15 @@ export function TradeTicket({
 
   const place = async (collateral: Collateral): Promise<void> => {
     const market = await fetchPerpMarket(pool.perpAssetMap, collateral.asset.perp.perpAssetIndex);
-    const lots = parseTokenAmount(size, market.baseLotDecimals);
-    if (lots === null || lots === 0n) {
-      throw new Error(`the size has at most ${String(market.baseLotDecimals)} decimals`);
-    }
-    const limit = limitTicks(market.markTicks, side, TOLERANCE_BPS);
-    const price = formatUsd(microUsdPerShare(market, limit));
+    const order = orderInstructions(state, collateral, market, { side, size, reduceOnly });
+    const price = formatUsd(microUsdPerShare(market, order.limitTicks));
     setStatus(`${side} ${size} ${market.symbol}, limit ${price}. Waiting for the wallet…`);
-    const signature = await sendInstructions(connection.wallet, connection.account, derived.owner, [
-      setComputeUnitLimit(ORDER_UNITS),
-      placeMarketOrderInstruction(
-        {
-          signer: derived.owner,
-          traderAccount: margin.tradeTrader,
-          perpAssetMap: pool.perpAssetMap,
-          orderbook: collateral.asset.perp.orderbook,
-          splineCollection: collateral.asset.perp.splineCollection,
-        },
-        { side, lots, limitTicks: limit, reduceOnly },
-        HEADER_ONLY_TRADER_LISTS,
-      ),
-    ]);
+    const signature = await sendInstructions(
+      connection.wallet,
+      connection.account,
+      derived.owner,
+      order.instructions,
+    );
     setStatus(`Sent: ${signature}. Waiting for confirmation…`);
     await waitForConfirmation(signature);
     setStatus(`Confirmed: ${signature}`);

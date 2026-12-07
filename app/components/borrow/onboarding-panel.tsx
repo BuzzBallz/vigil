@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  depositCollateralInstruction,
-  linkPhoenixInstruction,
-  openMarginAccountInstruction,
-  parseTokenAmount,
-} from "@vigil/client";
+import { parseTokenAmount } from "@vigil/client";
 import type { Instruction } from "@solana/kit";
 import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
@@ -13,6 +8,11 @@ import type { ReactNode } from "react";
 import { CashPanel } from "./cash-panel.tsx";
 import { SellToRepayForm } from "./sell-to-repay.tsx";
 import { TradeTicket } from "./trade-ticket.tsx";
+import {
+  depositInstructions,
+  linkPhoenixInstructions,
+  openAccountInstructions,
+} from "../../lib/borrow-actions.ts";
 import { fetchBorrower } from "../../lib/chain.ts";
 import { formatTokens, shortAddress } from "../../lib/format.ts";
 import { sendInstructions, waitForConfirmation } from "../../lib/send.ts";
@@ -48,12 +48,15 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
     setVersion((current) => current + 1);
   };
 
-  const send = async (instruction: Instruction): Promise<void> => {
+  const send = async (instructions: readonly Instruction[]): Promise<void> => {
     setStatus("Waiting for the wallet…");
     try {
-      const signature = await sendInstructions(connection.wallet, connection.account, owner, [
-        instruction,
-      ]);
+      const signature = await sendInstructions(
+        connection.wallet,
+        connection.account,
+        owner,
+        instructions,
+      );
       // The figures are read again only once the cluster confirms: read at once, they are the old ones.
       setStatus(`Sent: ${signature}. Waiting for confirmation…`);
       await waitForConfirmation(signature);
@@ -77,18 +80,7 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
             <button
               type="button"
               onClick={() => {
-                void send(
-                  openMarginAccountInstruction({
-                    owner,
-                    pool: derived.pool.address,
-                    marginAccount: derived.marginAccount.address,
-                    tradeAuthority: derived.tradeAuthority.address,
-                    hedgeAuthority: derived.hedgeAuthority.address,
-                    phusdMint: state.pool.phusdMint,
-                    tradePhusd: state.tradePhusd,
-                    allowed: state.allowed,
-                  }),
-                );
+                void send(openAccountInstructions(state));
               }}
             >
               Open
@@ -110,17 +102,7 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
               type="button"
               disabled={margin === null || !state.phoenixReady}
               onClick={() => {
-                void send(
-                  linkPhoenixInstruction({
-                    owner,
-                    pool: derived.pool.address,
-                    marginAccount: derived.marginAccount.address,
-                    tradeAuthority: derived.tradeAuthority.address,
-                    hedgeAuthority: derived.hedgeAuthority.address,
-                    tradeTrader: derived.tradeTrader.address,
-                    hedgeTrader: derived.hedgeTrader.address,
-                  }),
-                );
+                void send(linkPhoenixInstructions(state));
               }}
             >
               Link
@@ -140,22 +122,7 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
               setStatus("Choose a token and an amount above zero.");
               return;
             }
-            void send(
-              depositCollateralInstruction(
-                {
-                  owner,
-                  pool: derived.pool.address,
-                  marginAccount: derived.marginAccount.address,
-                  allowed: state.allowed,
-                  asset: collateral.assetAddress,
-                  mint: collateral.asset.mint,
-                  source: collateral.source,
-                  escrow: collateral.escrow,
-                  tokenProgram: collateral.asset.tokenProgram,
-                },
-                raw,
-              ),
-            );
+            void send(depositInstructions(state, collateral, raw));
           }}
         >
           <select
