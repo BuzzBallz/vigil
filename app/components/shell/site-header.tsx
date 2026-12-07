@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { WalletButton } from "../wallet.tsx";
 
 const PAGES = [
-  ["/", "Clock"],
+  ["/app", "Clock"],
   ["/judge", "Judge mode"],
   ["/borrow", "Borrow"],
   ["/risk", "Risk"],
@@ -16,6 +16,33 @@ const PAGES = [
 
 export function SiteHeader(): ReactNode {
   const path = usePathname();
+  if (path === "/") {
+    return (
+      <header className="site-header">
+        <div className="bar landing-bar">
+          <Link href="/" className="logo" aria-label="Vigil, home">
+            <img
+              className="on-cream"
+              src="/brand/vigil-lockup-ink.svg"
+              alt=""
+              width={104}
+              height={38}
+            />
+            <img
+              className="on-ink"
+              src="/brand/vigil-lockup-cream.svg"
+              alt=""
+              width={104}
+              height={38}
+            />
+          </Link>
+          <Link href="/app" className="button open-app">
+            Open app
+          </Link>
+        </div>
+      </header>
+    );
+  }
   return (
     <header className="site-header">
       <div className="bar">
