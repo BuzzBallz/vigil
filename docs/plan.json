@@ -228,7 +228,7 @@
     "lane": "A",
     "gate": "G8",
     "built": [
-      {"manual":"basis and funding extended through the weekend of 5 to 7 Dec","done":false}
+      {"manual":"basis and funding extended through the weekend of 5 to 7 Dec","done":true}
     ],
     "proven": [
       {"glob":"evidence/weekend-*/**","min":1}
