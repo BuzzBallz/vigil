@@ -30,10 +30,12 @@
   "notes": [
     "The 9 failed ticks (RPC error -32004, block not available) all precede the restart at 23:38:06Z; none follows it. The fix is PR 16.",
     "The liquidation probe answered 6112 (LiquidationOutsideOpen) every tick: the market was closed, so health was not established. That is the expected answer, not a failure.",
-    "6096 (NothingToRebalance) is the expected answer of rebalance_hedge when the hedge is at its target (145 ticks)."
+    "6096 (NothingToRebalance) is the expected answer of rebalance_hedge when the hedge is at its target (145 ticks).",
+    "Gaps over 5 minutes between ticks, all on 4 Dec before the restart: 10 min at 21:51, 20 min at 22:36, 20 min at 22:56, 15 min at 23:16 UTC (the failed ticks). None after 23:38:06Z."
   ],
   "unproven": [
     "Nothing was sent: no simulation here is a landed transaction.",
     "Simulations ran against the public RPC at each tick's slot; the market was closed for most of the run, so behaviour in the cash session is not shown."
-  ]
+  ],
+  "secretCheck": "the journal and this file were scanned for URLs, keys, tokens and keypair paths: none (the caller and program addresses are public)"
 }
