@@ -2286,3 +2286,12 @@ main:has(> .land) {
   text-align: right;
   white-space: nowrap;
 }
+
+.receipt-text {
+  overflow-x: auto;
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  font: 0.8125rem/1.5 var(--figures);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

@@ -11,7 +11,6 @@ import { fetchPool } from "../../lib/chain.ts";
 import { loadClock } from "../../lib/clock.ts";
 import { DEMO } from "../../lib/demo.ts";
 import { formatBps, formatUsd, shortAddress } from "../../lib/format.ts";
-import { repoFile } from "../../lib/repo.ts";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Lend" };
@@ -85,7 +84,7 @@ export default async function Lend(): Promise<ReactNode> {
           <li>Not audited. Interest has only run on mainnet at tiny sizes.</li>
         </ul>
         <p>
-          <a href={repoFile("docs/pool.md")}>Lender pool receipt</a>
+          <a href={"/receipts/pool"}>Lender pool receipt</a>
         </p>
       </section>
     </>

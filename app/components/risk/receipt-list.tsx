@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
 import type { Receipt } from "../../lib/receipts.ts";
-import { repoFile } from "../../lib/repo.ts";
 
 const SHOWN = 3;
 
@@ -59,7 +58,9 @@ export function ReceiptList({ receipts }: { readonly receipts: readonly Receipt[
         <Claims heading="Not proven" items={receipt.unproven} none="No list in this receipt." />
       </div>
       <p>
-        <a href={repoFile(receipt.file)}>Read the full receipt</a>
+        <a href={`/receipts/${receipt.file.replace(/^docs\/|\.md$/g, "")}`}>
+          Read the full receipt
+        </a>
       </p>
     </details>
   ));
