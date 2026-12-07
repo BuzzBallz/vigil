@@ -3340,3 +3340,34 @@ tr[data-state="failed"] .desk-why {
     order: 1;
   }
 }
+
+/* Lend: the pool's figures, the wallet's position and the session's activity, read in place. */
+
+.lend-pool .desk-strip {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.lend-ticket .desk-strip {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: var(--s4);
+}
+
+.lend-ticket .desk-form {
+  padding-top: var(--s4);
+}
+
+.lend-pool .desk-refresh {
+  margin-left: var(--s3);
+}
+
+@media (min-width: 72rem) {
+  main > .lend-pool {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 40rem) {
+  .lend-pool .desk-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
