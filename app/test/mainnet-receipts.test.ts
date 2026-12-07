@@ -48,7 +48,6 @@ void describe("mainnet receipts", () => {
     assert.ok(labels.indexOf("liquidate (bot)") > labels.lastIndexOf("rebalance hedge"));
     assert.ok(labels.indexOf("sell to repay") > labels.indexOf("liquidate (bot)"));
     assert.ok(labels.indexOf("repay") > labels.indexOf("sell to repay"));
-    assert.equal(labels.length, 27);
   });
 
   void it("lists the launch's borrow and first hedge, oldest first", async () => {

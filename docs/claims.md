@@ -30,12 +30,13 @@ Every claim the README, the pitch and the technical video make, with what backs 
 | 24 | Every step of the launch has a receipt with public chain data only: 34 receipts, of which the 24 written by the operator tool hold the simulation before signing and the state before and after | `docs/receipts/`; LF 3 | mainnet |
 | 25 | The weight comes from five terms (the move while nothing can be done, the cost of the exit, the basis, the liquidation bonus, a model margin), and the margin is policy, not a measurement | `paper/vigil-paper.pdf`, `docs/risk-calibration.md` | stated |
 | 26 | The liquidator bot's profit line is an estimate: it sold nothing, and its fee uses a SOL price set by hand | LF 6.7 | stated |
+| 27 | After the exit, a browser wallet signed a lend and a redeem of 1 USDC through the app's Lend panel, the app run locally against mainnet | `docs/receipts/app-session-20261207/`; LF 9 | mainnet |
 
 ## Claims this project does not make
 
 - That the system is safe at size: the launch held about $11 of collateral.
 - That an independent liquidator, or a second user, has used it.
 - That an account went under on its own: the one liquidation was staged.
-- That the app's wallet panels were signed from a browser wallet against the launch account.
+- That the app's borrower panels (deposit, borrow, repay, withdraw, trade, sell to repay) were signed from a browser wallet: only a lend and a redeem were.
 - That the keeper sends transactions.
 - Any yield, user count or audit.

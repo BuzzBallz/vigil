@@ -10,6 +10,6 @@ The text to paste. The fields the form asks for may differ; the sentences do not
 
 **What we proved on mainnet** (4 to 7 December 2026, tiny sizes, receipts for every step): the deploy, a lend, a deposit and a borrow; a short opened by the program on Friday and closed on Monday after TSLA opened about ten percent lower, and twelve and a half percent seven minutes later; one liquidation by the bot; one sell to repay through a live Jupiter route; and the exit.
 
-**What we did not prove**: one wallet played every role; the liquidation was staged; every hedge was sent by hand and the keeper has never sent a transaction; the app's wallet panels were not signed from a browser wallet against the launch account.
+**What we did not prove**: one wallet played every role; the liquidation was staged; every hedge was sent by hand and the keeper has never sent a transaction; in the app, a browser wallet signed a lend and a redeem of 1 USDC after the exit, and the borrower panels were not signed from a browser wallet.
 
 **Links**: repository (public from the day of submission), `docs/launch-facts.md`, `docs/claims.md`, pitch video, technical video, working paper `paper/vigil-paper.pdf`. Check each from a logged-out browser before submitting.

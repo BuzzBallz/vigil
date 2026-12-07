@@ -187,14 +187,41 @@ Say these as they are; each has been checked.
 
 ## 8. The state today, for the app [E]
 
-Read on 7 Dec after the last transaction:
+Read on 7 Dec at 20:30 Paris, after the session of section 9:
 
-- pool: no shares, no debt, 0.000253 in the vault (the reserve), risk parameters **version 4**,
+- pool: no shares, no debt, 0.000254 in the vault (0.000251 of it is the reserve), risk parameters
+  **version 4**,
   hash `f83edbee6c19bac57a4ec9c4c258b70bb1bd1b73de8136440ee09caba5230d1c`;
 - margin account: still open and linked, no position, no debt; both Phoenix trader accounts empty,
   no perp entry;
 - allowlist: empty; lookup table `Ai4j6EfF…`: closed, so any saved configuration that names it
   must drop it;
-- wallet: 14.868154 USDC, 0.02519886 TSLAx, 0.016878034 SOL.
+- wallet: 14.868153 USDC, 0.02519886 TSLAx, 0.016708034 SOL.
 
 A page that reads mainnet shows an empty protocol. To show the launch, show the receipts.
+
+## 9. After the exit: a browser wallet signed in the app [E]
+
+On the evening of 7 Dec, after the exit, the owner ran the app locally against mainnet, without demo
+data, and signed from a browser wallet (Phantom) for the first time. Four transactions; their
+receipts are in `docs/receipts/app-session-20261207/` and are not counted in the 34 of section 3.
+
+| Time (UTC) | Step | Sent by | Signature |
+|---|---|---|---|
+| 19:07:55 | allow the wallet | operator tool | `4rxHWyM3…` |
+| 19:08:24 | lend 1 USDC | browser wallet, through the app's Lend panel | `3iXiYGfV…` |
+| 19:08:40 | revoke the wallet | operator tool | `26y3RD3y…` |
+| 19:24:36 | redeem every share, 0.999999 USDC back | browser wallet, through the app's Lend panel | `55TG2Fvk…` |
+
+- **What it shows.** The app builds a transaction the deployed program accepts and simulates it, and
+  a browser wallet signs and sends it. The redeem ran with nobody on the allowlist: the program does
+  not gate redeeming.
+- **What it does not show.** A second user: it is the launch wallet, which is also the admin. The
+  borrower panels (deposit, borrow, repay, withdraw, trade, sell to repay): none was signed from a
+  browser wallet.
+- **Cost.** 170,000 lamports of fees (two of 5,000 and two of 80,000: the wallet added a priority
+  fee, the app sets none) and one atom of USDC kept by the pool's rounding.
+- **Found on the day.** After the lend the panel read the chain before the confirmation and still
+  showed 0 shares, so the redeem could not be typed without a reload. Fixed in commit `acc3cac`: the
+  panels wait for the confirmation before they read again. The two app receipts were written from
+  chain data after the fact: the app writes none.

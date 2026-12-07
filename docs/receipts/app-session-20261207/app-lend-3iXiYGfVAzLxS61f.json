@@ -1,0 +1,46 @@
+{
+  "schema": "vigil.app-session-receipt/1",
+  "writtenAt": "2026-12-07T19:26:55Z",
+  "writtenFrom": "getTransaction and getSignatureStatuses on the public mainnet RPC, after the fact: the app writes no receipt",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "kind": "lend",
+  "sentBy": "a browser wallet (Phantom) through the app's Lend panel, the app run locally against mainnet without demo data",
+  "appBuild": "main at d0178f6",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "feePayer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "transaction": {
+    "signature": "3iXiYGfVAzLxS61fUfK8c8ZrreYepzoYt4SbECH4DzGCvp9J8mARotTvVUwNVmrStrUjknZLRwFtDtjPQcRWMhUU",
+    "slot": 478699498,
+    "blockTime": "2026-12-07T19:08:24Z",
+    "confirmationStatus": "finalized",
+    "error": null,
+    "version": 0,
+    "feeLamports": 80000,
+    "computeUnitsConsumed": 39748,
+    "topLevelPrograms": [
+      "ComputeBudget111111111111111111111111111111",
+      "ComputeBudget111111111111111111111111111111",
+      "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+    ],
+    "programInstructions": [
+      "Lend"
+    ]
+  },
+  "wallet": {
+    "lamports": {
+      "before": 15851954,
+      "after": 15771954
+    },
+    "usdcAtoms": {
+      "before": 14868154,
+      "after": 13868154
+    }
+  },
+  "explorer": "https://solscan.io/tx/3iXiYGfVAzLxS61fUfK8c8ZrreYepzoYt4SbECH4DzGCvp9J8mARotTvVUwNVmrStrUjknZLRwFtDtjPQcRWMhUU",
+  "unproven": [
+    "The wallet is the launch wallet, which is also the pool's admin: this is not a second user.",
+    "Only the Lend panel was signed from a browser wallet. Deposit, borrow, repay, withdraw, trade and sell to repay were not.",
+    "The fee above 5,000 lamports is a priority fee the wallet added; the app sets none."
+  ]
+}

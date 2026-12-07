@@ -91,3 +91,6 @@ cargo run -p vigil-cli -- status
 
 compares the pool and the signer's accounts with `state.after`. The signature opens in any block
 explorer; its instructions, signer and events must be the receipt's.
+
+`app-session-20261207/` holds four more receipts, from the evening after the exit: a lend and a redeem
+signed from a browser wallet through the app. They are not among the 34; see its own README.
