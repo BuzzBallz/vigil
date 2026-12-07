@@ -2661,3 +2661,682 @@ select,
   color: var(--fg);
   font-size: 0.8125rem;
 }
+
+/* Desk: the Borrow terminal. The account in one strip, positions and activity beside the ticket. */
+
+.term.desk {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+  grid-template-areas: "bar" "account" "positions" "ticket" "activity";
+}
+
+.term.desk[data-banner] {
+  grid-template-areas: "banner" "bar" "account" "positions" "ticket" "activity";
+}
+
+.desk-banner {
+  grid-area: banner;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  padding-block: var(--s2);
+  font-size: 0.8125rem;
+}
+
+.desk-banner p {
+  margin: 0;
+}
+
+.desk-banner-note {
+  color: var(--muted);
+}
+
+.desk-banner button {
+  margin-left: auto;
+}
+
+.desk-account {
+  grid-area: account;
+}
+
+.desk-positions {
+  grid-area: positions;
+  display: flex;
+  flex-direction: column;
+}
+
+.desk-activity {
+  grid-area: activity;
+  display: flex;
+  flex-direction: column;
+}
+
+.desk-ticket {
+  grid-area: ticket;
+  gap: var(--s3);
+}
+
+.desk-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s4);
+  margin-bottom: var(--s2);
+}
+
+.desk-head .t-title {
+  margin: 0;
+}
+
+.desk-second {
+  margin-top: var(--s4);
+}
+
+.desk-stamp,
+.desk-total,
+.desk-foot {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.desk-total strong {
+  margin-left: var(--s1);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.desk-foot {
+  margin-top: var(--s2);
+}
+
+/* The bar: what is traded, the session, and when the marks on screen were read. */
+
+.desk-bar .market-item {
+  min-width: 0;
+}
+
+.desk-bar .roll {
+  white-space: nowrap;
+}
+
+.desk-wide {
+  display: none;
+}
+
+/* A token's ticker keeps its own case inside a capitalised label: TSLAx, not TSLAX. */
+.desk-asis {
+  text-transform: none;
+}
+
+.desk-read {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-left: auto;
+}
+
+/* As wide as its longest wording: the stamp never pushes the bar when it changes. */
+.desk-read [role="status"] {
+  min-width: 11.5rem;
+}
+
+.desk-pulse {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--lamp);
+  border-radius: 50%;
+  background: var(--lamp);
+}
+
+.desk-read[data-state="stale"] .desk-pulse {
+  background: transparent;
+}
+
+.desk-refresh {
+  padding: 2px var(--s3);
+  border-color: var(--line);
+  font-family: var(--text);
+  font-size: 0.75rem;
+  color: var(--fg);
+}
+
+.skeleton {
+  display: inline-block;
+  height: 0.85em;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fg) 13%, var(--bg));
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .desk-read[data-state="busy"] .desk-pulse,
+  .skeleton {
+    animation: desk-beat 700ms ease-in-out infinite alternate;
+  }
+
+  .desk-strip .desk-value,
+  .desk-table td {
+    transition: opacity 140ms ease;
+  }
+}
+
+/* With less motion asked for, a read in progress is a dimmed lamp, not a beat. */
+@media (prefers-reduced-motion: reduce) {
+  .desk-read[data-state="busy"] .desk-pulse {
+    opacity: 0.4;
+  }
+}
+
+@keyframes desk-beat {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.35;
+  }
+}
+
+/* Read again after a step: the last figures stay where they are, dimmed until the new ones land. */
+[data-updating] :is(.desk-value, td.figures) {
+  opacity: 0.5;
+}
+
+/* The account strip: six figures that never leave the screen. */
+
+.desk-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--s3) 0;
+  margin: 0;
+}
+
+.desk-cell {
+  min-width: 0;
+  padding: 0 var(--s4);
+  border-left: 1px solid var(--line);
+}
+
+.desk-cell:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.desk-cell dt {
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.desk-value {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 1.6875rem;
+  font-size: 1.125rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.desk-then {
+  color: var(--muted);
+}
+
+/* Two lines kept, whatever the note says: the panels under the strip do not move. */
+.desk-note {
+  min-height: 2.7em;
+  font-family: var(--text);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow-wrap: normal;
+}
+
+.desk-cell[data-tone="warn"] {
+  box-shadow: inset 0 2px 0 var(--fg);
+}
+
+.desk-cell[data-tone="warn"] :is(.desk-value, .desk-note) {
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.desk-gauge {
+  flex: 1;
+  max-width: 5rem;
+  height: 4px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--line);
+}
+
+/* Positions, collateral and activity: flat rows, figures to the right. */
+
+.desk-table {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.desk-table table {
+  display: table;
+  width: 100%;
+}
+
+.desk-table :is(th, td) {
+  padding: var(--s2) var(--s4) var(--s2) 0;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.desk-table .num {
+  padding: var(--s2) 0 var(--s2) var(--s4);
+  text-align: right;
+}
+
+.desk-table tbody th {
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.desk-table td.desk-empty,
+.desk-table td.desk-unread {
+  white-space: normal;
+  font-family: var(--text);
+  color: var(--muted);
+}
+
+.desk-table td.desk-empty {
+  height: 3.5rem;
+  max-width: 44rem;
+  vertical-align: middle;
+  border-bottom: 0;
+  line-height: 1.45;
+}
+
+.desk-side {
+  display: inline-block;
+  min-width: 3.25rem;
+  padding: 0 var(--s2);
+  border: 1px solid var(--fg);
+  border-radius: 3px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.desk-side[data-side="long"] {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.desk-pct {
+  color: var(--muted);
+}
+
+/* One palette: a gain and a loss are told apart by their sign and an arrow, not by a colour. */
+[data-sign="up"]::before {
+  content: "\25B2\00A0";
+  font-size: 0.6em;
+  vertical-align: 0.15em;
+}
+
+[data-sign="down"]::before {
+  content: "\25BC\00A0";
+  font-size: 0.6em;
+  vertical-align: 0.15em;
+}
+
+.desk-activity-table td:nth-child(4) {
+  width: 46%;
+  white-space: normal;
+}
+
+.desk-state {
+  display: inline-block;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.desk-state[data-state="confirmed"] {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.desk-state[data-state="failed"] {
+  border-color: var(--fg);
+}
+
+.desk-state:is([data-state="preparing"], [data-state="wallet"], [data-state="sent"]) {
+  border-style: dashed;
+  border-color: var(--fg);
+}
+
+.desk-why {
+  font-family: var(--text);
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+tr[data-state="failed"] .desk-why {
+  color: var(--fg);
+}
+
+/* A signature is 88 characters: its two ends, on one line, whatever the column gets. */
+.desk-tx {
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The ticket: one step per tab, and the reason written under a button that is off. */
+
+.desk-setup {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  list-style: none;
+  counter-reset: step;
+  font-size: 0.8125rem;
+}
+
+.desk-setup li {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--s2);
+  counter-increment: step;
+}
+
+.desk-setup li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1px solid var(--fg);
+  border-radius: 50%;
+  font-family: var(--figures);
+  font-size: 0.6875rem;
+}
+
+.desk-setup li[data-done]::before {
+  content: "\2713";
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.desk-setup-value {
+  font-family: var(--figures);
+  color: var(--muted);
+}
+
+.desk-setup button {
+  padding: 2px var(--s4);
+  font-size: 0.8125rem;
+}
+
+.desk-setup-why {
+  grid-column: 2 / -1;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.desk-tabs [role="tablist"] {
+  gap: 0;
+}
+
+.desk-tabs [role="tab"] {
+  flex: 1 1 auto;
+  padding: var(--s2) var(--s2);
+  white-space: nowrap;
+}
+
+.desk-form form {
+  display: grid;
+  gap: var(--s3);
+}
+
+.desk-form form > * {
+  margin: 0;
+}
+
+.desk-lead {
+  min-height: 2.9em;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.term .desk-segments {
+  display: flex;
+}
+
+.desk-segments button {
+  flex: 1;
+  font-family: var(--text);
+  white-space: nowrap;
+}
+
+.desk-amount,
+.desk-pick {
+  display: grid;
+  gap: var(--s1);
+}
+
+.desk-amount-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.desk-amount-field {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 var(--s3);
+  border: 1px solid var(--muted);
+  border-radius: 3px;
+}
+
+.desk-amount-field:focus-within {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+}
+
+.desk-amount-field input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s2) 0;
+  border: 0;
+  font-size: 1.125rem;
+}
+
+.desk-amount-field input:focus-visible {
+  outline: 0;
+}
+
+.desk-unit {
+  font-family: var(--figures);
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.desk-max {
+  padding: 0 var(--s2);
+  border-color: var(--line);
+  font-family: var(--text);
+  font-size: 0.75rem;
+}
+
+.desk-pick select {
+  width: 100%;
+}
+
+.desk-check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: 0.875rem;
+}
+
+.desk-check input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--fg);
+}
+
+.desk-form .rows {
+  padding: var(--s2) 0;
+  border-block: 1px solid var(--line);
+  font-size: 0.8125rem;
+}
+
+.desk-submit {
+  width: 100%;
+  padding: var(--s3);
+  border-color: var(--lamp);
+  background: var(--lamp);
+  color: var(--on-lamp);
+  font-size: 0.9375rem;
+}
+
+.desk-submit:disabled {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* Four lines kept: a reason appearing under the button moves nothing. */
+.desk-reason {
+  min-height: 5.6em;
+  padding-left: var(--s2);
+  border-left: 2px solid transparent;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.desk-reason:not(:empty) {
+  border-left-color: var(--fg);
+}
+
+.desk-fine {
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+@media (max-width: 71.99rem) {
+  .desk-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .desk-cell:nth-child(3n + 1) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .desk-read {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 40rem) {
+  .desk-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .desk-cell:nth-child(n) {
+    padding: 0 var(--s3) 0 0;
+    border-left: 0;
+  }
+}
+
+@media (min-width: 72rem) {
+  .term.desk {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(9.5rem, 0.44fr);
+    grid-template-areas: "bar bar" "account account" "positions ticket" "activity ticket";
+  }
+
+  .term.desk[data-banner] {
+    grid-template-rows: auto auto auto minmax(0, 1fr) minmax(9.5rem, 0.44fr);
+    grid-template-areas:
+      "banner banner" "bar bar" "account account" "positions ticket"
+      "activity ticket";
+  }
+
+  /* The two tables share the panel: a new row scrolls its own table and moves nothing else. */
+  .desk-positions .desk-table,
+  .desk-activity .desk-table {
+    flex: 1 1 0;
+  }
+}
+
+@media (min-width: 90rem) {
+  .desk-wide {
+    display: flex;
+  }
+}
+
+/* A short window (a laptop with the browser's bars showing): the ticket tightens so that its
+   button and the reason under it stay in view. The small print goes last and scrolls. */
+
+@media (min-width: 72rem) and (max-height: 56.25rem) {
+  .desk-ticket {
+    gap: var(--s2);
+  }
+
+  .desk-form form {
+    gap: var(--s2);
+  }
+
+  .desk-lead {
+    min-height: 0;
+  }
+
+  .desk-amount-field input {
+    padding: var(--s1) 0;
+  }
+
+  .desk-form .rows {
+    padding: var(--s1) 0;
+  }
+
+  .desk-submit {
+    padding: var(--s2);
+  }
+
+  .desk-reason {
+    min-height: 4.2em;
+  }
+
+  .desk-fine {
+    order: 1;
+  }
+}
