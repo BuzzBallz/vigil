@@ -65,7 +65,8 @@ export function ClockBoard({
   const session = state?.session;
   const shown: Session | undefined = preview?.session ?? session;
   useEffect(() => {
-    document.documentElement.dataset["theme"] = themeFor(shown);
+    if (document.documentElement.dataset["locked"] === undefined)
+      document.documentElement.dataset["theme"] = themeFor(shown);
   }, [shown]);
 
   // The visitor's time zone is only known in the browser.

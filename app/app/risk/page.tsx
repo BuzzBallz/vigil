@@ -5,10 +5,8 @@ import type { ReactNode } from "react";
 
 import calendar from "../../../tests/fixtures/calendar/nyse-2026-12_2027-12.json";
 import { riskParams } from "../../lib/risk-params.ts";
-import { ReceiptList } from "../../components/risk/receipt-list.tsx";
 import { fetchAssets, fetchPool } from "../../lib/chain.ts";
 import { formatBps, formatTokens, formatUsd, shortAddress } from "../../lib/format.ts";
-import { readReceipts } from "../../lib/receipts.ts";
 import { toWeights } from "../../lib/weights.ts";
 
 export const dynamic = "force-dynamic";
@@ -32,10 +30,9 @@ function WeightCells({ weights }: { readonly weights: Asset["weights"] }): React
 
 export default async function Risk(): Promise<ReactNode> {
   const params = riskParams.hashed;
-  const [{ account: pool }, onChain, receipts] = await Promise.all([
+  const [{ account: pool }, onChain] = await Promise.all([
     fetchPool(),
     fetchAssets(params.assets.map((asset) => asset.mint)),
-    readReceipts(),
   ]);
   const assets = params.assets.map((asset, index) => ({
     ...asset,
@@ -199,14 +196,6 @@ export default async function Risk(): Promise<ReactNode> {
           <dt>Next early closes ({calendar.early_close_et} ET)</dt>
           <dd>{upcoming(calendar.early_closes)}</dd>
         </dl>
-      </section>
-
-      <section>
-        <h2>Proven and not proven</h2>
-        <p>
-          Proven means a real run checked it. Nothing is a mainnet claim unless its line says so.
-        </p>
-        <ReceiptList receipts={receipts} />
       </section>
     </>
   );

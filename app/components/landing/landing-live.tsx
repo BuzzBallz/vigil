@@ -26,7 +26,8 @@ export function LandingHero({
   const state = sessionState(calendar, now);
   const theme = themeFor(state?.session);
   useEffect(() => {
-    document.documentElement.dataset["theme"] = theme;
+    if (document.documentElement.dataset["locked"] === undefined)
+      document.documentElement.dataset["theme"] = theme;
   }, [theme]);
   return (
     <Dial calendar={calendar} now={now} onPreview={() => undefined}>

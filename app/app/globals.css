@@ -711,7 +711,7 @@ button.link {
   background: var(--bg);
   color: var(--fg);
   border: 2px solid var(--fg);
-  border-radius: 16px;
+  border-radius: 3px;
   font-size: 0.9375rem;
 }
 
@@ -903,12 +903,12 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
   gap: var(--s1);
   padding: var(--s1);
   border: 2px solid var(--fg);
-  border-radius: 999px;
+  border-radius: 3px;
 }
 
 .switch button {
   border: 0;
-  border-radius: 999px;
+  border-radius: 3px;
   padding: var(--s1) var(--s3);
   font-size: 0.875rem;
 }
@@ -1099,7 +1099,7 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 .play .chip {
   margin: 0;
   border: 2px solid var(--fg);
-  border-radius: 999px;
+  border-radius: 3px;
   font-size: 0.8125rem;
 }
 
@@ -1109,7 +1109,7 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 
 .play :is(.button, .actions summary, .amount button) {
   border: 2px solid var(--fg);
-  border-radius: 999px;
+  border-radius: 3px;
   background: var(--bg);
   box-shadow: 3px 3px 0 var(--fg);
 }
@@ -1202,7 +1202,7 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 .amount label input {
   width: 7.5rem;
   border: 2px solid var(--fg);
-  border-radius: 10px;
+  border-radius: 3px;
   font-size: 1.1rem;
 }
 
@@ -1273,7 +1273,7 @@ body:has(.play) :is(.card, .pill span, button, .button, summary, .chip, .dial-ri
 .card {
   padding: var(--s4) var(--s3);
   border: 1px solid var(--rule);
-  border-radius: 16px;
+  border-radius: 3px;
 }
 
 .card[data-current] {
@@ -2143,7 +2143,7 @@ main:has(> .term) {
   align-items: center;
   gap: 0 var(--s3);
   padding: var(--s2) var(--s3);
-  border-radius: 12px;
+  border-radius: 3px;
 }
 
 .t-ticket .card h2 {
@@ -2219,7 +2219,7 @@ main:has(> .land) {
 .open-app {
   padding: var(--s2) var(--s5);
   border: 3px solid var(--fg);
-  border-radius: 999px;
+  border-radius: 3px;
   background: var(--fg);
   color: var(--bg);
   box-shadow: 4px 4px 0 color-mix(in srgb, var(--fg) 40%, var(--bg));
@@ -2414,7 +2414,7 @@ main:has(> h1):not(:has(> .play, > .term, > .land)) > section {
   margin: 0;
   padding: var(--s4) var(--s5);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 3px;
 }
 
 main:has(> h1):not(:has(> .play, > .term, > .land)) > section > h2 {
@@ -2590,4 +2590,69 @@ main:has(> h1):not(:has(> .play, > .term, > .land)) > section > h2 {
 
 .market-bar .chip {
   border-width: 1px;
+}
+
+/* Sober everywhere: square corners, flat controls, thin rules. */
+
+.chip,
+button,
+.button,
+.wallet summary,
+input,
+select,
+.play-page .amount button,
+.play-page .amount label input {
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+.play-page .chip,
+.play-page .amount button,
+.play .switch,
+.play .switch button {
+  border-width: 1px;
+}
+
+.power,
+.power:has(> :nth-child(4)) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--s4);
+}
+
+.power > div,
+.power > div + div {
+  min-width: 0;
+  border-left: 0;
+  padding: 0;
+}
+
+.power dd:not(.muted),
+.power:has(> :nth-child(4)) dd:not(.muted) {
+  font-size: clamp(1.1rem, 2.2vw, 1.5rem);
+  white-space: nowrap;
+}
+
+.play-page dl.power dd:not(.muted) {
+  font-size: clamp(1.1rem, 2.2vw, 1.5rem);
+}
+
+.play-page > section {
+  border-top: 1px solid var(--line);
+}
+
+.header-tools {
+  grid-area: wallet;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.theme-toggle {
+  padding: var(--s1) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 0.8125rem;
 }
