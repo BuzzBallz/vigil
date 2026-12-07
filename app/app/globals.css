@@ -2426,3 +2426,168 @@ main:has(> h1):not(:has(> .play, > .term, > .land)) > section > h2 {
   text-transform: uppercase;
   color: var(--muted);
 }
+
+/* Terminal, sober: square corners, flat rows, thin rules. */
+
+.term {
+  --r: 3px;
+}
+
+.term
+  :is(
+    .chip,
+    .switch,
+    .switch button,
+    .amount button,
+    .amount label,
+    .amount input,
+    .market-select select,
+    .button,
+    .actions summary,
+    .chart-head .switch,
+    .chart-head .switch button
+  ) {
+  border-radius: var(--r);
+  box-shadow: none;
+}
+
+.term .switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+
+.term .switch button {
+  border: 0;
+  padding: var(--s1) var(--s3);
+  background: transparent;
+  font-size: 0.8125rem;
+}
+
+.term .switch button[aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.t-ticket {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+
+.t-ticket > * {
+  margin: 0;
+}
+
+.t-ticket .controller {
+  display: grid;
+  gap: var(--s3);
+  padding: 0;
+}
+
+.t-ticket .controller .chip {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.t-ticket .amount {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s2);
+}
+
+.t-ticket .amount label {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s3);
+  border: 1px solid var(--line);
+}
+
+.t-ticket .amount label input {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  padding: var(--s1) 0;
+  font-size: 1.125rem;
+}
+
+.t-ticket .amount input[type="range"] {
+  grid-column: 1 / -1;
+}
+
+.t-ticket .amount button {
+  padding: var(--s1) 0;
+  border: 1px solid var(--line);
+  background: transparent;
+  font-size: 0.8125rem;
+}
+
+.t-ticket .amount button[aria-pressed="true"] {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.t-ticket .cards {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.t-ticket .card,
+.t-ticket .card[data-current] {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s1) var(--s3);
+  padding: var(--s3) 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}
+
+.t-ticket .card[data-current] h2 {
+  font-weight: 600;
+}
+
+.t-ticket .card .gauge {
+  height: 4px;
+  border-width: 0;
+  border-radius: 0;
+}
+
+.t-ticket .card-small {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+}
+
+.t-ticket .card-amount {
+  font-size: 1.25rem;
+}
+
+.t-ticket .actions {
+  display: grid;
+  gap: var(--s3);
+}
+
+.t-ticket .actions :is(.primary, summary, .wallet summary) {
+  display: block;
+  padding: var(--s3) var(--s4);
+  border: 0;
+  background: var(--fg);
+  color: var(--bg);
+  text-align: center;
+  font-size: 0.9375rem;
+}
+
+.market-bar .chip {
+  border-width: 1px;
+}
