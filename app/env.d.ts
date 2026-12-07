@@ -1,6 +1,6 @@
 declare namespace NodeJS {
   interface ProcessEnv {
-    /** Solana RPC the app reads the accounts from. */
-    NEXT_PUBLIC_RPC_URL?: string;
+    /** Solana RPC the server relays the browser's reads to (default: the public endpoint). */
+    RPC_URL?: string;
   }
 }
