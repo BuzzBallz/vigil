@@ -279,6 +279,12 @@ enum Command {
         /// Do not trim the hedge in the same transaction.
         #[arg(long)]
         no_trim: bool,
+        /// With `--repay cap`, when the cap is the bound: repay the cap less
+        /// this many bps (rounded down, at least 1 atom), because the cap
+        /// moves with the price between the probe and the send. 0 repays
+        /// the cap exactly; at most 1000.
+        #[arg(long, default_value_t = keeper::DEFAULT_CAP_MARGIN_BPS)]
+        cap_margin_bps: u16,
         #[command(flatten)]
         send: Send,
     },
@@ -503,9 +509,17 @@ fn build(env: &mut Env<'_>, command: &Command) -> Result<(Action, bool), CliErro
             token,
             repay,
             no_trim,
+            cap_margin_bps,
             send,
         } => (
-            keeper::liquidate(env, owner, token, keeper::parse_repay(repay)?, !no_trim)?,
+            keeper::liquidate(
+                env,
+                owner,
+                token,
+                keeper::parse_repay(repay)?,
+                !no_trim,
+                *cap_margin_bps,
+            )?,
             send.send,
         ),
         Trade {

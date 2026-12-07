@@ -291,6 +291,67 @@ pub fn parse_repay(text: &str) -> CliResult<Repay> {
     }
 }
 
+/// Default `--cap-margin-bps` of `liquidate`: the cap less 0.5%.
+pub const DEFAULT_CAP_MARGIN_BPS: u16 = 50;
+/// The largest `--cap-margin-bps` accepted (10%).
+pub const MAX_CAP_MARGIN_BPS: u16 = 1_000;
+
+/// `--cap-margin-bps`: 0 (repay the cap exactly) to [`MAX_CAP_MARGIN_BPS`].
+pub fn check_cap_margin_bps(bps: u16) -> CliResult<u16> {
+    if bps > MAX_CAP_MARGIN_BPS {
+        return Err(CliError::Refused(format!(
+            "--cap-margin-bps {bps}: from 0 to {MAX_CAP_MARGIN_BPS}"
+        )));
+    }
+    Ok(bps)
+}
+
+/// The cap less `bps`, rounded down, never below 1 atom (for a cap of at
+/// least 1). The program computes the cap from the live price, which moves
+/// between the probe and the send: on 7 Dec 2026 a cap probed at 1,229,222
+/// atoms was 1,229,210 a second later, and a repayment of the probed cap
+/// was refused 6117 for 12 atoms.
+pub fn cap_less_margin(cap: u64, bps: u16) -> u64 {
+    if cap == 0 {
+        return 0;
+    }
+    let kept = u128::from(cap) * u128::from(10_000 - bps.min(10_000)) / 10_000;
+    u64::try_from(kept).unwrap_or(cap).max(1)
+}
+
+/// What `--repay cap` repays, and which bound set it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CapRepay {
+    /// The cap less the margin (`margin_bps` may be 0: the cap exactly).
+    Cap { amount: u64, margin_bps: u16 },
+    /// The liquidator's USDC balance, below the cap less the margin: no margin.
+    Balance { amount: u64 },
+}
+
+impl CapRepay {
+    pub fn amount(self) -> u64 {
+        match self {
+            CapRepay::Cap { amount, .. } | CapRepay::Balance { amount } => amount,
+        }
+    }
+}
+
+/// `min(cap less the margin, balance)`. The balance is compared with the cap
+/// after its margin: a balance between the two would meet the same moving
+/// cap, so the margined cap is repaid. The margin applies only when the cap
+/// is the bound.
+pub fn choose_cap_repay(cap: u64, balance: u64, margin_bps: u16) -> CapRepay {
+    let margined = cap_less_margin(cap, margin_bps);
+    if balance < margined {
+        CapRepay::Balance { amount: balance }
+    } else {
+        CapRepay::Cap {
+            amount: margined,
+            margin_bps,
+        }
+    }
+}
+
 /// The cap the program logs when a repayment is above it (6117).
 fn logged_cap(logs: &[String]) -> Option<u64> {
     logs.iter()
@@ -299,14 +360,18 @@ fn logged_cap(logs: &[String]) -> Option<u64> {
 
 /// `liquidate`: in `OPEN`, repay up to the cap and receive the collateral
 /// with the bonus; when the hedge account is short on the asset's perp, a
-/// `rebalance_hedge` in the same transaction trims the short.
+/// `rebalance_hedge` in the same transaction trims the short. With `--repay
+/// cap`, the repayment is the cap less `cap_margin_bps` when the cap is the
+/// bound (see [`choose_cap_repay`]).
 pub fn liquidate(
     env: &mut Env<'_>,
     owner: &Pubkey,
     token: &str,
     repay: Repay,
     trim: bool,
+    cap_margin_bps: u16,
 ) -> CliResult<Action> {
+    let cap_margin_bps = check_cap_margin_bps(cap_margin_bps)?;
     let signer = env.config.signer()?;
     let net = env.network.clone();
     let mint = resolve_mint(env, token)?;
@@ -370,6 +435,7 @@ pub fn liquidate(
     // holds fails inside the token transfer, which the program cannot name.
     let balance = chain::token_balance(env.cluster, &liquidator_usdc)?.unwrap_or(0);
     let mut cap_note = None;
+    let mut logged: Option<(u64, CapRepay)> = None;
     let amount = match repay {
         Repay::Amount(a) => {
             if a > balance {
@@ -405,16 +471,25 @@ pub fn liquidate(
                     usdc(cap)
                 )));
             }
-            if balance < cap {
-                cap_note = Some(format!(
-                    "the program's cap is {} USDC; the liquidator's USDC account holds {} USDC: repaying what it holds",
+            let chosen = choose_cap_repay(cap, balance, cap_margin_bps);
+            cap_note = Some(match chosen {
+                CapRepay::Balance { amount } => format!(
+                    "the program's cap is {} USDC; the liquidator's USDC account holds {} USDC: repaying what it holds (no cap margin)",
                     usdc(cap),
-                    usdc(balance)
-                ));
-                balance
-            } else {
-                cap
-            }
+                    usdc(amount)
+                ),
+                CapRepay::Cap { margin_bps: 0, .. } => format!(
+                    "the program's cap is {} USDC: repaying it exactly (--cap-margin-bps 0, no margin)",
+                    usdc(cap)
+                ),
+                CapRepay::Cap { amount, margin_bps } => format!(
+                    "the program's cap is {} USDC; cap margin applied ({margin_bps} bps, --cap-margin-bps): repaying {} USDC",
+                    usdc(cap),
+                    usdc(amount)
+                ),
+            });
+            logged = Some((cap, chosen));
+            chosen.amount()
         }
     };
     let sim = probe(env, amount, None)?;
@@ -466,14 +541,25 @@ pub fn liquidate(
             asset.hedge.liq_bonus_bps,
             if do_trim { ", then trim the hedge in the same transaction" } else { "" }
         ),
-        json!({"owner": owner.to_string(), "token": token, "mint": mint.to_string(), "repayAtoms": amount.to_string(), "trim": do_trim}),
+        json!({
+            "owner": owner.to_string(),
+            "token": token,
+            "mint": mint.to_string(),
+            "repayAtoms": amount.to_string(),
+            "trim": do_trim,
+            "capAtoms": logged.map(|(cap, _)| cap.to_string()),
+            "capMarginBps": logged.map(|(_, chosen)| match chosen {
+                CapRepay::Cap { margin_bps, .. } => margin_bps,
+                CapRepay::Balance { .. } => 0,
+            }),
+        }),
     )
     .detail("repay", format!("{} USDC from {liquidator_usdc}", usdc(amount)))
     .detail(
         "repay bound",
         cap_note.unwrap_or_else(|| match repay {
             Repay::Cap => "the program's cap".to_string(),
-            Repay::Amount(_) => "the amount asked".to_string(),
+            Repay::Amount(_) => "the amount asked (no cap margin)".to_string(),
         }),
     )
     .detail("position", format!("{} {token}", human(position, asset.decimals)))
@@ -514,6 +600,94 @@ pub fn liquidate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The caps of 7 Dec 2026 on mainnet: probed at 1,229,222 atoms, met a
+    /// second later at 1,229,210.
+    const PROBED: u64 = 1_229_222;
+    const MET: u64 = 1_229_210;
+
+    #[test]
+    fn the_margin_is_taken_off_the_cap_rounded_down() {
+        // 1,229,222 x 9,950 / 10,000 = 1,223,075.889
+        assert_eq!(cap_less_margin(PROBED, 50), 1_223_075);
+        assert_eq!(cap_less_margin(PROBED, 0), PROBED);
+        // 199 x 9,950 / 10,000 = 198.005
+        assert_eq!(cap_less_margin(199, 50), 198);
+        assert_eq!(cap_less_margin(10_000, 1_000), 9_000);
+        assert_eq!(
+            cap_less_margin(u64::MAX, 50),
+            (u128::from(u64::MAX) * 9_950 / 10_000) as u64
+        );
+    }
+
+    #[test]
+    fn the_margin_never_leaves_less_than_one_atom() {
+        assert_eq!(cap_less_margin(1, 50), 1);
+        assert_eq!(cap_less_margin(1, 1_000), 1);
+        assert_eq!(cap_less_margin(0, 50), 0);
+    }
+
+    #[test]
+    fn with_the_default_margin_the_repayment_of_7_dec_is_below_the_cap_met() {
+        let chosen = choose_cap_repay(PROBED, 50 * 1_000_000, DEFAULT_CAP_MARGIN_BPS);
+        assert_eq!(
+            chosen,
+            CapRepay::Cap {
+                amount: 1_223_075,
+                margin_bps: 50
+            }
+        );
+        assert!(chosen.amount() <= MET);
+        // Margin 0 is the old behaviour: the probed cap, above the cap met.
+        let exact = choose_cap_repay(PROBED, 50 * 1_000_000, 0);
+        assert_eq!(
+            exact,
+            CapRepay::Cap {
+                amount: PROBED,
+                margin_bps: 0
+            }
+        );
+        assert!(exact.amount() > MET);
+    }
+
+    #[test]
+    fn a_balance_below_the_margined_cap_is_repaid_without_margin() {
+        assert_eq!(
+            choose_cap_repay(PROBED, 1_000_000, 50),
+            CapRepay::Balance { amount: 1_000_000 }
+        );
+        // Between the margined cap and the cap: the margined cap binds.
+        assert_eq!(
+            choose_cap_repay(PROBED, 1_225_000, 50),
+            CapRepay::Cap {
+                amount: 1_223_075,
+                margin_bps: 50
+            }
+        );
+        // A tie goes to the cap.
+        assert_eq!(
+            choose_cap_repay(PROBED, 1_223_075, 50),
+            CapRepay::Cap {
+                amount: 1_223_075,
+                margin_bps: 50
+            }
+        );
+    }
+
+    #[test]
+    fn the_margin_option_is_validated() {
+        assert_eq!(check_cap_margin_bps(0).ok(), Some(0));
+        assert_eq!(check_cap_margin_bps(50).ok(), Some(50));
+        assert_eq!(check_cap_margin_bps(1_000).ok(), Some(1_000));
+        let refused = check_cap_margin_bps(1_001).expect_err("above 1,000");
+        assert!(
+            refused
+                .to_string()
+                .contains("--cap-margin-bps 1001: from 0 to 1000"),
+            "{refused}"
+        );
+        assert!(check_cap_margin_bps(u16::MAX).is_err());
+    }
 
     #[test]
     fn the_cap_is_read_from_the_programs_log_line() {

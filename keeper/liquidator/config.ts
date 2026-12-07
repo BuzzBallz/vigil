@@ -14,6 +14,7 @@ import type { Address } from "@solana/kit";
 import { z } from "zod";
 
 import { ConfigError } from "./errors.ts";
+import { MAX_CAP_MARGIN_BPS } from "./plan.ts";
 
 export interface Settings {
   readonly mode: "simulate" | "send";
@@ -25,6 +26,8 @@ export interface Settings {
   readonly keypairPath: string | null;
   /** USDC atoms; null: no maximum (simulation mode only). */
   readonly maxRepay: bigint | null;
+  /** Bps taken off the program's cap when the cap sets the repayment (0 to 1,000). */
+  readonly capMarginBps: bigint;
   /** USDC atoms, may be negative. */
   readonly minProfit: bigint;
   readonly saleCostBps: bigint;
@@ -100,6 +103,10 @@ const schema = z.object({
     .optional(),
   LIQUIDATOR_KEYPAIR_PATH: z.string().min(1, "LIQUIDATOR_KEYPAIR_PATH: a file path").optional(),
   LIQUIDATOR_MAX_REPAY_USDC: z.string().pipe(usdc("LIQUIDATOR_MAX_REPAY_USDC", true)).optional(),
+  LIQUIDATOR_CAP_MARGIN_BPS: z
+    .string()
+    .pipe(integer("LIQUIDATOR_CAP_MARGIN_BPS", 0n, MAX_CAP_MARGIN_BPS))
+    .default(50n),
   LIQUIDATOR_MIN_PROFIT_USDC: z
     .string()
     .pipe(usdc("LIQUIDATOR_MIN_PROFIT_USDC", false))
@@ -173,6 +180,7 @@ export function readSettings(argv: readonly string[], env: NodeJS.ProcessEnv): S
     liquidator: data.LIQUIDATOR_ADDRESS,
     keypairPath: send ? (data.LIQUIDATOR_KEYPAIR_PATH ?? null) : null,
     maxRepay: data.LIQUIDATOR_MAX_REPAY_USDC ?? null,
+    capMarginBps: data.LIQUIDATOR_CAP_MARGIN_BPS,
     minProfit: data.LIQUIDATOR_MIN_PROFIT_USDC,
     saleCostBps: data.LIQUIDATOR_SALE_COST_BPS,
     solPriceAtoms: data.LIQUIDATOR_SOL_PRICE_USDC,

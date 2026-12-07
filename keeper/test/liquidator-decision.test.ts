@@ -431,6 +431,71 @@ describe("step 4: the amount", () => {
   });
 });
 
+describe("step 4: the cap margin", () => {
+  const cap = USDC(5_000);
+  const probe = (c: Extract<Call, { kind: "liquidate" }>): SimulationOutcome =>
+    refusedOutcome(c.index, 6117, [capLine(cap)]);
+  const margined = (liquidator: Address): DecisionSettings => ({
+    ...baseSettings(liquidator),
+    capMarginBps: 50n,
+  });
+
+  it("repays the cap less 50 bps when the cap binds, and keeps the program's cap in the plan", async () => {
+    const { world, liquidator } = await simulationWorld(USDC(10_000));
+    script(world, liquidator, { probe, cap });
+    const decision = await decide(world, contextFor(world, margined(liquidator)));
+    expect(decision.status).toBe("would_liquidate");
+    expect(decision.plan).toMatchObject({
+      cap,
+      repay: USDC(4_975),
+      limitedBy: "cap",
+      capMarginBps: 50n,
+    });
+    // The exact simulation and the profit both use the repayment after the margin.
+    expect(world.simulations.at(-1)?.call).toMatchObject({ kind: "liquidate", repay: USDC(4_975) });
+    expect(decision.plan?.profit.repay).toBe(USDC(4_975));
+    expect(decision.plan?.event.repay).toBe(USDC(4_975));
+  });
+
+  it("repays a balance between the cap less its margin and the cap as the margined cap", async () => {
+    const { world, liquidator } = await simulationWorld(USDC(4_990));
+    script(world, liquidator, { probe, cap });
+    const decision = await decide(world, contextFor(world, margined(liquidator)));
+    expect(decision.plan).toMatchObject({
+      repay: USDC(4_975),
+      limitedBy: "cap",
+      capMarginBps: 50n,
+    });
+  });
+
+  it("takes no margin off a balance that binds", async () => {
+    const { world, liquidator } = await simulationWorld(USDC(1_234));
+    script(world, liquidator, { probe, cap });
+    const decision = await decide(world, contextFor(world, margined(liquidator)));
+    expect(decision.plan).toMatchObject({
+      cap,
+      repay: USDC(1_234),
+      limitedBy: "balance",
+      capMarginBps: 0n,
+    });
+  });
+
+  it("takes no margin off a maximum that binds", async () => {
+    const { world, liquidator } = await simulationWorld(USDC(10_000));
+    script(world, liquidator, { probe, cap });
+    const decision = await decide(
+      world,
+      contextFor(world, { ...margined(liquidator), maxRepay: USDC(25) }),
+    );
+    expect(decision.plan).toMatchObject({
+      cap,
+      repay: USDC(25),
+      limitedBy: "max",
+      capMarginBps: 0n,
+    });
+  });
+});
+
 describe("step 5: the exit position", () => {
   it("takes the position with the largest executable repayment", async () => {
     const second = key(77);

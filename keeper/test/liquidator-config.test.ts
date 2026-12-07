@@ -53,8 +53,9 @@ describe("configuration", () => {
       LIQUIDATOR_TICK_MS: "5",
       LIQUIDATOR_LOG_LEVEL: "loud",
       LIQUIDATOR_LOOKUP_TABLE: "not-a-table",
+      LIQUIDATOR_CAP_MARGIN_BPS: "1001",
     });
-    expect(problems).toHaveLength(12);
+    expect(problems).toHaveLength(13);
     expect(problems[0]).toMatch(/unknown argument "--twice"/);
     for (const name of [
       "LIQUIDATOR_RPC_URL",
@@ -68,6 +69,7 @@ describe("configuration", () => {
       "LIQUIDATOR_TICK_MS",
       "LIQUIDATOR_LOG_LEVEL",
       "LIQUIDATOR_LOOKUP_TABLE",
+      "LIQUIDATOR_CAP_MARGIN_BPS",
     ]) {
       expect(problems.some((p) => p.startsWith(name))).toBe(true);
     }
@@ -81,6 +83,7 @@ describe("configuration", () => {
       once: false,
       keypairPath: null,
       maxRepay: null,
+      capMarginBps: 50n,
       minProfit: 0n,
       saleCostBps: 100n,
       solPriceAtoms: 150_250_000n,
@@ -127,6 +130,19 @@ describe("configuration", () => {
     expect(readSettings([], { ...minimal, LIQUIDATOR_LOOKUP_TABLE: table }).lookupTable).toBe(
       table,
     );
+  });
+
+  it("takes the cap margin from 0 to 1,000 bps, and refuses anything else", () => {
+    const margin = (value: string): bigint =>
+      readSettings([], { ...minimal, LIQUIDATOR_CAP_MARGIN_BPS: value }).capMarginBps;
+    expect(margin("0")).toBe(0n);
+    expect(margin("50")).toBe(50n);
+    expect(margin("1000")).toBe(1_000n);
+    for (const value of ["1001", "-1", "12.5", "abc", "1e2"]) {
+      expect(problemsOf([], { ...minimal, LIQUIDATOR_CAP_MARGIN_BPS: value })).toEqual([
+        "LIQUIDATOR_CAP_MARGIN_BPS: an integer from 0 to 1000",
+      ]);
+    }
   });
 
   it("accepts a negative minimum profit, in atoms", () => {

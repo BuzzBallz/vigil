@@ -747,7 +747,14 @@ impl Monday {
             if trim { "" } else { " --no-trim" }
         );
         self.step(section, &label, |env| {
-            keeper::liquidate(env, &owner, "TSLAx", keeper::Repay::Cap, trim)
+            keeper::liquidate(
+                env,
+                &owner,
+                "TSLAx",
+                keeper::Repay::Cap,
+                trim,
+                keeper::DEFAULT_CAP_MARGIN_BPS,
+            )
         });
         // The program's cap, as the dry run printed it.
         let cap = self
@@ -1425,7 +1432,14 @@ fn liquidate_repay_cap_is_held_to_the_liquidators_wallet() {
         })
     };
     let held = m.dry("p", "liquidate --repay cap (wallet below the cap)", |env| {
-        keeper::liquidate(env, &owner, "TSLAx", keeper::Repay::Cap, true)
+        keeper::liquidate(
+            env,
+            &owner,
+            "TSLAx",
+            keeper::Repay::Cap,
+            true,
+            keeper::DEFAULT_CAP_MARGIN_BPS,
+        )
     });
     assert!(
         held.result.is_ok(),
@@ -1452,6 +1466,7 @@ fn liquidate_repay_cap_is_held_to_the_liquidators_wallet() {
                 "TSLAx",
                 keeper::Repay::Amount(wallet + 1),
                 true,
+                keeper::DEFAULT_CAP_MARGIN_BPS,
             )
         },
     );
@@ -1463,16 +1478,203 @@ fn liquidate_repay_cap_is_held_to_the_liquidators_wallet() {
         .unwrap_or_default();
     assert!(error.contains("holds 1.794819 USDC"), "{error}");
     assert!(above.simulated.is_empty(), "refused before any simulation");
-    // Positive control: a wallet above the cap repays the cap.
+    let bound = held
+        .out
+        .lines()
+        .find(|l| l.starts_with("repay bound"))
+        .unwrap_or_default();
+    assert!(bound.contains("no cap margin"), "{bound}");
+    // Positive control: a wallet above the cap repays the cap, exactly with
+    // `--cap-margin-bps 0`, less 50 bps by default.
     let usdc = m.usdc_account();
     m.w.set_token_amount(&usdc, 50 * USDC);
+    let exact = m.dry(
+        "p",
+        "liquidate --repay cap --cap-margin-bps 0 (wallet above the cap)",
+        |env| keeper::liquidate(env, &owner, "TSLAx", keeper::Repay::Cap, true, 0),
+    );
+    assert!(exact.result.is_ok());
+    assert_eq!(repay_of(&exact.out), Some(cap), "repays the program's cap");
     let rich = m.dry("p", "liquidate --repay cap (wallet above the cap)", |env| {
-        keeper::liquidate(env, &owner, "TSLAx", keeper::Repay::Cap, true)
+        keeper::liquidate(
+            env,
+            &owner,
+            "TSLAx",
+            keeper::Repay::Cap,
+            true,
+            keeper::DEFAULT_CAP_MARGIN_BPS,
+        )
     });
     assert!(rich.result.is_ok());
-    assert_eq!(repay_of(&rich.out), Some(cap), "repays the program's cap");
+    assert_eq!(
+        repay_of(&rich.out),
+        Some(keeper::cap_less_margin(cap, 50)),
+        "repays the cap less 50 bps"
+    );
     m.print("cap");
     println!("CAP | program's cap {cap} | wallet {wallet}");
+}
+
+/// The repayment line's amount, in atoms.
+fn repay_atoms(out: &str) -> Option<u64> {
+    out.lines().find(|l| l.starts_with("repay ")).and_then(|l| {
+        l.split(':')
+            .nth(1)?
+            .split_whitespace()
+            .next()?
+            .replace('.', "")
+            .parse()
+            .ok()
+    })
+}
+
+/// The cap the `repay bound` line prints, in atoms.
+fn bound_cap(out: &str) -> Option<u64> {
+    out.lines()
+        .find(|l| l.starts_with("repay bound"))
+        .and_then(|l| {
+            l.split("cap is ")
+                .nth(1)?
+                .split_whitespace()
+                .next()?
+                .replace('.', "")
+                .parse()
+                .ok()
+        })
+}
+
+impl Monday {
+    /// Scale the TSLA entry's mark and five oracle prices by
+    /// `(10,000 + bps) / 10,000` ticks (rounded down): the price moving
+    /// between a probe and a send (harness intervention for this test only).
+    fn move_tsla_price(&mut self, bps: i64) -> (u64, u64) {
+        let key = self.net().perp_asset_map;
+        let mut account = self.w.account(&key).expect("map");
+        let start = 48 + ENTRY_LEN * self.w.perp_index as usize;
+        let before = self.entry().median_spot_ticks();
+        let mut at = vec![start + 40];
+        at.extend((0..5).map(|i| start + 48 + 16 * i + 8));
+        for offset in at {
+            let ticks = le(&account.data, offset);
+            let moved = i128::from(ticks) * i128::from(10_000 + bps) / 10_000;
+            let moved = u64::try_from(moved).expect("ticks");
+            account.data[offset..offset + 8].copy_from_slice(&moved.to_le_bytes());
+        }
+        self.w.set_account(key, account);
+        (before, self.entry().median_spot_ticks())
+    }
+}
+
+/// The defect of 7 Dec 2026: with the cap binding (the liquidator holds more
+/// USDC than the cap), a repayment of the exact cap probed a moment earlier
+/// is refused 6117 when the price moved the cap down in between; the cap less
+/// the default 50 bps margin, probed at the same moment, is accepted.
+#[test]
+fn liquidate_repay_cap_keeps_a_margin_below_a_cap_that_moves() {
+    let mut m = Monday::new();
+    m.release("1");
+    m.lower("2.1");
+    let owner = m.owner;
+    // The cap binds: the liquidator's wallet holds 50 USDC, above the cap.
+    let usdc = m.usdc_account();
+    m.w.set_token_amount(&usdc, 50 * USDC);
+    let probe = |m: &mut Monday, label: &str, margin: u16| -> Ran {
+        m.dry("p", label, move |env| {
+            keeper::liquidate(env, &owner, "TSLAx", keeper::Repay::Cap, true, margin)
+        })
+    };
+    // The probe: what the tool would repay at this price, with and without
+    // the margin.
+    let exact = probe(
+        &mut m,
+        "liquidate --repay cap --cap-margin-bps 0 (probe)",
+        0,
+    );
+    assert!(exact.result.is_ok(), "{:?}", exact.result.as_ref().err());
+    let cap = bound_cap(&exact.out).expect("the cap is printed");
+    assert_eq!(
+        repay_atoms(&exact.out),
+        Some(cap),
+        "margin 0 repays the cap"
+    );
+    let margined = probe(&mut m, "liquidate --repay cap (probe, default margin)", 50);
+    assert!(margined.result.is_ok());
+    let with_margin = repay_atoms(&margined.out).expect("repay line");
+    assert_eq!(with_margin, keeper::cap_less_margin(cap, 50));
+    let bound = margined
+        .out
+        .lines()
+        .find(|l| l.starts_with("repay bound"))
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        bound.contains("cap margin applied (50 bps")
+            && bound.contains(&vigil_cli::units::usdc(cap))
+            && bound.contains(&vigil_cli::units::usdc(with_margin)),
+        "{bound}"
+    );
+    // The price moves up by 3 bps before the send (12 of 41,576 ticks): on
+    // this account a higher price lowers the cap (measured here, not
+    // derived), by about 0.06%: the order seen on 7 Dec, when it moved both
+    // ways.
+    let bps = 3;
+    let ticks = m.move_tsla_price(bps);
+    let again = probe(&mut m, "check: the cap after a 3 bps price move", 0);
+    assert!(again.result.is_ok(), "{:?}", again.result.as_ref().err());
+    let now = bound_cap(&again.out).expect("the cap is printed");
+    println!("MOVE | {bps} bps | median ticks {ticks:?} | cap {cap} -> {now}");
+    assert!(now < cap, "the move lowers the cap: {cap} -> {now}");
+    assert!(
+        now > with_margin,
+        "the move stays within the margin: cap {cap} -> {now}, margined {with_margin}"
+    );
+    // The send of the exact cap probed before the move: refused 6117.
+    let refused = m.dry(
+        "p",
+        &format!("expect refusal: liquidate --repay <the probed cap> after a {bps} bps move"),
+        |env| {
+            keeper::liquidate(
+                env,
+                &owner,
+                "TSLAx",
+                keeper::Repay::Amount(cap),
+                true,
+                keeper::DEFAULT_CAP_MARGIN_BPS,
+            )
+        },
+    );
+    let error = refused
+        .result
+        .as_ref()
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(error.contains("LiquidationAboveCap"), "{error}");
+    // The send of the cap less the margin probed before the move: accepted.
+    let accepted = m.dry(
+        "p",
+        &format!("liquidate --repay <the probed cap less 50 bps> after a {bps} bps move"),
+        |env| {
+            keeper::liquidate(
+                env,
+                &owner,
+                "TSLAx",
+                keeper::Repay::Amount(with_margin),
+                true,
+                keeper::DEFAULT_CAP_MARGIN_BPS,
+            )
+        },
+    );
+    assert!(
+        accepted.result.is_ok(),
+        "{:?}",
+        accepted.result.as_ref().err().map(|e| e.to_string())
+    );
+    assert_eq!(repay_atoms(&accepted.out), Some(with_margin));
+    m.print("cap-margin");
+    println!(
+        "CAP MARGIN | probed cap {cap} | after a {bps} bps move {now} | exact cap refused | cap less 50 bps {with_margin} accepted"
+    );
 }
 
 // --- The programs as a person runs them, against the rehearsal's world ----
@@ -1832,7 +2034,14 @@ fn a_partial_liquidation_on_lowered_weights_leaves_a_rebalance_that_grows() {
     m.lower("2.1");
     let owner = m.owner;
     m.step("2.3", "liquidate --owner <OWNER> TSLAx --repay 1", |env| {
-        keeper::liquidate(env, &owner, "TSLAx", keeper::Repay::Amount(USDC), true)
+        keeper::liquidate(
+            env,
+            &owner,
+            "TSLAx",
+            keeper::Repay::Amount(USDC),
+            true,
+            keeper::DEFAULT_CAP_MARGIN_BPS,
+        )
     });
     let grow = m.dry(
         "2.3",

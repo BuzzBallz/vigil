@@ -186,18 +186,50 @@ export type RepayChoice =
       readonly amount: bigint;
       /** Which bound set the amount (the first in the order cap, balance, maximum on a tie). */
       readonly limitedBy: "cap" | "balance" | "max";
+      /** The margin taken off the cap, bps: the configured one when the cap binds, 0 otherwise. */
+      readonly capMarginBps: bigint;
     }
   | { readonly kind: "refused"; readonly reason: "ZERO_BALANCE" | "CAP_ZERO" };
 
-/** `repay = min(cap, balance, maximum)`; refused when the balance or the cap is zero. */
-export function chooseRepay(cap: bigint, balance: bigint, maxRepay: bigint | null): RepayChoice {
+/** The largest cap margin accepted, bps (10%). */
+export const MAX_CAP_MARGIN_BPS = 1_000n;
+
+/**
+ * The cap less `marginBps`, rounded down, never below 1 atom (for a cap of at least 1). The cap is
+ * computed from the live price and moves between the probe and the send by a few hundredths of a
+ * percent [E, 7 Dec 2026]; a repayment of the exact cap is refused 6117 whenever it moved down.
+ */
+export function capLessMargin(cap: bigint, marginBps: bigint): bigint {
+  if (cap <= 0n) return 0n;
+  const less = (cap * (BPS - marginBps)) / BPS;
+  return less < 1n ? 1n : less;
+}
+
+/**
+ * `repay = min(cap less the margin, balance, maximum)`; refused when the balance or the cap is
+ * zero. The margin (`capMarginBps`, 0 to `MAX_CAP_MARGIN_BPS`) applies only when the cap is the
+ * bound that sets the amount: a balance or a maximum below the cap less the margin is repaid as it
+ * is. The cap is compared after its margin, so a balance or maximum between the two is not repaid
+ * whole (it would meet the same moving cap).
+ */
+export function chooseRepay(
+  cap: bigint,
+  balance: bigint,
+  maxRepay: bigint | null,
+  capMarginBps: bigint,
+): RepayChoice {
+  if (capMarginBps < 0n || capMarginBps > MAX_CAP_MARGIN_BPS) {
+    throw new RangeError(
+      `cap margin ${capMarginBps.toString()} bps: from 0 to ${MAX_CAP_MARGIN_BPS.toString()}`,
+    );
+  }
   if (balance <= 0n) {
     return { kind: "refused", reason: "ZERO_BALANCE" };
   }
   if (cap <= 0n) {
     return { kind: "refused", reason: "CAP_ZERO" };
   }
-  let amount = cap;
+  let amount = capLessMargin(cap, capMarginBps);
   let limitedBy: "cap" | "balance" | "max" = "cap";
   if (balance < amount) {
     amount = balance;
@@ -207,7 +239,12 @@ export function chooseRepay(cap: bigint, balance: bigint, maxRepay: bigint | nul
     amount = maxRepay;
     limitedBy = "max";
   }
-  return { kind: "repay", amount, limitedBy };
+  return {
+    kind: "repay",
+    amount,
+    limitedBy,
+    capMarginBps: limitedBy === "cap" ? capMarginBps : 0n,
+  };
 }
 
 export interface ExitCandidate {

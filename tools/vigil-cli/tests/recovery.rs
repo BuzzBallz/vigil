@@ -218,6 +218,7 @@ fn sweep_loops_to_swept_and_liquidate_finds_the_cap_and_trims_like_the_builders(
             &tsla.address.to_string(),
             keeper::Repay::Cap,
             true,
+            0,
         )
         .expect("liquidate builds");
         assert_eq!(

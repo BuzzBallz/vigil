@@ -6,7 +6,7 @@
  *    6114), or the cap the program logs when it refuses (6117); anything else unknown;
  * 3. hedge first (`LIQUIDATOR_HEDGE_FIRST`): a `rebalance_hedge` the program accepts is the first
  *    remedy (sent and the account re-evaluated in send mode; reported in simulation mode);
- * 4. repay = min(cap, the liquidator's USDC, LIQUIDATOR_MAX_REPAY_USDC);
+ * 4. repay = min(cap less LIQUIDATOR_CAP_MARGIN_BPS, the liquidator's USDC, LIQUIDATOR_MAX_REPAY_USDC);
  * 5. exit = the position with the largest executable repayment, the first slot on a tie;
  * 6. simulate the exact repayment and read the `Liquidated` event;
  * 7. profit at the program's valuation, against LIQUIDATOR_MIN_PROFIT_USDC;
@@ -80,6 +80,8 @@ export interface DecisionSettings {
   readonly mode: "simulate" | "send";
   readonly liquidator: Address;
   readonly maxRepay: bigint | null;
+  /** Bps taken off the cap when the cap sets the repayment (`LIQUIDATOR_CAP_MARGIN_BPS`). */
+  readonly capMarginBps: bigint;
   readonly minProfit: bigint;
   readonly solPriceAtoms: bigint;
   readonly microLamportsPerUnit: bigint;
@@ -179,9 +181,12 @@ export interface LiquidationPlan {
   readonly decimals: number;
   readonly exitKind: string;
   readonly exitNote: string;
+  /** The cap the program logged at the probe, as it logged it (before any margin). */
   readonly cap: bigint;
   readonly repay: bigint;
   readonly limitedBy: "cap" | "balance" | "max";
+  /** Bps taken off the cap to set `repay`: the configured margin when `limitedBy` is the cap, 0 otherwise. */
+  readonly capMarginBps: bigint;
   readonly debt: bigint;
   readonly event: LiquidatedEvent;
   readonly profit: ProfitEstimate;
@@ -821,7 +826,12 @@ async function planLiquidation(
 > {
   const scored = [];
   for (const candidate of candidates) {
-    const choice = chooseRepay(candidate.verdict.cap, view.usdcBalance, ctx.settings.maxRepay);
+    const choice = chooseRepay(
+      candidate.verdict.cap,
+      view.usdcBalance,
+      ctx.settings.maxRepay,
+      ctx.settings.capMarginBps,
+    );
     if (choice.kind === "refused") {
       if (choice.reason === "ZERO_BALANCE") {
         return {
@@ -837,7 +847,12 @@ async function planLiquidation(
       }
       continue;
     }
-    scored.push({ ...candidate, executable: choice.amount, limitedBy: choice.limitedBy });
+    scored.push({
+      ...candidate,
+      executable: choice.amount,
+      limitedBy: choice.limitedBy,
+      capMarginBps: choice.capMarginBps,
+    });
   }
   const exit = chooseExit(scored);
   if (exit === null) {
@@ -964,6 +979,7 @@ async function planLiquidation(
     cap: exit.verdict.cap,
     repay: exit.executable,
     limitedBy: exit.limitedBy,
+    capMarginBps: exit.capMarginBps,
     debt: view.debt,
     event: exact.event,
     profit,
@@ -1135,6 +1151,7 @@ async function liquidateAccount(
       cap: fresh.plan.cap,
       repay: fresh.plan.repay,
       limitedBy: fresh.plan.limitedBy,
+      capMarginBps: fresh.plan.capMarginBps,
       expectedSeized: fresh.plan.event.seized,
       profit: fresh.plan.profit,
       minProfit: fresh.plan.minProfit,

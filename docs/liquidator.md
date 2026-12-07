@@ -71,9 +71,28 @@ errors (name and code, never the message).
    - **A `rebalance_hedge` needs the lookup table** (`LIQUIDATOR_LOOKUP_TABLE`): alone it is
      1,245 bytes. Without a usable table it is refused `TOO_LARGE`, the hedge is reported
      `refused` with the composition's sentence, and the liquidation goes on.
-4. **Amount**: `repay = min(cap, the liquidator's USDC balance, LIQUIDATOR_MAX_REPAY_USDC)`.
-   Refused `ZERO_BALANCE` when the balance is 0 or the USDC account does not exist, `CAP_ZERO`
-   when the cap is 0.
+4. **Amount**: `repay = min(cap less the margin, the liquidator's USDC balance,
+   LIQUIDATOR_MAX_REPAY_USDC)`, with `cap less the margin = max(1, floor(cap × (10,000 −
+   LIQUIDATOR_CAP_MARGIN_BPS) / 10,000))` (default 50 bps, 0 to 1,000 accepted, 0 repays the cap
+   exactly). The margin applies only when the cap sets the amount (`limitedBy: "cap"`); a balance
+   or maximum below the margined cap is repaid whole. The plan and the receipt keep `cap` as the
+   program logged it and carry `capMarginBps` (the margin applied, 0 otherwise); the exact
+   simulation, the event check and the profit of steps 6 and 7 all use the repayment after the
+   margin. Refused `ZERO_BALANCE` when the balance is 0 or the USDC account does not exist,
+   `CAP_ZERO` when the cap is 0.
+
+   **Why the margin** [E, 7 Dec 2026, mainnet]: the cap is computed from the live price, which
+   moves between the probe and the next simulation or the send. The operator tool probed a cap of
+   1,229,222 atoms and its own simulation a second later met 1,229,210: refused 6117 for 12 atoms.
+   In the same minute the cap was seen at 1,234,185, 1,242,318 and 1,242,757: it moves by a few
+   hundredths of a percent every few seconds, both ways, so repaying the exact cap when it binds
+   is a coin toss. 50 bps covers moves over the seconds between a probe and a send (12 atoms,
+   0.001%, that day), not the 1.1% spread of the whole minute: a larger fall still meets 6117
+   (`CAP_MOVED` for the bot, a refused simulation for the tool) and nothing is sent. The rehearsal
+   test `liquidate_repay_cap_keeps_a_margin_below_a_cap_that_moves` reproduces it on the 6 Dec
+   snapshot (a 3 bps price move lowers the cap by about 0.06%: the probed cap is refused 6117,
+   the cap less 50 bps accepted) [E]. `vigil-cli liquidate --repay cap` takes the same margin
+   (`--cap-margin-bps`, default 50).
 5. **Exit**: among the candidates, the position with the **largest executable repayment**; on a
    tie, the **first slot** [D, brief]. Slot order is the margin account's order of occupied
    slots, as the client decodes it.
@@ -125,6 +144,7 @@ is missing and budget 40,000 CU for it.
 | Who chooses | the operator: one owner, one token | every account owing debt, every position, exit chosen by step 5 |
 | Probe answered otherwise than 6117 with the cap | refused before the cap was computed (an accepted probe falls back to twice the debt) | read as healthy, a wait, 6000 or `unknown`, never as a cap |
 | Trim | `rebalance_hedge` in the same transaction | a separate transaction after confirmation, through the lookup table |
+| Cap margin when the cap binds | `--cap-margin-bps` (default 50) | `LIQUIDATOR_CAP_MARGIN_BPS` (default 50) |
 | Profit check, maximum, hedge first | no | yes |
 
 ## Limits measured [E]
@@ -215,6 +235,7 @@ The keeper has no `.env.example`; the variables are listed here [D].
 | `LIQUIDATOR_SOL_PRICE_USDC` | yes | | USDC per SOL, to value the network fee; set by the operator, not an oracle |
 | `LIQUIDATOR_KEYPAIR_PATH` | send | | Solana CLI key file (64-byte JSON array); ignored without `--send` |
 | `LIQUIDATOR_MAX_REPAY_USDC` | send | none in simulation | the most one liquidation repays |
+| `LIQUIDATOR_CAP_MARGIN_BPS` | no | `50` | 0 to 1,000; taken off the cap when the cap sets the repayment (step 4) |
 | `LIQUIDATOR_MIN_PROFIT_USDC` | no | `0` | may be negative |
 | `LIQUIDATOR_SALE_COST_BPS` | no | `100` | the `hold` exit's cost of a later sale |
 | `LIQUIDATOR_CU_PRICE_MICROLAMPORTS` | no | `0` | priority fee; 0 sends no `SetComputeUnitPrice` |

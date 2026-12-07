@@ -71,6 +71,7 @@ async function main(): Promise<number> {
       genesisHash,
       programId: chain.programId,
       maxRepayAtoms: settings.maxRepay?.toString() ?? null,
+      capMarginBps: settings.capMarginBps.toString(),
       minProfitAtoms: settings.minProfit.toString(),
       saleCostBps: settings.saleCostBps.toString(),
       solPriceAtoms: settings.solPriceAtoms.toString(),

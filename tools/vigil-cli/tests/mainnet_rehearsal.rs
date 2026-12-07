@@ -824,7 +824,7 @@ fn after_the_hedge_liquidate_with_the_trim_requested_runs_on_mainnet_state() {
         let escrow_before = r.margin().positions[0].amount;
         let short_before = r.short();
         let ran = run(&mut r.w, &liq_config, true, |env| {
-            keeper::liquidate(env, &owner, "TSLAx", keeper::Repay::Cap, true)
+            keeper::liquidate(env, &owner, "TSLAx", keeper::Repay::Cap, true, 0)
         });
         if std::env::var_os("VIGIL_CLI_PRINT").is_some() {
             println!("{}", ran.out);

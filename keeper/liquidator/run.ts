@@ -75,6 +75,7 @@ export function logDecision(
               cap: decision.plan.cap,
               repay: decision.plan.repay,
               limitedBy: decision.plan.limitedBy,
+              capMarginBps: decision.plan.capMarginBps,
               seized: decision.plan.event.seized,
               restoresInitial: decision.plan.event.restoresInitial,
               debtAfter: decision.plan.event.debtAfter,

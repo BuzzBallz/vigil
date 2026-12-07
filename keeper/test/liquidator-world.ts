@@ -559,6 +559,7 @@ export const baseSettings = (liquidator: Address): DecisionSettings => ({
   mode: "simulate",
   liquidator,
   maxRepay: null,
+  capMarginBps: 0n,
   minProfit: 0n,
   solPriceAtoms: 200_000_000n,
   microLamportsPerUnit: 0n,
