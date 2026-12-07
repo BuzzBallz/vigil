@@ -2295,3 +2295,12 @@ main:has(> .land) {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+.status .dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: var(--s2);
+  border-radius: 50%;
+  border: 1px solid var(--fg);
+}

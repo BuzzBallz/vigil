@@ -47,7 +47,9 @@ export default async function RootLayout({
 }: {
   readonly children: ReactNode;
 }): Promise<ReactNode> {
-  const theme = themeAt(await loadClock(), Math.floor(Date.now() / 1000));
+  const clock = await loadClock();
+  const serverNow = Math.floor(Date.now() / 1000);
+  const theme = themeAt(clock, serverNow);
   return (
     <html
       lang="en"
@@ -59,7 +61,10 @@ export default async function RootLayout({
           <DemoProvider>
             <SiteHeader />
             <main>{children}</main>
-            <SiteFooter />
+            <SiteFooter
+              calendar={clock.status === "ok" ? clock.calendar : null}
+              serverNow={serverNow}
+            />
           </DemoProvider>
         </WalletProvider>
       </body>
