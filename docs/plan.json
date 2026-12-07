@@ -207,7 +207,7 @@
       {"file":"docs/unwind.md"}
     ],
     "proven": [
-      {"manual":"executed on mainnet with a real swap route, receipt under docs/receipts","done":false}
+      {"manual":"executed on mainnet with a real swap route, receipt under docs/receipts","done":true}
     ]
   },
   {
@@ -325,7 +325,7 @@
     "gate": "G5",
     "built": [],
     "proven": [
-      {"manual":"a hedge placed before Friday 20:00 ET and released after Sunday 20:00 ET, both receipts committed","done":false}
+      {"manual":"a hedge placed before Friday 20:00 ET and released after Sunday 20:00 ET, both receipts committed","done":true}
     ]
   },
   {
@@ -518,7 +518,7 @@
       {"glob":"keeper/liquidator/**","min":1}
     ],
     "proven": [
-      {"manual":"ran against a real unhealthy account","done":false}
+      {"manual":"ran against a real unhealthy account","done":true}
     ]
   },
   {
