@@ -1,0 +1,89 @@
+{
+  "schema": "vigil.unwind-receipt/1",
+  "writtenAt": "2026-12-07T14:39:09.510Z",
+  "cluster": "mainnet-beta",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "marginAccount": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+  "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+  "amount": "100000",
+  "debtBefore": "2088826",
+  "guaranteedMinimum": "359073",
+  "repayRequested": "359073",
+  "fullExit": false,
+  "lookupTables": [
+    "Ai4j6EfF5EDHQmHhtVahBqhwho2Y67NZjDnmZYRBmQrt",
+    "BK82axmNYNNnJYhHtekZVyxnxgTFBQvXQNLdC4pZXcj1"
+  ],
+  "accounts": {
+    "locked": 50,
+    "sizeBytes": 649
+  },
+  "quote": {
+    "inputMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+    "inAmount": "100000",
+    "outputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "outAmount": "360878",
+    "otherAmountThreshold": "359074",
+    "swapMode": "ExactIn",
+    "slippageBps": 50,
+    "platformFee": null,
+    "priceImpactPct": "0",
+    "routePlan": [
+      {
+        "swapInfo": {
+          "ammKey": "A3w2AHBj4Wo8oKucv7vY3eW9VY3QQd61YxANDujNWur2",
+          "label": "Hadron",
+          "inputMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+          "outputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "inAmount": "100000",
+          "outAmount": "360878",
+          "updateContextSlot": "478623628"
+        },
+        "percent": 100,
+        "bps": null
+      }
+    ],
+    "contextSlot": 478623628,
+    "timeTaken": 0.000833359,
+    "swapUsdValue": "0.360816925565539861222",
+    "mostReliableAmmsQuoteReport": {
+      "info": {
+        "BZtgQEyS6eXUXicYPHecYQ7PybqodXQMvkjUbP4R8mUU": "Not used RG: FullLiquidIntermediate, contains ALT: true",
+        "8aDaBQkTrS6HVMjyc6EZebgdiaXhLYGriDWKWWp1NpFF": "360461"
+      }
+    },
+    "longtailMarketQuoteReport": null,
+    "useIncurredSlippageForQuoting": null,
+    "useRewards": null,
+    "loadedLongtailToken": false,
+    "instructionVersion": null,
+    "transactionVersion": 0,
+    "additionalIntermediateTokens": [
+      "3iJZ32vAhK8jqKwuRpio5sBqzJ3nL4yCZgudduyspump",
+      "7inf3Pj9PxKgRbEnmkWxb4DHkLMkESFBDSx8NR3Bpump",
+      "HxKqU1V7L8jUfMwuScDMtww3Ex2TPWL7zYmFuCJ4Zvki"
+    ]
+  },
+  "transaction": {
+    "signature": "5Eg4CcwNEqtjZHQkG4ng1wQsZosr9BC7kbbjDJVBpnhvWqw3mQzz5usjC2EfAACSU9LxiuEUjiohddHR4QTxBzGb",
+    "slot": 478623631,
+    "blockTime": 1796654347,
+    "confirmationStatus": "finalized",
+    "feeLamports": "5000",
+    "computeUnitsConsumed": 277885
+  },
+  "simulationBeforeSigning": {
+    "unitsConsumed": 277880
+  },
+  "after": {
+    "positions": [
+      {
+        "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+        "amount": "2181622"
+      }
+    ],
+    "debtShares": "1728796",
+    "ownerUsdc": "596808"
+  }
+}

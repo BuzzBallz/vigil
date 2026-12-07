@@ -1,0 +1,15 @@
+{
+  "schema": "vigil.lookup-table-release-receipt/1",
+  "writtenAt": "2026-12-07T14:40:42.648Z",
+  "cluster": "mainnet-beta",
+  "action": "deactivate",
+  "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "table": "Ai4j6EfF5EDHQmHhtVahBqhwho2Y67NZjDnmZYRBmQrt",
+  "tableLamportsBefore": "6949440",
+  "transaction": {
+    "signature": "ipDkxS7acjpgJwUZB2XeDkrAcXdau2e5UmiPrxCrctLh62ccTEVMTvMdCLWMwi7odcZZRsAZGTZsfradcod6j3X",
+    "slot": 478624072,
+    "feeLamports": "5000"
+  },
+  "deactivationSlotAfter": "478624072"
+}

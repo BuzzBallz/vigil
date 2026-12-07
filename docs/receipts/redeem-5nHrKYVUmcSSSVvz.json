@@ -1,0 +1,249 @@
+{
+  "arguments": {
+    "shares": "12000000000"
+  },
+  "balancesAfter": [
+    {
+      "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "after": "8917514",
+      "label": "signer SOL"
+    },
+    {
+      "account": "7XjTigHGnUiD9C8W8HYWr3ZdQ57HLKwM9qcSkNKZQSM1",
+      "after": "14868154",
+      "label": "signer USDC"
+    },
+    {
+      "account": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+      "after": "253",
+      "label": "pool USDC vault"
+    }
+  ],
+  "cluster": "mainnet-beta",
+  "command": "redeem",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "outcome": "success",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "programSha256": "fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3",
+  "schema": "vigil.operator-receipt/1",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "simulationBeforeSigning": {
+    "balanceChanges": [
+      {
+        "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+        "after": "8917514",
+        "before": "8922514",
+        "delta": "-5000",
+        "label": "signer SOL",
+        "unit": "SOL"
+      },
+      {
+        "account": "7XjTigHGnUiD9C8W8HYWr3ZdQ57HLKwM9qcSkNKZQSM1",
+        "after": "14868154",
+        "before": "2865893",
+        "delta": "12002261",
+        "label": "signer USDC",
+        "unit": "USDC"
+      },
+      {
+        "account": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+        "after": "253",
+        "before": "12002514",
+        "delta": "-12002261",
+        "label": "pool USDC vault",
+        "unit": "USDC"
+      }
+    ],
+    "slot": 478624411,
+    "unitsConsumed": 39774
+  },
+  "state": {
+    "after": {
+      "lender position": {
+        "account": "8QsY5h3LpJmAmexeAqGToXze7ESVEjiCGqGbi3favdXr",
+        "state": {
+          "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "shares": "0"
+        }
+      },
+      "pool": {
+        "account": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+        "state": {
+          "admin": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "borrowingPaused": false,
+          "depositsPaused": false,
+          "guarded": true,
+          "ledger": {
+            "borrowIndex": "1000553606547595225",
+            "cash": "253",
+            "lastAccrualTs": 1796654512,
+            "reserveScaled": "251271674619543579329",
+            "totalDebtShares": "0",
+            "totalShares": "0"
+          },
+          "lending": {
+            "baseRateBps": 200,
+            "kinkUtilisationBps": 8000,
+            "maxDebtPerAccount": "5500000",
+            "maxTotalDebt": "5500000",
+            "maxTotalLent": "12000000",
+            "maxUtilisationBps": 5000,
+            "reserveFactorBps": 1000,
+            "slopeAboveBps": 6000,
+            "slopeBelowBps": 1000,
+            "sweepSlippageBps": 100
+          },
+          "pendingAdmin": "11111111111111111111111111111111",
+          "riskParamsHash": "f83edbee6c19bac57a4ec9c4c258b70bb1bd1b73de8136440ee09caba5230d1c",
+          "riskParamsVersion": 4,
+          "usdcDefunded": "3009240",
+          "usdcFunded": "4565799"
+        }
+      },
+      "pool USDC vault": {
+        "account": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+        "state": {
+          "amount": "253"
+        }
+      }
+    },
+    "before": {
+      "lender position": {
+        "account": "8QsY5h3LpJmAmexeAqGToXze7ESVEjiCGqGbi3favdXr",
+        "state": {
+          "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "shares": "12000000000"
+        }
+      },
+      "pool": {
+        "account": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+        "state": {
+          "admin": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "borrowingPaused": false,
+          "depositsPaused": false,
+          "guarded": true,
+          "ledger": {
+            "borrowIndex": "1000553563398405529",
+            "cash": "12002514",
+            "lastAccrualTs": 1796654444,
+            "reserveScaled": "251271674619543579329",
+            "totalDebtShares": "0",
+            "totalShares": "12000000000"
+          },
+          "lending": {
+            "baseRateBps": 200,
+            "kinkUtilisationBps": 8000,
+            "maxDebtPerAccount": "5500000",
+            "maxTotalDebt": "5500000",
+            "maxTotalLent": "12000000",
+            "maxUtilisationBps": 5000,
+            "reserveFactorBps": 1000,
+            "slopeAboveBps": 6000,
+            "slopeBelowBps": 1000,
+            "sweepSlippageBps": 100
+          },
+          "pendingAdmin": "11111111111111111111111111111111",
+          "riskParamsHash": "f83edbee6c19bac57a4ec9c4c258b70bb1bd1b73de8136440ee09caba5230d1c",
+          "riskParamsVersion": 4,
+          "usdcDefunded": "3009240",
+          "usdcFunded": "4565799"
+        }
+      },
+      "pool USDC vault": {
+        "account": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+        "state": {
+          "amount": "12002514"
+        }
+      }
+    }
+  },
+  "transaction": {
+    "accounts": 11,
+    "computeUnitLimit": 80000,
+    "computeUnitsConsumed": 39784,
+    "error": null,
+    "events": [
+      {
+        "data": "Dh23Rx+layaYxDOxJllAkxatXle3CufBgVEQzAhWWeGkXKvlLxXY9AfrjL/Z7GeafPh5IkWo1zNh6YIyF7Dx1LTxF5lkXFAmAHhBywIAAAAAAAAAAAAAANUjtwAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+        "name": "Redeemed"
+      }
+    ],
+    "feeLamports": "5000",
+    "instructions": [
+      {
+        "accounts": [],
+        "dataHex": "0280380100",
+        "name": null,
+        "program": "ComputeBudget111111111111111111111111111111"
+      },
+      {
+        "accounts": [
+          {
+            "label": "signer (fee payer)",
+            "pubkey": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "label": "pool",
+            "pubkey": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "signer's lender position",
+            "pubkey": "8QsY5h3LpJmAmexeAqGToXze7ESVEjiCGqGbi3favdXr",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "signer's allowlist entry",
+            "pubkey": "7JpfhPq2ZghUtZJXrZ52sYbmte7jnjdfe9b2MszxnhHy",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "USDC mint",
+            "pubkey": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "pool USDC vault",
+            "pubkey": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "signer's USDC account",
+            "pubkey": "7XjTigHGnUiD9C8W8HYWr3ZdQ57HLKwM9qcSkNKZQSM1",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "SPL Token program",
+            "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "label": "System program",
+            "pubkey": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "dataHex": "b80c569546c461e1007841cb020000000000000000000000",
+        "name": "redeem",
+        "program": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+      }
+    ],
+    "lookupTable": null,
+    "signature": "5nHrKYVUmcSSSVvz5touGWRy6kiseLy5cHL3xXfX6pWHgyzbetb9ubD1yAJhHv7tpWmYDJ28uByM3E2wQM4mhB22",
+    "slot": 478624415,
+    "version": "legacy",
+    "wireBytes": 498,
+    "wireLimit": 1232
+  },
+  "writtenAt": "2026-12-07T14:41:53.396Z"
+}
