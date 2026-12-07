@@ -18,7 +18,7 @@ import type { Address, Instruction } from "@solana/kit";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { sendInstructions } from "../../lib/send.ts";
+import { sendInstructions, waitForConfirmation } from "../../lib/send.ts";
 import { useConnection } from "../wallet.tsx";
 
 const ACTIONS = {
@@ -97,8 +97,10 @@ export function CashPanel({
                 instruction,
               ]),
             )
-            .then((signature) => {
-              setStatus(`Sent: ${signature}`);
+            .then(async (signature) => {
+              setStatus(`Sent: ${signature}. Waiting for confirmation…`);
+              await waitForConfirmation(signature);
+              setStatus(`Confirmed: ${signature}`);
               onSent();
             })
             .catch((error: unknown) => {

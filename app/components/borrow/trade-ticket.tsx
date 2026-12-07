@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 
 import type { BorrowerState, Collateral } from "../../lib/chain.ts";
 import { formatUsd } from "../../lib/format.ts";
-import { sendInstructions } from "../../lib/send.ts";
+import { sendInstructions, waitForConfirmation } from "../../lib/send.ts";
 import { tokenOf } from "../../lib/tokens.ts";
 import { fetchPerpMarket } from "../../lib/trade.ts";
 import { useConnection } from "../wallet.tsx";
@@ -62,7 +62,9 @@ export function TradeTicket({
         HEADER_ONLY_TRADER_LISTS,
       ),
     ]);
-    setStatus(`Sent: ${signature}`);
+    setStatus(`Sent: ${signature}. Waiting for confirmation…`);
+    await waitForConfirmation(signature);
+    setStatus(`Confirmed: ${signature}`);
     onSent();
   };
 

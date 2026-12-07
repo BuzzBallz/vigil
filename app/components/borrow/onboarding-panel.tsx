@@ -15,7 +15,7 @@ import { SellToRepayForm } from "./sell-to-repay.tsx";
 import { TradeTicket } from "./trade-ticket.tsx";
 import { fetchBorrower } from "../../lib/chain.ts";
 import { formatTokens, shortAddress } from "../../lib/format.ts";
-import { sendInstructions } from "../../lib/send.ts";
+import { sendInstructions, waitForConfirmation } from "../../lib/send.ts";
 import { tokenOf } from "../../lib/tokens.ts";
 import { useOwnerRead } from "../use-owner-read.ts";
 import { useConnection } from "../wallet.tsx";
@@ -54,7 +54,10 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
       const signature = await sendInstructions(connection.wallet, connection.account, owner, [
         instruction,
       ]);
-      setStatus(`Sent: ${signature}`);
+      // The figures are read again only once the cluster confirms: read at once, they are the old ones.
+      setStatus(`Sent: ${signature}. Waiting for confirmation…`);
+      await waitForConfirmation(signature);
+      setStatus(`Confirmed: ${signature}`);
       setVersion((current) => current + 1);
     } catch (error: unknown) {
       setStatus(`Failed: ${String(error)}`);

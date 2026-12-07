@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 
 import { fetchLender } from "../../lib/chain.ts";
 import { formatUsd, formatUsdc } from "../../lib/format.ts";
-import { sendInstructions } from "../../lib/send.ts";
+import { sendInstructions, waitForConfirmation } from "../../lib/send.ts";
 import { useOwnerRead } from "../use-owner-read.ts";
 import { useConnection } from "../wallet.tsx";
 
@@ -49,7 +49,10 @@ export function LendPanel(): ReactNode {
         state.accounts.lender,
         [build()],
       );
-      setStatus(`Sent: ${signature}`);
+      // The figures are read again only once the cluster confirms: read at once, they are the old ones.
+      setStatus(`Sent: ${signature}. Waiting for confirmation…`);
+      await waitForConfirmation(signature);
+      setStatus(`Confirmed: ${signature}`);
       setVersion((current) => current + 1);
     } catch (error: unknown) {
       setStatus(`Failed: ${String(error)}`);
