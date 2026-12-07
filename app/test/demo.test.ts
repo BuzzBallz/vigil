@@ -48,3 +48,84 @@ void describe("demo books", () => {
     assert.equal(run({ kind: "redeem", amount: "50" }, lent).ok, true);
   });
 });
+
+void describe("the demo's trading account", () => {
+  const tsla = { index: 42, symbol: "TSLA", markTicks: 36_700n, tickSize: 10n, baseLotDecimals: 3 };
+  const funded = run({ kind: "borrowTrade", amount: "1000" });
+  assert.ok(funded.ok);
+  const order = (
+    side: "buy" | "sell",
+    size: string,
+    from: DemoBook,
+    change: { readonly markTicks?: bigint; readonly reduceOnly?: boolean } = {},
+  ): ReturnType<typeof applyDemo> =>
+    run(
+      {
+        kind: "order",
+        market: { ...tsla, markTicks: change.markTicks ?? tsla.markTicks },
+        side,
+        size,
+        reduceOnly: change.reduceOnly ?? false,
+      },
+      from,
+    );
+
+  void it("borrows into the trading account, as the program does", () => {
+    assert.equal(funded.book.tradeCash, 1_000_000_000n);
+    assert.equal(funded.book.wallet, book.wallet);
+    assert.equal(funded.book.debt, book.debt + 1_000_000_000n);
+    assert.equal(run({ kind: "borrowTrade", amount: "9000" }).ok, false);
+  });
+
+  void it("fills at the mark it is given and holds the position as Phoenix does", () => {
+    const bought = order("buy", "2", funded.book);
+    assert.ok(bought.ok);
+    assert.deepEqual(bought.book.perps[42], { baseLots: 2_000n, virtualQuote: -734_000_000n });
+    assert.equal(bought.book.tradeCash, funded.book.tradeCash);
+    assert.match(bought.message, /Bought 2 TSLA at \$367\.00/);
+  });
+
+  void it("realises the profit of the lots it closes, to the atom", () => {
+    const bought = order("buy", "2", funded.book);
+    assert.ok(bought.ok);
+    const half = order("sell", "1", bought.book, { markTicks: 37_000n, reduceOnly: true });
+    assert.ok(half.ok);
+    assert.deepEqual(half.book.perps[42], { baseLots: 1_000n, virtualQuote: -367_000_000n });
+    assert.equal(half.book.tradeCash, funded.book.tradeCash + 3_000_000n);
+    const flat = order("sell", "1", half.book, { markTicks: 36_000n, reduceOnly: true });
+    assert.ok(flat.ok);
+    assert.deepEqual(flat.book.perps, {});
+    assert.equal(flat.book.tradeCash, funded.book.tradeCash + 3_000_000n - 7_000_000n);
+  });
+
+  void it("goes through zero: closes at the mark and opens the rest there", () => {
+    const bought = order("buy", "1", funded.book);
+    assert.ok(bought.ok);
+    const flipped = order("sell", "1.5", bought.book, { markTicks: 37_700n });
+    assert.ok(flipped.ok);
+    assert.deepEqual(flipped.book.perps[42], { baseLots: -500n, virtualQuote: 188_500_000n });
+    assert.equal(flipped.book.tradeCash, funded.book.tradeCash + 10_000_000n);
+  });
+
+  void it("refuses what Phoenix's reduce only refuses, and a size finer than a lot", () => {
+    assert.equal(order("sell", "1", funded.book, { reduceOnly: true }).ok, false);
+    const bought = order("buy", "1", funded.book);
+    assert.ok(bought.ok);
+    assert.equal(order("buy", "1", bought.book, { reduceOnly: true }).ok, false);
+    assert.equal(order("sell", "2", bought.book, { reduceOnly: true }).ok, false);
+    assert.equal(order("buy", "0.0001", funded.book).ok, false);
+  });
+
+  void it("lets a position cost no more than the trading cash, and holds that cash back", () => {
+    assert.equal(order("buy", "3", funded.book).ok, false);
+    assert.equal(order("buy", "1", book).ok, false);
+    const bought = order("buy", "2", funded.book);
+    assert.ok(bought.ok);
+    assert.equal(run({ kind: "withdrawTrade", amount: "300" }, bought.book).ok, false);
+    const out = run({ kind: "withdrawTrade", amount: "266" }, bought.book);
+    assert.ok(out.ok);
+    assert.equal(out.book.wallet, book.wallet + 266_000_000n);
+    assert.equal(run({ kind: "repayTrade", amount: "266" }, bought.book).ok, true);
+    assert.equal(run({ kind: "repayTrade", amount: "267" }, bought.book).ok, false);
+  });
+});
