@@ -27,6 +27,15 @@ export function isRelayable(body: unknown): boolean {
   return !Array.isArray(first) || first.length <= MAX_KEYS;
 }
 
+/** The address the platform's proxy saw: `x-real-ip`, else the last hop it appended (the first can be written by the client). */
+export function clientAddress(headers: Headers): string {
+  return (
+    headers.get("x-real-ip")?.trim() ??
+    headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ??
+    "unknown"
+  );
+}
+
 /** The request comes from a page of this site: a browser always sends `Origin` on a POST. */
 export function isSameOrigin(origin: string | null, host: string | null): boolean {
   if (origin === null || host === null) {
@@ -41,18 +50,24 @@ export function isSameOrigin(origin: string | null, host: string | null): boolea
 
 const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 120;
+const MAX_CLIENTS = 10_000;
 const seen = new Map<string, number[]>();
 
 /** shortcut: counts per server instance, so a few instances allow a few times the limit; use a shared store if abuse shows. */
 export function withinRate(client: string, now: number): boolean {
   const recent = (seen.get(client) ?? []).filter((at) => now - at < WINDOW_MS);
-  if (recent.length >= MAX_PER_WINDOW) {
-    seen.set(client, recent);
-    return false;
+  const allowed = recent.length < MAX_PER_WINDOW;
+  // Re-inserted even when refused: an insertion-ordered map evicts the clients seen longest ago.
+  seen.delete(client);
+  seen.set(client, allowed ? [...recent, now] : recent);
+  for (const key of seen.keys()) {
+    if (seen.size <= MAX_CLIENTS) {
+      break;
+    }
+    // The least recently seen client goes first: a flood of new keys cannot reset the others' counts.
+    if (key !== client) {
+      seen.delete(key);
+    }
   }
-  seen.set(client, [...recent, now]);
-  if (seen.size > 10_000) {
-    seen.clear();
-  }
-  return true;
+  return allowed;
 }

@@ -1,4 +1,10 @@
-import { isRelayable, isSameOrigin, upstreamRpcUrl, withinRate } from "../../../lib/rpc-relay.ts";
+import {
+  clientAddress,
+  isRelayable,
+  isSameOrigin,
+  upstreamRpcUrl,
+  withinRate,
+} from "../../../lib/rpc-relay.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -11,8 +17,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!isSameOrigin(request.headers.get("origin"), request.headers.get("host"))) {
     return reply(403, '{"error":"cross-origin"}');
   }
-  const client = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  if (!withinRate(client, Date.now())) {
+  if (!withinRate(clientAddress(request.headers), Date.now())) {
     return reply(429, '{"error":"too many requests"}');
   }
   const text = await request.text();

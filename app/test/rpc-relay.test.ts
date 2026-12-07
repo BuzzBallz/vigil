@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isRelayable, isSameOrigin, withinRate } from "../lib/rpc-relay.ts";
+import { clientAddress, isRelayable, isSameOrigin, withinRate } from "../lib/rpc-relay.ts";
 
 void test("relays the reads and the simulation, nothing that sends or scans", () => {
   assert.equal(isRelayable({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [] }), true);
@@ -37,4 +37,25 @@ void test("120 requests a minute per client", () => {
   assert.equal(withinRate("a", start + 200), false);
   assert.equal(withinRate("b", start + 200), true);
   assert.equal(withinRate("a", start + 61_000), true);
+});
+
+void test("a flood of new clients does not reset the others", () => {
+  const start = 5_000_000;
+  for (let i = 0; i < 120; i++) {
+    withinRate("steady", start + i);
+  }
+  for (let i = 0; i < 10_050; i++) {
+    withinRate(`flood-${String(i)}`, start + 1_000 + i);
+    withinRate("steady", start + 1_000 + i);
+  }
+  assert.equal(withinRate("steady", start + 20_000), false);
+});
+
+void test("the client address is the proxy's, not the first the caller wrote", () => {
+  assert.equal(
+    clientAddress(new Headers({ "x-real-ip": "1.1.1.1", "x-forwarded-for": "9.9.9.9" })),
+    "1.1.1.1",
+  );
+  assert.equal(clientAddress(new Headers({ "x-forwarded-for": "9.9.9.9, 2.2.2.2" })), "2.2.2.2");
+  assert.equal(clientAddress(new Headers()), "unknown");
 });
