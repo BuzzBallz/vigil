@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { WalletButton } from "../wallet.tsx";
+import { ThemeToggle } from "./theme-toggle.tsx";
 
 const PAGES = [
   ["/app", "Clock"],
@@ -14,7 +15,7 @@ const PAGES = [
   ["/lend", "Lend"],
 ] as const;
 
-export function SiteHeader(): ReactNode {
+export function SiteHeader({ choice }: { readonly choice: "auto" | "light" | "dark" }): ReactNode {
   const path = usePathname();
   if (path === "/") {
     return (
@@ -36,9 +37,12 @@ export function SiteHeader(): ReactNode {
               height={38}
             />
           </Link>
-          <Link href="/app" className="button open-app">
-            Open app
-          </Link>
+          <div className="header-tools">
+            <ThemeToggle choice={choice} />
+            <Link href="/app" className="button open-app">
+              Open app
+            </Link>
+          </div>
         </div>
       </header>
     );
@@ -69,7 +73,10 @@ export function SiteHeader(): ReactNode {
             </Link>
           ))}
         </nav>
-        <WalletButton />
+        <div className="header-tools">
+          <ThemeToggle choice={choice} />
+          <WalletButton />
+        </div>
       </div>
     </header>
   );

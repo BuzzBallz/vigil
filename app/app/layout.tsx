@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans, Jost } from "next/font/google";
 import type { ReactNode } from "react";
@@ -49,17 +50,20 @@ export default async function RootLayout({
 }): Promise<ReactNode> {
   const clock = await loadClock();
   const serverNow = Math.floor(Date.now() / 1000);
-  const theme = themeAt(clock, serverNow);
+  const saved = (await cookies()).get("vigil-theme")?.value;
+  const choice = saved === "light" || saved === "dark" ? saved : "auto";
+  const theme = choice === "auto" ? themeAt(clock, serverNow) : choice;
   return (
     <html
       lang="en"
       data-theme={theme}
+      data-locked={choice === "auto" ? undefined : ""}
       className={`${jost.variable} ${plexSans.variable} ${plexMono.variable}`}
     >
       <body>
         <WalletProvider>
           <DemoProvider>
-            <SiteHeader />
+            <SiteHeader choice={choice} />
             <main>{children}</main>
             <SiteFooter
               calendar={clock.status === "ok" ? clock.calendar : null}
