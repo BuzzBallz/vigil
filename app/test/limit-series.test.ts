@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { PRE_WINDOW_SECONDS, dayNumber, fromNewYork } from "@vigil/client";
-import type { Calendar } from "@vigil/client";
+import { PRE_WINDOW_SECONDS, creditForRows, dayNumber, fromNewYork } from "@vigil/client";
+import type { Calendar, RowName } from "@vigil/client";
 
 import { limitSeries } from "../lib/limit-series.ts";
 import type { LimitStep } from "../lib/limit-series.ts";
@@ -21,11 +21,13 @@ const table = riskParams.hashed.assets.find((asset) => asset.token === "AAPLx")?
 assert.ok(table);
 const weights = toWeights(table);
 const value = 1_000_000_000n;
+const amountFor = (rows: readonly RowName[]): bigint =>
+  creditForRows(weights, rows, value, "initial");
 
 void describe("limit series", () => {
   void it("steps are contiguous and cover the whole horizon", () => {
     const from = fromNewYork(thursday, 10 * 3600);
-    const steps = limitSeries(calendar, weights, value, from, 3 * 86400);
+    const steps = limitSeries(calendar, amountFor, from, 3 * 86400);
     assert.equal(steps[0]?.from, from);
     assert.equal(steps.at(-1)?.to, from + 3 * 86400);
     for (const [index, step] of steps.entries()) {
@@ -36,7 +38,7 @@ void describe("limit series", () => {
   void it("friday into the weekend: the fall starts in the PRE window", () => {
     const friday = thursday + 1;
     const from = fromNewYork(friday, 10 * 3600);
-    const steps = limitSeries(calendar, weights, value, from, 3 * 86400);
+    const steps = limitSeries(calendar, amountFor, from, 3 * 86400);
     const weekendStart = fromNewYork(friday, 20 * 3600);
     const at = (ts: number): LimitStep | undefined =>
       steps.find((step) => step.from <= ts && ts < step.to);
@@ -48,7 +50,7 @@ void describe("limit series", () => {
 
   void it("a stretch the calendar does not cover has no amount, never OPEN", () => {
     const short: Calendar = { ...calendar, lastDay: thursday };
-    const steps = limitSeries(short, weights, value, fromNewYork(thursday, 10 * 3600), 3 * 86400);
+    const steps = limitSeries(short, amountFor, fromNewYork(thursday, 10 * 3600), 3 * 86400);
     const last = steps.at(-1);
     assert.ok(last);
     assert.equal(last.amount, null);

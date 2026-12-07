@@ -18,7 +18,7 @@ export function weightLines(
   value: bigint | null,
   state: SessionState | null,
 ): WeightLine[] {
-  const forced = state === null ? [] : rowsNow(state);
+  const forced: readonly RowName[] = state === null ? [] : rowsNow(state);
   return ROW_NAMES.map((row, index) => {
     const tiers = weights.rows[index]?.tiers;
     if (tiers === undefined) throw new RangeError(`no ${row} row in the weight table`);
@@ -33,4 +33,14 @@ export function weightLines(
       inForce: forced.includes(row),
     };
   });
+}
+
+/** The lowest weight over a set of rows, as the program takes it; null when a row is unknown. */
+export function lowestWeight(
+  lines: readonly WeightLine[],
+  rows: readonly RowName[],
+  level: "initial" | "maintenance",
+): number | null {
+  const found = rows.map((row) => lines.find((line) => line.row === row)?.[level]);
+  return found.some((bps) => bps === undefined) ? null : Math.min(...(found as number[]));
 }

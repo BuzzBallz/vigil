@@ -1,5 +1,5 @@
-import { PRE_WINDOW_SECONDS, creditForRows, sessionState } from "@vigil/client";
-import type { Asset, Calendar, Session } from "@vigil/client";
+import { PRE_WINDOW_SECONDS, sessionState } from "@vigil/client";
+import type { Calendar, RowName, Session } from "@vigil/client";
 
 import { rowsNow } from "../components/clock/cards.ts";
 
@@ -15,8 +15,7 @@ export interface LimitStep {
 /** The borrow limit over [from, from + horizon), as steps: a fall applies from the PRE window. */
 export function limitSeries(
   calendar: Calendar,
-  weights: Asset["weights"],
-  value: bigint,
+  amountFor: (rows: readonly RowName[]) => bigint,
   from: number,
   horizon: number,
 ): LimitStep[] {
@@ -31,7 +30,7 @@ export function limitSeries(
     }
     const preStart = state.nextBoundary - PRE_WINDOW_SECONDS;
     const to = Math.min(end, state.pre || preStart <= ts ? state.nextBoundary : preStart);
-    const amount = creditForRows(weights, rowsNow(state), value, "initial");
+    const amount = amountFor(rowsNow(state));
     const last = steps[steps.length - 1];
     if (last?.amount === amount && last.to === ts) {
       steps[steps.length - 1] = { ...last, to };
