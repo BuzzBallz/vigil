@@ -101,6 +101,7 @@ export function CashPanel({
               setStatus(`Sent: ${signature}. Waiting for confirmation…`);
               await waitForConfirmation(signature);
               setStatus(`Confirmed: ${signature}`);
+              setAmount("");
               onSent();
             })
             .catch((error: unknown) => {

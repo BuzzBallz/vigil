@@ -65,6 +65,7 @@ export function TradeTicket({
     setStatus(`Sent: ${signature}. Waiting for confirmation…`);
     await waitForConfirmation(signature);
     setStatus(`Confirmed: ${signature}`);
+    setSize("");
     onSent();
   };
 

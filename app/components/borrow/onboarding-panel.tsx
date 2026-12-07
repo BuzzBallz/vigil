@@ -58,6 +58,7 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
       setStatus(`Sent: ${signature}. Waiting for confirmation…`);
       await waitForConfirmation(signature);
       setStatus(`Confirmed: ${signature}`);
+      setAmount("");
       setVersion((current) => current + 1);
     } catch (error: unknown) {
       setStatus(`Failed: ${String(error)}`);

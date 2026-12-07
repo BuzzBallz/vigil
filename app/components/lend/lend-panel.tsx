@@ -53,6 +53,9 @@ export function LendPanel(): ReactNode {
       setStatus(`Sent: ${signature}. Waiting for confirmation…`);
       await waitForConfirmation(signature);
       setStatus(`Confirmed: ${signature}`);
+      // A form left filled reads as an order still to send, next to figures that already moved.
+      setAmount("");
+      setShares("");
       setVersion((current) => current + 1);
     } catch (error: unknown) {
       setStatus(`Failed: ${String(error)}`);
