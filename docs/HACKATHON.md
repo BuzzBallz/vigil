@@ -20,14 +20,14 @@ Vigil lends USDC against tokenized stocks on Solana, with a collateral weight th
 | The app: borrower, lender, risk and judge pages | `app` |
 | The client and sell-to-repay | `packages/client` |
 | The keeper (simulation only) and the liquidator bot | `keeper`, `keeper/liquidator` |
-| The operator tool that wrote the receipts | `tools/vigil-cli` |
+| The operator tool, which wrote 24 of the 34 receipts | `tools/vigil-cli` |
 | Calibration, paper, measurements | `risk`, `paper`, `evidence` |
 
 ## What is proven, and what is not
 
 Proven on mainnet, with receipts: the deploy, a lend, a deposit and a borrow, a hedge opened and released by the program, one liquidation by the bot, one sell to repay through a live Jupiter route, and the exit.
 
-Not proven, and said so: one wallet played every role; the liquidation was staged by lowering the weights for four and a half minutes; every hedge was sent by hand and the keeper has never sent a transaction; the sizes are tiny (about $11 of collateral); sell to repay ran once on 0.001 TSLAx; the app's wallet panels were not signed from a browser wallet against the launch account.
+Not proven, and said so: one wallet played every role; the liquidation was staged by lowering the weights for four and a half minutes; every hedge was sent by hand, the keeper has never sent a transaction, and the hedge the program sizes by itself before a close ran on LiteSVM only; the sizes are tiny (about $11 of collateral); sell to repay ran once on 0.001 TSLAx and repaid part of the debt, the rest came from the trading account's cash; the app's wallet panels were not signed from a browser wallet against the launch account.
 
 The launch is over. The program is deployed and the pool exists, but nobody is on the allowlist, so a page that reads mainnet shows an empty protocol.
 

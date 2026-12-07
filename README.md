@@ -24,10 +24,10 @@ Every line below has a receipt in `docs/receipts/`, and `docs/launch-facts.md` l
 | Weekend gap                            | TSLA was about 10% under Friday's mark when the cash session opened on Monday, and 12.5% under seven minutes later                                                                           |
 | Hedge released, Mon 7 Dec              | 1.279487 USDC came back to the pool, +0.713688 over the weekend; by our estimate about half of the collateral's fall, which is what a 50% hedge floor asks for (`rebalance-hedge-3BsRvoXL…`) |
 | One liquidation by the bot             | repaid 1.2 USDC, seized 0.00338264 TSLAx worth 1.219679: a 1.64% bonus (`liquidate-bot-2FxFC69R…`)                                                                                           |
-| Sell to repay                          | 0.001 TSLAx sold through a live Jupiter route and the debt repaid in the same transaction, 649 bytes (`unwind-5Eg4CcwN…`)                                                                    |
-| Exit                                   | debt 0, collateral and cash back in the wallet, the lender got 12.002261 for 12 USDC                                                                                                         |
+| Sell to repay                          | 0.001 TSLAx sold through a live Jupiter route and 0.359073 USDC of the debt repaid in the same transaction, 649 bytes (`unwind-5Eg4CcwN…`)                                                   |
+| Exit                                   | the rest of the debt (1.729753 USDC) repaid from the trading account's cash (`repay-3GiTsh7d…`), collateral and cash back in the wallet, the lender got 12.002261 for 12 USDC                |
 
-The operator tool (`tools/vigil-cli`) and the liquidator bot sent these transactions; the app and the keeper did not. The keeper's weekend simulation on the launch account (4 Dec 21:36 UTC to 7 Dec 10:36 UTC, 723 complete ticks, 578 `rebalance_hedge` simulations) is in `docs/receipts/launch-keeper-weekend.json`; nothing in it was signed.
+The operator tool (`tools/vigil-cli`) sent 24 of the 34 receipted transactions and the liquidator bot sent the liquidation. The deploy went through `solana program deploy`; the two Phoenix registrations of 2 Dec, the two swaps, the sell to repay and the three lookup-table transactions went through the scripts in `scripts/g0-mainnet` and `scripts/mainnet`. The app and the keeper sent none. The keeper's weekend simulation on the launch account (4 Dec 21:36 UTC to 7 Dec 10:36 UTC, 723 complete ticks, 578 `rebalance_hedge` simulations) is in `docs/receipts/launch-keeper-weekend.json`; nothing in it was signed.
 
 ## What is not proven
 
@@ -35,13 +35,16 @@ The operator tool (`tools/vigil-cli`) and the liquidator bot sent these transact
 - **The liquidation was staged.** The account was healthy; the admin lowered the collateral's weights for four and a half minutes so the program would allow one liquidation, then restored them. It shows the program accepts a correct liquidation, caps it and pays the bonus. It does not show an account going under on its own.
 - **Both hedge transactions were sent by hand.** The keeper in `keeper/src` computes and simulates the same call and has no path to sign or send. The hedge the program sizes by itself as a close approaches, and its release at the next open, are tested on LiteSVM against mainnet's Phoenix binaries (`docs/hedge.md`), not on mainnet.
 - **The sizes are tiny on purpose**: 12 USDC lent, about $11 of collateral, caps enforced by the program. Nothing here says how it behaves at size.
-- **Sell to repay ran once, on 0.001 TSLAx.** Exiting a whole hedged account through the sale is tested on LiteSVM, not on mainnet.
+- **Sell to repay ran once, on 0.001 TSLAx.** It repaid 0.359073 USDC of a debt of 2.088826; the rest was repaid from the trading account's cash. Exiting a whole hedged account through the sale is tested on LiteSVM, not on mainnet.
+- **The liquidator bot's profit line is an estimate.** It values the seized tokens at the program's price less a configured sale cost, and it sold nothing; its network fee is priced with a SOL price set by hand.
 - **The launch is over.** The program is still deployed and the pool still exists, but nobody is on the allowlist. A page that reads mainnet now shows an empty protocol.
 - **The app's wallet panels have not been signed from a browser wallet** against the launch account.
 - **The paper's backtest**: out of sample, the program's rule loses 0.0398% of loans a year against 0.453% for a flat weight matched to the same borrowing capacity. That difference is not distinguishable at 95%. The difference with session-aware weights without the hedge is.
-- **Depth**: 50 read-only passes on Phoenix's stock perps over the weekend (`evidence/weekend-20261205`) show no refused quote and a median cost of 9 bps for a $100,000 sale of TSLA. They are quotes, not fills, and the schedule missed many passes (the README of that folder has the gaps).
+- **Depth**: 50 read-only passes on Phoenix's stock perps from Friday to Monday, 36 of them in the weekend band (`evidence/weekend-20261205`), show no refused quote and a median cost of 9 bps for a $100,000 sale of TSLA. They are quotes, not fills, and the schedule missed many passes (the README of that folder has the gaps).
 
 ## What a borrower can do
+
+The pool is allowlisted and the list is empty since the launch was exited: each of these needs the admin to allow the wallet first.
 
 - Deposit TSLAx as collateral and borrow USDC.
 - Set a hedge floor: the share of the position the program must keep hedged.
@@ -70,7 +73,7 @@ The app reads mainnet through its own `/api/rpc`, which relays to the server's `
 | `app`                       | Next.js app: borrower, lender, risk and judge pages                                 |
 | `packages/client`           | TypeScript client, health reads, sell-to-repay                                      |
 | `keeper`                    | keeper (simulation only) and `keeper/liquidator`, the bot that sent the liquidation |
-| `tools/vigil-cli`           | operator tool; writes the receipts                                                  |
+| `tools/vigil-cli`           | operator tool; wrote 24 of the 34 receipts                                          |
 | `risk`, `paper`, `evidence` | calibration, working paper, measurements                                            |
 | `docs`                      | design documents, `launch-facts.md` and `docs/receipts/`                            |
 
