@@ -7,6 +7,15 @@ Every `--send` line has its dry run just above it: run the dry run, read the lin
 Labels: **[E]** executed in the rehearsal of 6 Dec on a snapshot of the live launch (below),
 **[I]** inferred, **[D]** decision to take.
 
+**As run on 7 Dec 2026 [E].** 13 transactions from 14:31:46 to 14:43:24 UTC, in the order of this
+page, none refused on chain; the receipts and the real figures are in `docs/launch-facts.md`. Two
+things differed from what is written below. TSLA was near $360, not $415.76, so every USDC and
+TSLAx figure of this page is the rehearsal's, not the day's. And step 2.2 repaid a fixed 1.2 USDC
+(`LIQUIDATOR_MAX_REPAY_USDC=1.2`, and `--repay 1.2` in the cross-check) instead of the cap: the cap
+moves with the price, it was 12 atoms lower one second after the probe, and repaying the probed cap
+was refused in simulation (6117). `--repay cap` and the bot have kept 50 bps under the probed cap
+since commit `865019f`.
+
 **What was rehearsed** [E]: `tools/vigil-cli/tests/mainnet_monday.rs`, on the 41 mainnet accounts
 of the launch read at slot 478,313,293 (Sun 6 Dec 20:16 UTC, `tests/fixtures/mainnet-state/20261206T201655Z`),
 with mainnet's Phoenix, token and lookup-table programs, Vigil's deployed binary and the real

@@ -1,0 +1,192 @@
+# The guarded launch on mainnet, 2 to 7 Dec 2026: the facts
+
+One page of what happened on mainnet, with the receipt behind each line. It is the source for
+every sentence the README, the videos and the submission say about mainnet: a claim that is not
+here, or that says more than a line here, is not backed.
+
+Labels: **[E]** executed and recorded in a receipt or read on chain, **[I]** inferred, **[D]** a
+decision. Amounts are USDC unless said otherwise; times are UTC (Paris is UTC+1).
+
+## 1. In four sentences [E]
+
+Vigil's program has been on mainnet since 4 Dec 2026 and has not been upgraded since. From 4 to
+7 Dec it ran one real position end to end: 12 USDC lent to the pool, 0.0262 TSLAx posted as
+collateral, 4 USDC borrowed into a Phoenix trader account, a short opened by the program on the
+TSLA perp on Friday and held over the weekend. By Monday's session TSLA was about 12% under
+Friday's mark: the hedge returned 1.279487 to the pool for 0.565799 of margin, the account was then
+liquidated once (on weights lowered for the demonstration), sold collateral to repay in one
+transaction, and was closed with no debt left. The lender got 12.002261 back for 12, and the launch is now exited:
+nothing is lent, borrowed or escrowed.
+
+## 2. What is on chain
+
+| | |
+|---|---|
+| Cluster | mainnet-beta |
+| Program | `BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY` |
+| Deployed | 4 Dec 2026, 13:50 UTC, slot 477,396,866; the program-data account still reports that slot as its last deploy (read 7 Dec, slot 478,627,918) [E] |
+| Binary | 713,016 bytes, SHA-256 `82aa7a9d89fbebbd573eaacbfb80e07ab8fa42729a1c3f65b6badc4f9de98e13`, equal to the local build; every operator receipt records that hash, checked before its simulation [E] |
+| Admin, lender, borrower and liquidator | one wallet, `XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM` (section 6 says what that limits) |
+| Pool | `BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd`, guarded (allowlist) |
+| Margin account | `9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH` |
+| Phoenix trader accounts | trading `DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH`, hedge `8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f`, both owned by program addresses |
+| Collateral | TSLAx, mint `XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB`, hedged on Phoenix's TSLA perp |
+
+Caps set by the program for this launch [E, `set-lending-5MvQeQmd…`, `list-asset-2ewuHbxK…`]:
+12 USDC lent in all, 5.5 USDC of debt in all and per account, 50% utilisation, 0.03 TSLAx escrowed,
+10% of the interest to the reserve. Rate curve: 2% a year at rest, +10% up to 80% utilisation,
++60% above.
+
+## 3. The receipts, in order
+
+34 files in `docs/receipts/`, 35 transactions (creating the lookup table took two). The name is
+the command and the first 16 characters of the signature. Every transaction was simulated before it
+was signed, and signed by the wallet's owner by hand.
+
+### 2 Dec: the two Phoenix trader accounts (gate G0)
+
+| UTC | Receipt | What it shows |
+|---|---|---|
+| 23:02 | `g0-mainnet-trade-2wfNdnb2…` | a Phoenix trader account registered for an address the program derives; 27,889,040 lamports of rent and fee |
+| 23:02 | `g0-mainnet-hedge-2Qk29Yu6…` | the same for the hedge account |
+
+### 4 Dec: deploy, set-up, the position, the hedge
+
+| UTC | Receipt | What it shows |
+|---|---|---|
+| 13:50 | `deploy-4fAngP3K…` | the binary on chain equals the local build, byte for byte |
+| 14:08 | `init-pool-2GZ5Ht31…` | the pool exists, guarded |
+| 14:11 | `set-lending-5MvQeQmd…` | the caps and the rate curve above |
+| 14:11 | `init-calendar-3Loxero7…` | the market calendar to 31 Dec 2027: 11 closures, 2 early closes |
+| 14:12 | `list-asset-2ewuHbxK…` | TSLAx listed against the TSLA perp, capped at 0.03 |
+| 14:12 | `set-weights-2R5PiXci…` | risk parameters version 2, hash `9f3b8e79…7549` |
+| 14:12 | `allow-5dY8JSwf…` | the wallet on the allowlist |
+| 14:19 | `open-account-3383QLea…`, `link-phoenix-EaQoxn6V…` | the margin account, linked to its two trader accounts |
+| 14:28 | `swap-3jdFab4U…` | 0.378 SOL sold for 24.794819 USDC (the launch's funds) |
+| 14:28 | `swap-2n95UZuR…` | 11 USDC bought 0.02619886 TSLAx: 419.87 a share |
+| 14:30 | `lend-3uHprfXE…` | 12 USDC lent to the pool |
+| 14:31 | `deposit-473qGb7f…` | 0.02619886 TSLAx in escrow |
+| 15:02 | `lookup-table-8f4MYFFq…` | the address lookup table, 37 addresses, 6,949,440 lamports of rent |
+| 15:02 | `borrow-5PnpVtnH…` | 4 USDC borrowed, paid into the Phoenix trading account, never to the wallet |
+| 15:59 | `trade-SQKbiBDq…` | the wallet, as delegate, buys 2 lots of the TSLA perp on the borrowed margin |
+| 15:59 | `set-hedge-floor-29AgZ4Nr…` | the owner asks for at least 50% of the collateral hedged |
+| 16:05 | `rebalance-hedge-nrLqsmF5…` | **the program opens the short**: 0.565799 of pool money becomes the hedge's margin, the debt goes from 4 to 4.565799; 318 bytes, 405,415 compute units |
+| 16:09 | `trade-5VvdnhS8…` | the 2 lots sold back, reduce-only |
+
+### 7 Dec: the release, one liquidation, the exit
+
+13 transactions from 14:31:46 to 14:43:24, 65,000 lamports of fees in all.
+
+| UTC | Receipt | What it shows |
+|---|---|---|
+| 14:31 | `set-hedge-floor-3p9RnkWr…` | the floor back to zero |
+| 14:32 | `rebalance-hedge-3BsRvoXL…` | **the program closes the short**: 1.279487 comes back to the pool and off the debt (4.568310 to 3.288824); 318 bytes, 420,202 compute units |
+| 14:33 | `set-weights-5kAhqnqg…` | the admin lowers TSLAx's weights (version 3, hash `2afc8df9…6890`) so that the account is below maintenance |
+| 14:37 | `liquidate-bot-2FxFC69R…` | **the liquidator bot repays 1.2 and seizes 0.00338264 TSLAx**, worth 1.219679 at the program's price of 360.57: a 1.64% bonus. Debt 3.288825 to 2.088826, maintenance margin −0.454869 to +0.379227 |
+| 14:38 | `set-weights-2p2YZMTa…` | the weights restored (version 4, hash `f83edbee…0d1c`): the file differs from version 2 by its version number only |
+| 14:39 | `unwind-5Eg4CcwN…` | **sell to repay**: 0.001 TSLAx leaves the escrow, is sold through Jupiter and repays 0.359073 of debt in the same transaction; 0.001989 over the guaranteed minimum goes to the owner. 649 bytes, 50 accounts, 277,885 compute units |
+| 14:40 | `lookup-table-deactivate-ipDkxS7a…` | the table deactivated |
+| 14:40 | `repay-3GiTsh7d…` | the rest of the debt (1.739753 asked, 1.729753 owed) repaid from the Phoenix trading account |
+| 14:41 | `withdraw-cash-2roi2DfT…` | 2.269085 of the trading account's cash to the wallet |
+| 14:41 | `withdraw-2bK8T2qk…` | 0.02181622 TSLAx back from escrow |
+| 14:41 | `redeem-5nHrKYVU…` | **the lender redeems everything**: 12.002261 for 12 |
+| 14:43 | `revoke-2zkKf2qV…` | the allowlist entry closed, its rent back |
+| 14:43 | `lookup-table-close-55iPjzaJ…` | the table closed, its 6,949,440 lamports back |
+
+## 4. The numbers a sentence may quote [E]
+
+- **The weekend gap.** The hedge was opened on Fri 4 Dec at 16:05 with the TSLA perp marked at
+  412.03 (reading of 16:10). Over the weekend the mark stayed between 409 and 415, and it was
+  still 410.77 on Mon 7 Dec at 01:45. When the cash session opened it was near 371, and the program
+  priced TSLAx at 360.57 at 14:37: 12.5% under Friday's mark.
+- **What the hedge did.** 0.565799 of margin on Friday, 1.279487 back on Monday: **+0.713688**.
+  Over the same days the collateral (0.02619886 TSLAx) lost about 1.35 of value, so the hedge
+  covered about half of the fall, which is what a 50% floor asks for [I: the collateral is valued
+  at the liquidation's price, five minutes after the release].
+- **The lender.** 12 in, 12.002261 out after 3 days and 11 minutes; 0.000251 of interest (10%)
+  went to the reserve, and 0.000253 is what the pool's vault holds today.
+- **The liquidation.** Repay 1.2 of a cap of 1.243284, seize tokens worth 1.219679: bonus 1.64%.
+  One transaction, 288,477 compute units, sent by the bot in `keeper/liquidator/`.
+- **Sell to repay.** One transaction of 649 bytes: 0.361062 obtained for 0.001 TSLAx (361.06 a
+  share), 0.359073 to the debt, 0.001989 to the owner. The route Jupiter returned was one pool it
+  labels `Hadron`.
+- **Costs.** 5,000 lamports a transaction, no priority fee. The hedge transactions use 405,415
+  and 420,202 compute units of Solana's 1,400,000.
+- **The owner's result over the launch.** In USDC: 13.794819 before lending, 14.868154 at the end
+  (+1.073335: the hedge's 0.713688, the 0.361062 sale, the lender's interest, less the borrower's
+  interest and the trades' cost). In TSLAx: 0.02519886 left of 0.02619886, bought at 419.87 and
+  worth about 360 on Monday. All in, about −0.85: the fall of TSLA on the half the floor left
+  unhedged [I]. Without the hedge it would have been about −1.57 [I].
+
+## 5. The weekend's measurements [E]
+
+`evidence/weekend-20261205/` (its README has the gaps): 50 read-only passes on Phoenix's 12 stock
+perps from Fri 4 Dec 16:29 to Mon 7 Dec 05:44, 36 of them in the weekend band.
+
+- No quote was refused in any session. Selling TSLA against the mark cost 2 bps at the median and
+  33 at the worst for $1,000, 4 and 35 for $10,000, 9 and 39 for $100,000.
+- $100,000 orders filled in full on every pass on 11 of the 12 markets (NVDA: one weekend pass
+  unfilled).
+- Every weekend pass was priced on Phoenix's internal band, radius 500 bps; the mark moved 225 bps
+  (median) and 263 bps (worst) from the last known index.
+- **Not measured:** the first hours of the band on Friday night (first weekend pass Sat 04:43),
+  and a pass every 30 minutes (the schedule ran 10 times of about 110).
+
+## 6. What these receipts do not show
+
+Say these as they are; each has been checked.
+
+1. **One wallet played every role.** The lender, the borrower, the admin and the liquidator are
+   the same wallet. The receipts show the mechanism running on mainnet with real funds, not an
+   independent liquidator competing for a position, and not a second user.
+2. **The liquidation was staged.** The account was healthy at the market's price; the admin
+   lowered the collateral's weights (version 3) for four and a half minutes so that the program
+   would allow one liquidation, then restored them (version 4). The receipt shows that the program
+   accepts a correct liquidation, caps it and pays the bonus. It does not show an account going
+   under on its own.
+3. **Every hedge transaction was sent by hand.** `rebalance_hedge` is permissionless and the
+   program decides the size, but on mainnet a person sent it both times. The keeper in
+   `keeper/src` computes and simulates the same call and has no path to sign or send: it has never
+   sent a transaction. The two hedge receipts are one open, on a Friday in the cash session because
+   the owner asked for a 50% floor, and one release on the Monday. The hedge the program sizes by
+   itself as a close approaches, and its release at the next open, are tested on LiteSVM against
+   mainnet's Phoenix binaries (`docs/hedge.md`); they have not run on mainnet.
+4. **The sizes are tiny on purpose.** 12 USDC lent, about $11 of collateral, caps enforced by the
+   program. Nothing here is evidence about depth at size; section 5 is the read-only evidence for
+   that, and it is quotes, not fills.
+5. **The launch is over.** It ran from 4 to 7 Dec and was exited. The program is still deployed
+   and the pool still exists, but nobody is on the allowlist: a new position needs the admin to
+   allow a wallet first.
+6. **Sell to repay ran once, on 0.001 TSLAx**, with a live route; the rest of the debt was repaid
+   from the trading account's cash. An exit of a whole hedged account through the sale is tested
+   on LiteSVM against mainnet's Phoenix binaries (`docs/unwind.md`), not on mainnet.
+7. **The bot's profit line is an estimate.** It values the seized tokens at the program's price and
+   subtracts a configured sale cost; it sold nothing. Its network fee was priced with SOL at $150,
+   set by hand; the swap of 4 Dec got about $65.6 a SOL, so the fee is overstated.
+
+## 7. Found on the day
+
+- **The liquidation cap moves with the price.** `liquidate --repay cap` reads the cap and then
+  repays exactly that amount; one second later the cap was 12 atoms lower (1,229,222 against
+  1,229,210) and the simulation was refused with error 6117 (`LiquidationAboveCap`). Nothing was
+  sent. On the day the repay was fixed at 1.2, under the cap. Since commit `865019f` the tool and
+  the bot repay the cap less 50 bps by default (`--cap-margin-bps`, `LIQUIDATOR_CAP_MARGIN_BPS`),
+  with a test that moves the price between the probe and the send.
+- **The route named in the simulation was not the route executed.** The dry run a few minutes
+  before quoted Meteora's DLMM; the quote signed was a `Hadron` pool. The transaction asks only
+  for a minimum out, so the venue does not matter to the program, but a sentence must not name
+  Meteora. (The message of commit `3720dfd` does; this page is the correction.)
+
+## 8. The state today, for the app [E]
+
+Read on 7 Dec after the last transaction:
+
+- pool: no shares, no debt, 0.000253 in the vault (the reserve), risk parameters **version 4**,
+  hash `f83edbee6c19bac57a4ec9c4c258b70bb1bd1b73de8136440ee09caba5230d1c`;
+- margin account: still open and linked, no position, no debt; both Phoenix trader accounts empty,
+  no perp entry;
+- allowlist: empty; lookup table `Ai4j6EfF…`: closed, so any saved configuration that names it
+  must drop it;
+- wallet: 14.868154 USDC, 0.02519886 TSLAx, 0.016878034 SOL.
+
+A page that reads mainnet shows an empty protocol. To show the launch, show the receipts.

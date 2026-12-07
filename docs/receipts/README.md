@@ -1,7 +1,7 @@
 # Receipts
 
-One JSON file per transaction sent to a real cluster, committed with the change it records. Two
-writers use this folder:
+One JSON file per transaction sent to a real cluster, committed with the change it records.
+`docs/launch-facts.md` lists the 34 files in order with what each shows. The writers:
 
 - `scripts/g0-mainnet` (gate G0, registering the two Phoenix trader accounts):
   `g0-mainnet-<trade|hedge>-<first 16 characters of the signature>.json`, schema
@@ -14,6 +14,23 @@ writers use this folder:
   schema `vigil.deploy-receipt/1`, written from read-only calls after the fact: the program and ProgramData
   accounts, the upgrade authority, the SHA-256 of the on-chain bytes against the local binary, the deploy
   transaction, the buffer's history and the wallet's lamports before and after.
+- `scripts/mainnet/swap.mjs` (a Jupiter swap that funds the launch): `swap-<first 16 characters>.json`, schema
+  `vigil.swap-receipt/1`: `asked` (`from`, `to`, `amount`, `slippageBps`), `quote` as Jupiter returned it,
+  `transaction` (`signature`, `slot`, `wireBytes`), `balancesBefore` and `balancesAfter` (lamports, USDC, the
+  stock token), `unproven`.
+- `scripts/g0-mainnet/src/unwind/lut-flow.ts` (the address lookup table): `lookup-table-<first 16
+  characters>.json`, schema `vigil.lookup-table-receipt/1`, for the creation (`table`, `addresses`,
+  `lamportsInTable`, the two `transactions`), then `lookup-table-<deactivate|close>-<first 16 characters>.json`,
+  schema `vigil.lookup-table-release-receipt/1` (`action`, `tableLamportsBefore`, `transaction`,
+  `deactivationSlotAfter`, null once the table is closed).
+- `scripts/g0-mainnet/src/unwind/unwind-flow.ts` (sell to repay, `unwind_collateral` around a Jupiter swap):
+  `unwind-<first 16 characters>.json`, schema `vigil.unwind-receipt/1`: `mint`, `amount` (raw units leaving the
+  escrow), `debtBefore`, `guaranteedMinimum` and `repayRequested` (USDC atoms), `fullExit`, `lookupTables`,
+  `accounts` (`locked`, `sizeBytes`), `quote` as Jupiter returned it (the `routePlan` names the pool that was
+  signed for), `transaction`, `simulationBeforeSigning.unitsConsumed`, `after` (`positions`, `debtShares`,
+  `ownerUsdc`).
+- `keeper/liquidator` (the liquidator bot): `liquidate-bot-<first 16 characters>.json`, schema
+  `vigil.liquidator-receipt/1`, described in `docs/liquidator.md`.
 
 A receipt is written only after the transaction is confirmed, and never overwrites a file. It holds
 public chain data only: **no key, no keypair path, no RPC URL** (a URL can carry an API key). If the

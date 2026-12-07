@@ -350,8 +350,10 @@ in real source files.
 - The fill of a hedge on a book that moves between the target and the order is covered only by the
   limit and the after-state; the fixture's book is static.
 - Whether Phoenix adjusts perp positions on a split (decision 8).
-- The real behaviour of keepers in the 15-minute `PRE` window, and of a hedge across a real Friday
-  20:00 ET boundary (gate G5, X03).
+- The real behaviour of keepers in the 15-minute `PRE` window. (A hedge across a real Friday
+  20:00 ET boundary has since run on mainnet, opened on 4 Dec 2026 and released on 7 Dec:
+  `docs/launch-facts.md`. It was opened by hand in the cash session on a 50% floor, not by a keeper
+  in `PRE`.)
 
 ## Files
 
