@@ -230,6 +230,11 @@ dt,
   color: var(--muted);
 }
 
+/* A status line can carry an 88-character signature with no space to break on. */
+.tx-status {
+  overflow-wrap: anywhere;
+}
+
 dd {
   margin: 0;
   font-family: var(--figures);

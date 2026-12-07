@@ -135,7 +135,7 @@ export function TradeTicket({
           Place order
         </button>
       </form>
-      {status !== null && <p className="muted">{status}</p>}
+      {status !== null && <p className="muted tx-status">{status}</p>}
     </>
   );
 }

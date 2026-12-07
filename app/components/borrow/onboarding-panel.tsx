@@ -203,7 +203,7 @@ export function OnboardingPanel({ mints }: { readonly mints: readonly string[] }
       <CashPanel state={state} onSent={refresh} />
       <TradeTicket state={state} onSent={refresh} />
       <SellToRepayForm state={state} onSent={refresh} />
-      {status !== null && <p className="muted">{status}</p>}
+      {status !== null && <p className="muted tx-status">{status}</p>}
     </>
   );
 }
