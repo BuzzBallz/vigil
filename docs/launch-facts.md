@@ -25,7 +25,7 @@ nothing is lent, borrowed or escrowed.
 | Cluster | mainnet-beta |
 | Program | `BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY` |
 | Deployed | 4 Dec 2026, 13:50 UTC, slot 477,396,866; the program-data account still reports that slot as its last deploy (read 7 Dec, slot 478,627,918) [E] |
-| Binary | 713,016 bytes, SHA-256 `82aa7a9d89fbebbd573eaacbfb80e07ab8fa42729a1c3f65b6badc4f9de98e13`, equal to the local build; every operator receipt records that hash, checked before its simulation [E] |
+| Binary | 713,016 bytes, SHA-256 `82aa7a9d89fbebbd573eaacbfb80e07ab8fa42729a1c3f65b6badc4f9de98e13`, equal to the local build. The receipts written by the operator tool (24 of the 34) record a second hash of the same binary, `fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3`, taken with its trailing zero bytes removed and checked against the chain before each simulation; the deploy receipt gives both (`binary.sha256OnChain`, `binary.sha256TrailingZerosRemoved`) [E] |
 | Admin, lender, borrower and liquidator | one wallet, `XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM` (section 6 says what that limits) |
 | Pool | `BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd`, guarded (allowlist) |
 | Margin account | `9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH` |
