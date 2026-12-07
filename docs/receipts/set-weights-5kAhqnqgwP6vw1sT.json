@@ -1,0 +1,295 @@
+{
+  "arguments": {
+    "maxSlippageBps": 100,
+    "rebalanceFeeBps": 0,
+    "riskParamsHash": "2afc8df9f24ffa26346363d23f25d02e90cab9faf0b809bb8f3e1e5899816890",
+    "riskParamsVersion": 3,
+    "token": "TSLAx"
+  },
+  "balancesAfter": [
+    {
+      "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "after": "8957514",
+      "label": "signer SOL"
+    }
+  ],
+  "cluster": "mainnet-beta",
+  "command": "set-weights",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "outcome": "success",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "programSha256": "fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3",
+  "schema": "vigil.operator-receipt/1",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "simulationBeforeSigning": {
+    "balanceChanges": [
+      {
+        "account": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+        "after": "8957514",
+        "before": "8962514",
+        "delta": "-5000",
+        "label": "signer SOL",
+        "unit": "SOL"
+      }
+    ],
+    "slot": 478622067,
+    "unitsConsumed": 33503
+  },
+  "state": {
+    "after": {
+      "asset": {
+        "account": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+        "state": {
+          "capRaw": "3000000",
+          "corporateActionUntil": 0,
+          "decimals": 8,
+          "guards": {
+            "bandMarginBps": 50,
+            "corporateActionThresholdBps": 100,
+            "deviationLimitBps": 100
+          },
+          "hedge": {
+            "liqBonusBps": 164,
+            "marginBps": [
+              [
+                982,
+                694
+              ],
+              [
+                750,
+                464
+              ],
+              [
+                750,
+                464
+              ],
+              [
+                1829,
+                1352
+              ],
+              [
+                5121,
+                3484
+              ]
+            ],
+            "maxSlippageBps": 100,
+            "rebalanceFeeBps": 0
+          },
+          "lastMultiplier": "1000000000000",
+          "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+          "openTier0": [
+            2500,
+            3000
+          ],
+          "paramsVersion": 3,
+          "perp": {
+            "orderbook": "9ZKCwuQDRYkxoMhwk8aiKfYmUYfymdtnYhprf995JmD2",
+            "perpAssetIndex": 42,
+            "splineCollection": "2QmJ5bTxadZm9o9vGt5PTU6ho9u3yz5d5xCM5VsSuQeH"
+          },
+          "status": {
+            "borrowingFrozen": false,
+            "delisted": false,
+            "depositsPaused": false
+          },
+          "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "totalEscrowedRaw": "2619886",
+          "weekendHedged": [
+            3000,
+            3400
+          ]
+        }
+      },
+      "pool": {
+        "account": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+        "state": {
+          "admin": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "borrowingPaused": false,
+          "depositsPaused": false,
+          "guarded": true,
+          "ledger": {
+            "borrowIndex": "1000552839263384496",
+            "cash": "8713688",
+            "lastAccrualTs": 1796653971,
+            "reserveScaled": "251067927764230200214",
+            "totalDebtShares": "3287006",
+            "totalShares": "12000000000"
+          },
+          "lending": {
+            "baseRateBps": 200,
+            "kinkUtilisationBps": 8000,
+            "maxDebtPerAccount": "5500000",
+            "maxTotalDebt": "5500000",
+            "maxTotalLent": "12000000",
+            "maxUtilisationBps": 5000,
+            "reserveFactorBps": 1000,
+            "slopeAboveBps": 6000,
+            "slopeBelowBps": 1000,
+            "sweepSlippageBps": 100
+          },
+          "pendingAdmin": "11111111111111111111111111111111",
+          "riskParamsHash": "2afc8df9f24ffa26346363d23f25d02e90cab9faf0b809bb8f3e1e5899816890",
+          "riskParamsVersion": 3,
+          "usdcDefunded": "1279487",
+          "usdcFunded": "4565799"
+        }
+      }
+    },
+    "before": {
+      "asset": {
+        "account": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+        "state": {
+          "capRaw": "3000000",
+          "corporateActionUntil": 0,
+          "decimals": 8,
+          "guards": {
+            "bandMarginBps": 50,
+            "corporateActionThresholdBps": 100,
+            "deviationLimitBps": 100
+          },
+          "hedge": {
+            "liqBonusBps": 164,
+            "marginBps": [
+              [
+                982,
+                694
+              ],
+              [
+                750,
+                464
+              ],
+              [
+                750,
+                464
+              ],
+              [
+                1829,
+                1352
+              ],
+              [
+                5121,
+                3484
+              ]
+            ],
+            "maxSlippageBps": 100,
+            "rebalanceFeeBps": 0
+          },
+          "lastMultiplier": "1000000000000",
+          "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+          "openTier0": [
+            8602,
+            9147
+          ],
+          "paramsVersion": 2,
+          "perp": {
+            "orderbook": "9ZKCwuQDRYkxoMhwk8aiKfYmUYfymdtnYhprf995JmD2",
+            "perpAssetIndex": 42,
+            "splineCollection": "2QmJ5bTxadZm9o9vGt5PTU6ho9u3yz5d5xCM5VsSuQeH"
+          },
+          "status": {
+            "borrowingFrozen": false,
+            "delisted": false,
+            "depositsPaused": false
+          },
+          "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "totalEscrowedRaw": "2619886",
+          "weekendHedged": [
+            9299,
+            9505
+          ]
+        }
+      },
+      "pool": {
+        "account": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+        "state": {
+          "admin": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+          "borrowingPaused": false,
+          "depositsPaused": false,
+          "guarded": true,
+          "ledger": {
+            "borrowIndex": "1000552839263384496",
+            "cash": "8713688",
+            "lastAccrualTs": 1796653971,
+            "reserveScaled": "251067927764230200214",
+            "totalDebtShares": "3287006",
+            "totalShares": "12000000000"
+          },
+          "lending": {
+            "baseRateBps": 200,
+            "kinkUtilisationBps": 8000,
+            "maxDebtPerAccount": "5500000",
+            "maxTotalDebt": "5500000",
+            "maxTotalLent": "12000000",
+            "maxUtilisationBps": 5000,
+            "reserveFactorBps": 1000,
+            "slopeAboveBps": 6000,
+            "slopeBelowBps": 1000,
+            "sweepSlippageBps": 100
+          },
+          "pendingAdmin": "11111111111111111111111111111111",
+          "riskParamsHash": "9f3b8e79419e950255239f6961aa9422011d42bc664b5d721a2f962a67607549",
+          "riskParamsVersion": 2,
+          "usdcDefunded": "1279487",
+          "usdcFunded": "4565799"
+        }
+      }
+    }
+  },
+  "transaction": {
+    "accounts": 5,
+    "computeUnitLimit": 50000,
+    "computeUnitsConsumed": 33503,
+    "error": null,
+    "events": [
+      {
+        "data": "DcmYTQogvfKYxDOxJllAkxatXle3CufBgVEQzAhWWeGkXKvlLxXY9AMAAAAq/I358k/6JjRjY9I/JdAukMq5+vC4CbuPPh5YmYFokA==",
+        "name": "RiskParamsUpdated"
+      },
+      {
+        "data": "raGnZKStjAAWZSGALhcmi0QysBOWk/SSgt/11p3tcOurGAiALCvuXgMAAAAq/I358k/6JjRjY9I/JdAukMq5+vC4CbuPPh5YmYFokA==",
+        "name": "WeightTableSet"
+      }
+    ],
+    "feeLamports": "5000",
+    "instructions": [
+      {
+        "accounts": [],
+        "dataHex": "0250c30000",
+        "name": null,
+        "program": "ComputeBudget111111111111111111111111111111"
+      },
+      {
+        "accounts": [
+          {
+            "label": "signer (fee payer)",
+            "pubkey": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "label": "pool",
+            "pubkey": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "label": "TSLAx asset",
+            "pubkey": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+            "signer": false,
+            "writable": true
+          }
+        ],
+        "dataHex": "dfc9e8efd368d45b00e40b540200000000e8764817000000c409b80bc409b80bc409b80bb80b480dc409b80bc409b80bc409b80bb80b480dc409b80bc409b80bc409b80bb80b480dc409b80bc409b80bc409b80bb80b480dc409b80bc409b80bc409b80bb80b480d030000002afc8df9f24ffa26346363d23f25d02e90cab9faf0b809bb8f3e1e5899816890d603b602ee02d001ee02d0012507480501149c0d64000000a400",
+        "name": "set_weight_table",
+        "program": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+      }
+    ],
+    "lookupTable": null,
+    "signature": "5kAhqnqgwP6vw1sTXYnsnPsJP7iyMy8hh7P377UWiU6jZ6zFfnYDzvCpfvrnbxSvWUdsYdyEwhJEVYsBVp9MB5bm",
+    "slot": 478622070,
+    "version": "legacy",
+    "wireBytes": 443,
+    "wireLimit": 1232
+  },
+  "writtenAt": "2026-12-07T14:33:34.922Z"
+}

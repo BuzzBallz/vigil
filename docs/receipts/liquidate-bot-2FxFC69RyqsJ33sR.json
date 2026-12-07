@@ -1,0 +1,215 @@
+{
+  "schema": "vigil.liquidator-receipt/1",
+  "writtenAt": "2026-12-07T14:37:27.997Z",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "kind": "liquidate",
+  "outcome": "success",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "marginAccount": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+  "owner": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "planned": {
+    "exit": {
+      "slot": 0,
+      "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "asset": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+      "kind": "hold",
+      "note": "the seized tokens stay in QrYXVnW7c39AryZXTLtWiX6QbYEHLNJPAvD5K8AuUBh; no sale is sent"
+    },
+    "debt": "3288824",
+    "cap": "1242318",
+    "repay": "1200000",
+    "limitedBy": "max",
+    "expectedSeized": "338208",
+    "profit": {
+      "valueOfSeized": "1219679",
+      "repay": "1200000",
+      "saleCost": "12197",
+      "networkFee": "750",
+      "profit": "6732"
+    },
+    "minProfit": "0",
+    "collateralAccountCreated": false,
+    "rentLockedLamports": "0",
+    "hedgesSentBefore": []
+  },
+  "simulationBeforeSigning": {
+    "unitsConsumed": "294541",
+    "event": {
+      "marginAccount": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+      "liquidator": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+      "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "repay": "1200000",
+      "received": "1200000",
+      "cap": "1242757",
+      "restoresInitial": true,
+      "seized": "338208",
+      "positionAfter": "2281678",
+      "priceMaint": "360630000",
+      "multiplier": "1000000000000",
+      "debtBefore": "3288825",
+      "debtAfter": "2088826",
+      "maintMarginBefore": "-454397",
+      "maintMarginAfter": "379698",
+      "initialExcessBefore": "-926998",
+      "initialExcessAfter": "-31894"
+    }
+  },
+  "event": {
+    "marginAccount": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+    "liquidator": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+    "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+    "repay": "1200000",
+    "received": "1200000",
+    "cap": "1243284",
+    "restoresInitial": true,
+    "seized": "338264",
+    "positionAfter": "2281622",
+    "priceMaint": "360570000",
+    "multiplier": "1000000000000",
+    "debtBefore": "3288825",
+    "debtAfter": "2088826",
+    "maintMarginBefore": "-454869",
+    "maintMarginAfter": "379227",
+    "initialExcessBefore": "-927391",
+    "initialExcessAfter": "-32287"
+  },
+  "transaction": {
+    "signature": "2FxFC69RyqsJ33sRhNbRuTmvjXz7SnnDMmaeKEDeCRo6iEis9u1QCjgMvLooVSppqtk4ap8nKqa2PTUTe4zpAHGq",
+    "slot": "478623164",
+    "error": null,
+    "computeUnitsConsumed": "288477",
+    "computeUnitLimit": 700000,
+    "computeUnitPriceMicroLamports": "0",
+    "feeLamports": "5000",
+    "sizeBytes": 857,
+    "accountCount": 22,
+    "lookupTable": null,
+    "lookedUpAccounts": 0,
+    "sizeWithoutTable": 857,
+    "instructions": [
+      {
+        "program": "ComputeBudget111111111111111111111111111111",
+        "dataHex": "0260ae0a00",
+        "accounts": []
+      },
+      {
+        "program": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+        "dataHex": "dfb3e27d302e274a804f120000000000",
+        "accounts": [
+          {
+            "address": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+            "role": 2
+          },
+          {
+            "address": "BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd",
+            "role": 1
+          },
+          {
+            "address": "9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH",
+            "role": 1
+          },
+          {
+            "address": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+            "role": 1
+          },
+          {
+            "address": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+            "role": 0
+          },
+          {
+            "address": "5G9M9c4SydyN9SZh1SgZuLiVSHsiaqXfZNDowQMFiJff",
+            "role": 1
+          },
+          {
+            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "role": 0
+          },
+          {
+            "address": "QrYXVnW7c39AryZXTLtWiX6QbYEHLNJPAvD5K8AuUBh",
+            "role": 1
+          },
+          {
+            "address": "7XjTigHGnUiD9C8W8HYWr3ZdQ57HLKwM9qcSkNKZQSM1",
+            "role": 1
+          },
+          {
+            "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "role": 0
+          },
+          {
+            "address": "CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW",
+            "role": 1
+          },
+          {
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "role": 0
+          },
+          {
+            "address": "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+            "role": 0
+          },
+          {
+            "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+            "role": 0
+          },
+          {
+            "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+            "role": 0
+          },
+          {
+            "address": "4MznYgGcjTrLCy1NCwUw9x4wNdeoaUMXneJ4YU4gyeoB",
+            "role": 0
+          },
+          {
+            "address": "8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f",
+            "role": 0
+          },
+          {
+            "address": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj",
+            "role": 0
+          },
+          {
+            "address": "2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw",
+            "role": 0
+          },
+          {
+            "address": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+            "role": 0
+          },
+          {
+            "address": "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK",
+            "role": 0
+          },
+          {
+            "address": "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok",
+            "role": 0
+          }
+        ]
+      }
+    ]
+  },
+  "balances": {
+    "accounts": {
+      "usdc": "7XjTigHGnUiD9C8W8HYWr3ZdQ57HLKwM9qcSkNKZQSM1",
+      "collateral": "QrYXVnW7c39AryZXTLtWiX6QbYEHLNJPAvD5K8AuUBh",
+      "sol": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM"
+    },
+    "before": {
+      "usdc": "1794819",
+      "collateral": "0",
+      "lamports": "8957514"
+    },
+    "after": {
+      "usdc": "594819",
+      "collateral": "338264",
+      "lamports": "8952514"
+    }
+  },
+  "unproven": [
+    "The seized tokens are valued at the program's maintenance price (price_maint and multiplier of the event), not at a realised sale: the hold exit sold nothing, and the sale cost is the configured LIQUIDATOR_SALE_COST_BPS, not a measured one.",
+    "The network fee in USDC uses LIQUIDATOR_SOL_PRICE_USDC, a price the operator set, not an oracle.",
+    "The balances after were read after confirmation, at a later slot than the transaction: another transaction may have moved them in between.",
+    "The trim (rebalance_hedge) is a separate transaction: until it lands the account carries a hedge larger than its collateral. Its own receipt, when one was sent, is liquidator-trim-<signature>.json."
+  ]
+}
