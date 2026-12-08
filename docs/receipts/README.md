@@ -92,11 +92,15 @@ cargo run -p vigil-cli -- status
 compares the pool and the signer's accounts with `state.after`. The signature opens in any block
 explorer; its instructions, signer and events must be the receipt's.
 
-Two folders hold the receipts of the evening after the exit, when a browser wallet signed through the
-app; they are not among the 34, and each has its own README:
+Three folders hold the receipts of the sessions after the exit, when a browser wallet signed through
+the app; they are not among the 34, and each has its own README:
 
 - `app-session-20261207/`: four receipts, a lend and a redeem of 1 USDC, framed by an allow and a revoke;
 - `app-session-20261207-full-flow/`: twelve receipts, a lend, a deposit, a borrow, a buy and a
   reduce-only sell on the Phoenix perp, a repay, a withdrawal from the trading account and a redeem
   signed from the browser wallet, and four operator-tool transactions around them (allow, the last
-  trading cash, the collateral, revoke).
+  trading cash, the collateral, revoke);
+- `app-session-20261208/`: eleven receipts of the morning of 8 Dec, on the rebuilt Borrow page: a
+  lend, a deposit, a borrow, a buy and a reduce-only sell on the Phoenix perp, a repay from the
+  trading account, a repay from the wallet and a redeem signed from the browser wallet, and three
+  operator-tool transactions around them (allow, the collateral, revoke).

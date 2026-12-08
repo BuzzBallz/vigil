@@ -1,0 +1,44 @@
+{
+  "schema": "vigil.app-session-receipt/1",
+  "writtenAt": "2026-12-08T09:20:30Z",
+  "writtenFrom": "getTransaction and getSignatureStatuses on the public mainnet RPC, after the fact: the app writes no receipt",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "programId": "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY",
+  "kind": "borrow",
+  "sentBy": "a browser wallet (Phantom) through the Cash tab of the order and cash ticket on the app's Borrow page ('Borrow into the trading account'), the app run locally against mainnet without demo data",
+  "appBuild": "main at b104436",
+  "signer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "feePayer": "XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM",
+  "transaction": {
+    "signature": "5z1zswY5Q2R88G4YzzjFznXtLdpCgrKaa9qRDMfs8Dq35nJSyVTc7Gmkb8TUYC8pWFMs7BEc8tGny4C9cbNvDuiS",
+    "slot": 478929236,
+    "blockTime": "2026-12-08T08:45:58Z",
+    "confirmationStatus": "finalized",
+    "error": null,
+    "version": 0,
+    "feeLamports": 155000,
+    "computeUnitsConsumed": 150231,
+    "topLevelPrograms": [
+      "ComputeBudget111111111111111111111111111111",
+      "ComputeBudget111111111111111111111111111111",
+      "BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY"
+    ],
+    "programInstructions": [
+      "Borrow"
+    ]
+  },
+  "note": "The 0.4 USDC went from the pool into the margin account's Phoenix trading account, not to the wallet: the wallet's USDC is unchanged.",
+  "wallet": {
+    "lamports": {
+      "before": 14487499,
+      "after": 14332499
+    }
+  },
+  "explorer": "https://solscan.io/tx/5z1zswY5Q2R88G4YzzjFznXtLdpCgrKaa9qRDMfs8Dq35nJSyVTc7Gmkb8TUYC8pWFMs7BEc8tGny4C9cbNvDuiS",
+  "unproven": [
+    "The wallet is the launch wallet, which is also the pool's admin: this is not a second user.",
+    "The app was a local build of main at b104436, not the deployed site.",
+    "Not signed from a browser wallet in any of the three sessions: opening and linking the margin account (it existed already) and sell to repay (it cannot run since the lookup table was closed at the exit). The app has no button to withdraw collateral: taking the 0.005 TSLAx back out of escrow is the operator tool's, like the allow and the revoke.",
+    "The fee above 5,000 lamports (150,000) is a priority fee the wallet added: the app sets only the compute-unit limit (400,000) and no unit price; the wallet added the price (375,000 micro-lamports a unit)."
+  ]
+}

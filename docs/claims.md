@@ -30,7 +30,7 @@ Every claim the README, the pitch and the technical video make, with what backs 
 | 24 | Every step of the launch has a receipt with public chain data only: 34 receipts, of which the 24 written by the operator tool hold the simulation before signing and the state before and after | `docs/receipts/`; LF 3 | mainnet |
 | 25 | The weight comes from five terms (the move while nothing can be done, the cost of the exit, the basis, the liquidation bonus, a model margin), and the margin is policy, not a measurement | `paper/vigil-paper.pdf`, `docs/risk-calibration.md` | stated |
 | 26 | The liquidator bot's profit line is an estimate: it sold nothing, and its fee uses a SOL price set by hand | LF 6.7 | stated |
-| 27 | After the exit, a browser wallet signed ten transactions through the app, run locally against mainnet, in two sessions: first a lend and a redeem of 1 USDC; then a lend, a deposit of 0.005 TSLAx, a borrow of 0.4 USDC into the trading account, a buy and a reduce-only sell of 0.001 TSLA on the Phoenix perp, a repay from the wallet, a withdrawal from the trading account and a redeem | `docs/receipts/app-session-20261207/`, `docs/receipts/app-session-20261207-full-flow/`; LF 9 | mainnet |
+| 27 | After the exit, a browser wallet signed eighteen transactions through the app, run locally against mainnet, in three sessions. On 7 Dec: a lend and a redeem of 1 USDC; then a lend, a deposit of 0.005 TSLAx, a borrow of 0.4 USDC into the trading account, a buy and a reduce-only sell of 0.001 TSLA on the Phoenix perp, a repay from the wallet, a withdrawal from the trading account and a redeem. On 8 Dec, on the rebuilt Borrow page: a lend, a deposit, a borrow, a buy and a reduce-only sell of the same sizes, a repay from the trading account, a repay of the rest from the wallet and a redeem | `docs/receipts/app-session-20261207/`, `docs/receipts/app-session-20261207-full-flow/`, `docs/receipts/app-session-20261208/`; LF 9 | mainnet |
 
 ## Claims this project does not make
 
@@ -38,6 +38,6 @@ Every claim the README, the pitch and the technical video make, with what backs 
 - That an independent liquidator, or a second user, has used it.
 - That an account went under on its own: the one liquidation was staged.
 - That a second user signed in the app: the browser wallet was the launch wallet, which is also the admin, and the app was a local build, not the deployed site.
-- That every step of the app was signed from a browser wallet: opening and linking the margin account (it existed already), repay from the trading account and sell to repay (it cannot run since the lookup table was closed at the exit) were not. The app has no button to withdraw collateral, so the operator tool withdrew the 0.005 TSLAx and the last 0.009612 USDC of trading cash; the allow and the revoke were the operator tool's.
+- That every step of the app was signed from a browser wallet: opening and linking the margin account (it existed already) and sell to repay (it cannot run since the lookup table was closed at the exit) were not. The app has no button to withdraw collateral, so the operator tool withdrew the 0.005 TSLAx after each session; every allow and revoke was the operator tool's.
 - That the keeper sends transactions.
 - Any yield, user count or audit.
