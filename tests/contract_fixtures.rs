@@ -899,6 +899,38 @@ fn render_markdown(rec: &Recorder) -> String {
     md
 }
 
+/// The first lines on which a committed fixture and the fresh one differ, for
+/// the failure message: the line number, then each side cut around the first
+/// differing character (a line of account bytes is too long to print whole).
+fn first_differences(committed: &str, fresh: &str) -> String {
+    const SHOWN: usize = 5;
+    const WINDOW: usize = 120;
+    let cut = |line: &str, at: usize| -> String {
+        let chars: Vec<char> = line.chars().collect();
+        let start = at.saturating_sub(WINDOW / 2).min(chars.len());
+        let end = (start + WINDOW).min(chars.len());
+        chars[start..end].iter().collect()
+    };
+    let old: Vec<&str> = committed.lines().collect();
+    let new: Vec<&str> = fresh.lines().collect();
+    let mut out = format!("committed: {} lines, now: {} lines\n", old.len(), new.len());
+    let differing = old
+        .iter()
+        .zip(new.iter())
+        .enumerate()
+        .filter(|(_, (a, b))| a != b);
+    for (index, (a, b)) in differing.take(SHOWN) {
+        let at = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
+        out.push_str(&format!(
+            "line {} (from character {at}):\n  committed: {}\n  now:       {}\n",
+            index + 1,
+            cut(a, at),
+            cut(b, at)
+        ));
+    }
+    out
+}
+
 #[test]
 fn contract_fixtures_match_the_program() {
     let mut rec = Recorder::new();
@@ -929,8 +961,9 @@ fn contract_fixtures_match_the_program() {
         assert!(
             committed == *text,
             "{} differs from what the program gives now (a layout or account-list change?). \
-             Review the change, then regenerate with {UPDATE_ENV}=1.",
-            path.display()
+             Review the change, then regenerate with {UPDATE_ENV}=1.\n{}",
+            path.display(),
+            first_differences(&committed, text)
         );
     }
 }
