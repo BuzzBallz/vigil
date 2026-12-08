@@ -25,7 +25,8 @@ in section 0). The owner's floor follows the program: the target is the larger o
 and growing to the floor needs no breach.
 
 Labels:
-- **`C_prog`** is now this rule, the program as it will ship.
+- **`C_prog`** is now this rule, the program as it was to ship. (It did: the binary deployed on mainnet on 4 Dec,
+  `deploy-4fAngP3K…`, was built after this rule, commit `0c98e4a`.)
 - **`C_prog_relief`** is section 0's run (borrowing against the keeper's hedge, **superseded**). It reproduces the
   committed `C_prog` rows exactly: all three borrowers, with and without keeper misses, and the two-asset accounts
   (byte comparison of the CSV rows; also a test at 12 significant digits).
@@ -78,7 +79,7 @@ Better than the superseded run: 284 liquidations (287), 78 sales before a dark p
 
 ### 00.3 Headline (single-asset book, max borrower) [E]
 
-| max borrower | bad debt per loan-year [95%] | events, total | worst | forced sales before a dark period | liquidations | seized a year | hedges grown (shrunk) | hedge cost, % of loan a year (without cohort-end legs) | closes with a short | pool margin / loans: peak, mean | pool utilisation: peak, mean | borrows capped | shorts liquidated by Phoenix | utilisation | lender net |
+| max borrower | bad debt per loan-year [95%] | events, total | worst | forced sales before a dark period | liquidations | seized per account-year | hedges grown (shrunk) | hedge cost, % of loan a year (without cohort-end legs) | closes with a short | pool margin / loans: peak, mean | pool utilisation: peak, mean | borrows capped | shorts liquidated by Phoenix | utilisation | lender net |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | A (= A_table, 84.65% / 88.89%) | 0.453% [0.049, 1.044] | 18, $13,541 | $6,147 | 0 | 1,400 | $243,053 | 0 | 0 | 0% | 0, 0 | | | | 86.6% | 11.55% |
 | A_relief (87.33% / 90.04%) | 0.792% [0.236, 1.556] | 47, $22,960 | $7,544 | 0 | 1,412 | $282,728 | 0 | 0 | 0% | 0, 0 | | | | 88.9% | 11.21% |
@@ -157,7 +158,8 @@ The owner sets `set_hedge_floor(5,000)` on every position at each cohort.
 What it buys (max borrower, against C_prog):
 - bad debt 0.0115% against 0.0398%: -0.028% [-0.115, +0.029], **not distinguishable** (2 events against 5);
 - against A_table: -0.441% [-1.027, -0.034]; against B: -0.118% [-0.235, -0.029];
-- 251 liquidations (284) and $61,178 seized a year ($71,337).
+- 251 liquidations (284) and $61,178 seized per account-year ($71,337). An account-year is one account held for one year: the
+  out-of-sample run holds 87.2 of them.
 
 What it costs (max borrower):
 - 6.90% of the loan a year (4.66% without cohort-end legs). The loan is larger (utilisation 90.2% against 89.9%),
@@ -387,7 +389,7 @@ outstanding, 95% year block bootstrap (2,000 resamples, paired). Hedge cost = bo
 interest on the margin, % of the trading loan a year (in brackets: without the cohort-end closing legs). Pool
 margin = hedge margin outstanding over the book's trading loans, per close: peak, time average.
 
-| max borrower | bad debt per loan-year [95%] | events, total | worst event | forced sales before a dark period | liquidations | collateral seized a year | hedges grown (shrunk) | hedge cost, % of loan a year | pool margin / loans: peak, mean | utilisation | lender net |
+| max borrower | bad debt per loan-year [95%] | events, total | worst event | forced sales before a dark period | liquidations | collateral seized per account-year | hedges grown (shrunk) | hedge cost, % of loan a year | pool margin / loans: peak, mean | utilisation | lender net |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | A (C_prog's capacity) | 0.792% [0.236, 1.556] | 47, $22,960 | $7,544 | 0 | 1,412 | $282,728 | 0 | 0 | 0, 0 | 88.9% | 11.21% |
 | A_table (first receipt) | 0.453% [0.049, 1.044] | 18, $13,541 | $6,147 | 0 | 1,400 | $243,053 | 0 | 0 | 0, 0 | 86.6% | 11.55% |
@@ -644,7 +646,7 @@ Three regimes on the same history and the same borrowers:
 
 - **A, flat haircut**: one initial weight `w` per asset class at all times, maintenance `w + s`, no action before
   a dark period; liquidation only in `OPEN`. Run for a grid of `w` (40% to 90% by 5 points, which contains Kamino's
-  NVDAx 55% and Jupiter Lend's 65% [R, our survey of lenders and of Phoenix funding before the build, 1 Dec 2026]) and for the `w` that gives the **same average borrowing
+  NVDAx 55% and Jupiter Lend's 65% [R, Kamino's reserve metrics (api.kamino.finance/kamino-market/<market>/reserves/metrics) and Jupiter Lend's xStocks risk report (https://static-r2.jup.ag/lend/risk-research/xstocks-risk-report.pdf), both read 1 Dec 2026]) and for the `w` that gives the **same average borrowing
   capacity as C** (one per class: single names, equity ETFs), plus a per-asset match as a stronger competitor.
 - **B, session-aware weights, no hedge**: the calibration's weights by row (weekday, `WEEKEND` and closed days,
   `EVENT`), the lower row applying from the pre-close window. An account above the next row's limit before a dark
@@ -682,9 +684,11 @@ Three regimes on the same history and the same borrowers:
     production weekday row for every cell in which `OPEN` binds today (all cells of 12 of 13 tokens; AAPLx's tier 0
     and 1 maintenance are set by `NIGHT` in production, a few bps lower).
   - the Phoenix whole-session `OPEN` blocks (2026) are removed from the `OPEN` floor for the same reason.
-- **Earnings schedule**: an `EVENT` night is known in advance only when it comes from an SEC 8-K item 2.02 filing
-  (`earnings_source = sec_8k_2.02`); nights inferred from volume (ex post) are treated as unscheduled: the backtest
-  does not know them in advance, while the calibration's own pooled sample keeps them as the calibration does.
+- **Earnings schedule** [A]: the backtest treats every night that ends in an SEC 8-K item 2.02 filing
+  (`earnings_source = sec_8k_2.02`) as known at the previous close. Regular release dates are announced in advance,
+  but these filings also include pre-announcements that were not: a small look-ahead in favour of rule C. Nights
+  inferred from volume (ex post) are treated as ordinary nights: the backtest does not know them in advance, while
+  the calibration's own pooled sample keeps them as the calibration does.
 - **Flat weight matching** uses C's capacity averaged over the whole out-of-sample period: a design choice of the
   comparison (equal usefulness), not a forecast; it gives A one number known only ex post, which can only help A.
 
@@ -804,7 +808,7 @@ Single-asset book, out of sample 2016-01-04 to 2026-11-30, max borrower unless s
 2. **Bad debt, C against A at equal capacity: lower, but not distinguishable at 95%.** 0.146% against 0.453%
    (C - A -0.307% [-0.855, +0.082]; 91% of resamples below zero). The A estimate rests on 18 events, five of them
    META and NVDA earnings nights.
-3. **Forced sales, C against A: worse.** C 1,457 liquidations and $298k of collateral seized a year, A 1,400 and
+3. **Forced sales, C against A: worse.** C 1,457 liquidations and $298k of collateral seized per account-year, A 1,400 and
    $243k. At equal hour-weighted capacity C's max borrower borrows more where it borrows (it draws at the open on
    the weekday row): realised utilisation 89.1% against 86.6%, and the weekday maintenance cushion (about 5 to 6
    points) is crossed by ordinary session moves.
@@ -823,7 +827,7 @@ Single-asset book, out of sample 2016-01-04 to 2026-11-30, max borrower unless s
 7. **Without its keeper C is worse than A.** Keeper missing every boundary: 1.37% a year (A 0.45%); keeper down on
    five named bad weeks: 0.72%, worst event $7,786 (METAx 2022-02-03, the same event with every boundary missed). C lends more on weekdays than A and relies
    on the pre-dark hedge to make up for it.
-8. **With a 1.5 x kappa**, B (0.051%) is below C (0.073%).
+8. **With a 1.5 x kappa**, B (0.051%) is below C_maint (0.073%), the hedge sized to maintenance; the program's rule C is at 0.030%.
 9. **NVDA's +33% open**: the fresh B and C accounts never reached the weekend: Friday's -12.5% session put them
    below the weekday maintenance and they were liquidated at the close in full, with $635 of bad debt; A (lower
    debt ratio) was liquidated in part, without bad debt. On a daily grid the liquidation happens at the close
@@ -877,7 +881,7 @@ A_class: flat initial weight 84.65% for single names and 88.89% for the ETFs (C'
 down), maintenance + 5 points. C: 1% keeper miss (C_p0: none). Bad debt per year of trading loans outstanding with
 its 95% year block bootstrap interval; worst event as a share of that account's loan.
 
-| max borrower | bad-debt events | bad debt | per loan-year [95%] | worst event | utilisation | liquidations (pre-dark) | seized a year | hedges | hedge cost, % of loan a year | pool margin / loans: peak, mean | lender net |
+| max borrower | bad-debt events | bad debt | per loan-year [95%] | worst event | utilisation | liquidations (pre-dark) | seized per account-year | hedges | hedge cost, % of loan a year | pool margin / loans: peak, mean | lender net |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | A_class | 18 | $13,541 | 0.453% [0.049, 1.044] | $6,147 (13.9%), METAx 2022-02-03 | 86.6% | 1,400 (0) | $243,053 | 0 | 0 | 0, 0 | 11.55% |
 | A_asset | 16 | $13,482 | 0.448% [0.049, 1.040] | $6,273 (14.2%), METAx 2022-02-03 | 86.7% | 1,396 (0) | $241,860 | 0 | 0 | 0, 0 | 11.56% |
@@ -886,7 +890,7 @@ its 95% year block bootstrap interval; worst event as a share of that account's 
 | C_p0 | 19 | $3,311 | 0.115% [0.048, 0.202] | $976 (2.3%), MU-BP 2025-04-03 | 89.1% | 1,461 (4) | $298,787 | 1,383 | 2.73% | 19.4%, 0.90% | 11.89% |
 
 Other borrowers: `frac80` (80% of the limit): no bad debt in A, C, C_p0; B one event of $1.50. Liquidations A 2,
-B 103 (101 pre-dark, $28,444 seized a year), C 2; C hedged 99 times at 0.12% of the loan a year; pool margin peak
+B 103 (101 pre-dark, $28,444 seized per account-year), C 2; C hedged 99 times at 0.12% of the loan a year; pool margin peak
 24.4%, mean 0.09%. `frac50`: no bad debt anywhere; B 2 liquidations, C 2 hedges.
 
 Two-asset accounts (NVDAx + SPYx, TSLAx + QQQx, METAx + GOOGLx; max borrower): bad debt A_class 0.094% (7
@@ -906,10 +910,10 @@ Paired differences (bad debt per loan-year, max borrower; none is distinguishabl
 Flat grid (A, max borrower): bad debt per loan-year 0.000% up to a 70% weight, 0.061% at 75%, 0.189% at 80%,
 0.466% at 85%, 2.10% at 90%; utilisation follows the weight (75.8%, 80.8%, 85.7%, 90.7%). At C's realised
 utilisation (89.1%) the flat grid interpolates linearly to about 1.6% a year, about ten times C; at C's hour-weighted capacity
-it is the 0.45% above. Kamino's NVDAx 55% and Jupiter Lend's 65% [R, our survey of lenders and of Phoenix funding before the build, 1 Dec 2026] show no bad debt here.
+it is the 0.45% above. Kamino's NVDAx 55% and Jupiter Lend's 65% [R, Kamino's reserve metrics (api.kamino.finance/kamino-market/<market>/reserves/metrics) and Jupiter Lend's xStocks risk report (https://static-r2.jup.ag/lend/risk-research/xstocks-risk-report.pdf), both read 1 Dec 2026] show no bad debt here.
 
 Where C is better: against B on forced sales (1,457 liquidations against 2,247; 4 pre-dark sales against 1,158;
-$298k seized a year against $419k; for `frac80`, 2 against 103) and on what the borrower keeps through an event
+$298k seized per account-year against $419k; for `frac80`, 2 against 103) and on what the borrower keeps through an event
 (section 5); against A on bad debt as a point estimate (3.1 times lower) and on lender net return (11.86% against
 11.55%).
 
@@ -969,9 +973,9 @@ inside a 15-minute reaction window -2.3%. The daily grid's dark weekday night is
 | [E] | Every number in sections 2 and 4 to 7, from `risk/out/backtest/*.csv`; two runs identical (section 3) |
 | [E] | The out-of-sample functions at the calibration date reproduce the published `kappa`-layer `OPEN`, `WEEKEND`, `EVENT` rows (tiers and hedged) of all eight tokens exactly (test) |
 | [E] | The fixed 2026 reaction-time sample never binds the `OPEN` row in any year (`calibration_oos.csv`) |
-| [R] | Phoenix taker fee 3.5 bps, max leverage, band = 1 / leverage (`inputs/perp_markets.csv`); funding sign and size, Kamino 55%, Jupiter Lend 65% (our survey of lenders and of Phoenix funding before the build, 1 Dec 2026) |
+| [R] | Phoenix taker fee 3.5 bps, max leverage, band = 1 / leverage (`inputs/perp_markets.csv`); funding sign and size, Kamino 55%, Jupiter Lend 65% (Kamino's reserve metrics and Jupiter Lend's xStocks risk report, read 1 Dec 2026; funding from our survey of Phoenix funding before the build, whose record is not in this repository) |
 | [D] | Out of sample from 2016 (burn-in 2012-2015), yearly expanding window, daily sigma; costs, basis, bonus, kappa fixed; `EXTENDED` and `NIGHT` rows dropped; weekday level = `OPEN` row of the `kappa` layer |
-| [D] | Only 8-K 2.02 earnings nights are known in advance |
+| [A] | Every night that ends in an 8-K 2.02 filing is treated as known at the previous close (a small look-ahead in favour of C); nights inferred from volume are ordinary nights |
 | [D] | Daily grid; weekday nights dark for every regime; decisions at the close; hedge released at the next open |
 | [D] | Liquidation restores the initial level, pro rata, hedge closed first; unprofitable liquidations are made whole by the pool (counted as bad debt) |
 | [D] | A keeper miss skips both the hedge and the pre-close liquidation |

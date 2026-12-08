@@ -490,6 +490,167 @@ def calibration_outputs(params: dict[str, Any], derived: dict[str, Any], m: Macr
             "tab_listing.tex": listing, "tab_monotone.tex": monotone}
 
 
+def require_model(condition: bool, claim: str) -> None:
+    """Stop when a statement the paper makes in words about the calibration no longer holds on its outputs."""
+    if not condition:
+        raise GenerationError(f"the paper says {claim!r}, the calibration outputs no longer do")
+
+
+# Rows whose R the paper reports with its bootstrap interval (the gap rows, initial level).
+UNCERTAIN_ROWS = ("WEEKEND", "EVENT")
+
+
+def model_outputs(params: dict[str, Any], derived: dict[str, Any], m: Macros) -> dict[str, str]:
+    """Statements of sections 3 to 5 about the components, their uncertainty and the rally beyond U."""
+    hashed, unhashed = params["hashed"], params["unhashed"]
+    policy = hashed["policy"]
+    assets = {a["token"]: a for a in hashed["assets"]}
+    listed = [a for a in hashed["assets"] if a["listed"] == "true"]
+    cfs = unhashed["components_float"]
+    markets = {r["symbol"]: r for r in read_csv(INPUTS / "perp_markets.csv")}
+
+    # The 50 bps of the OPEN token path is the policy's own figure.
+    token_add_bps = round(TOKEN_PATH_ADD * BPS)
+    require_model(f"+ {token_add_bps} bps" in policy["open_token_path"], "the token path adds 50 bps")
+    m["TokenPathAddBps"] = token_add_bps
+
+    # The standard deviation: a trailing window of N days, the same N for every token that has one.
+    windows = {int(found.group(1)) for a in hashed["assets"] if a.get("sigma_rule")
+               for found in [re.match(r"own (\d+)-day sd", a["sigma_rule"])] if found}
+    if len(windows) != 1:
+        raise GenerationError(f"sigma windows differ or are missing: {sorted(windows)}")
+    m["SigmaWindowDays"] = windows.pop()
+
+    # Which term dominates (section 5, "How a weight is built"): tier 0, initial level, kappa layer, unequalised.
+    def terms(name: str, row: str) -> dict[str, float]:
+        cf = cfs[name]
+        cell = derived[name]["layers"]["kappa"][row]["tiers"][0]["initial"]
+        T = assets[name]["liq_bonus_bps"] / BPS
+        ku = policy["kappa_unhedged_bps"]["initial"] / BPS
+        R = cf["R"]["kappa"][row]["initial"]
+        if cell.path == "token":
+            out = {"R": R, "exit": max(T, cf["lambda_token"][0] + TOKEN_PATH_ADD), "kappa": ku}
+        else:
+            session = policy["exit_after"].get(row, row)
+            out = {"R": R, "lambda": cf["lambda_perp"][session][0], "beta": cf["beta"], "T": T, "kappa": ku}
+        if not math.isclose(sum(out.values()), cell.haircut, rel_tol=0, abs_tol=1e-12):
+            raise GenerationError(f"{name} {row}: the terms do not add up to the haircut")
+        return out
+
+    nv = {row: terms("NVDAx", row) for row in ROWS}
+    require_model(all(max(t, key=lambda k: t[k]) == "R" for t in nv.values()),
+                  "for NVDAx the move R is the largest term on every row")
+    m["NvdaWeekendRShare"] = f"{nv['WEEKEND']['R'] / sum(nv['WEEKEND'].values()) * 100:.0f}\\%"
+    m["NvdaEventRShare"] = f"{nv['EVENT']['R'] / sum(nv['EVENT'].values()) * 100:.0f}\\%"
+    spy = {row: terms("SPYx", row) for row in ROWS}
+    require_model(all(spy[row]["kappa"] > spy[row]["R"] for row in WEEKDAY),
+                  "for SPYx the policy margin is larger than R on every weekday row")
+    spy_share = spy["WEEKEND"]["R"] / sum(spy["WEEKEND"].values())
+    require_model(0.4 <= spy_share <= 0.6, "for SPYx R is about half of the weekend haircut")
+    m["SpyWeekendRShare"] = f"{spy_share * 100:.0f}\\%"
+
+    # Estimator rules the paper states (section 4): NIGHT never below EXTENDED, initial never below maintenance.
+    for a in listed:
+        for layer in ("floor", "kappa"):
+            R, U = cfs[a["token"]]["R"][layer], cfs[a["token"]]["U"][layer]
+            for d in (R, U):
+                require_model(all(d["NIGHT"][lvl] >= d["EXTENDED"][lvl] for lvl in LEVELS),
+                              "NIGHT is never below EXTENDED")
+                require_model(all(d[row]["initial"] >= d[row]["maintenance"] for row in ROWS),
+                              "the initial move is never below the maintenance move")
+
+    # Perp exit tiers (section 4): tier 2 is ten times the $100k cost rate. With l1 >= l0 before the fee, the
+    # $100k rate is 0.1 l0 + 0.9 l1, so tier 2 is l0 + 9 l1; checked wherever l1 > l0, where no running maximum
+    # intervened (where they are equal the raw secant was raised and the $100k rate is not recoverable).
+    n_tier = 0
+    for a in listed:
+        fee = float(markets[a["perp"]]["taker_fee_bps"]) / BPS
+        for session, lam in cfs[a["token"]]["lambda_perp"].items():
+            l0, l1, l2 = (x - fee for x in lam)
+            if l1 > l0 + 1e-12 and l2 < 1 - fee - 1e-12:
+                require_model(math.isclose(l2, l0 + 9 * l1, rel_tol=0, abs_tol=1e-9),
+                              "the tier-2 perp cost is ten times the $100k cost rate")
+                n_tier += 1
+    require_model(n_tier > 0, "the tier-2 perp cost is ten times the $100k cost rate")
+
+    # Uncertainty of R (section 5): the bootstrap interval the calibration publishes for the headline tokens.
+    boot = unhashed["bootstrap_headline"]
+    rows, weekday_rel = [], []
+    for name in boot:
+        if name not in derived:
+            continue
+        for row in ROWS:
+            for lvl in LEVELS:
+                b = boot[name][f"{row}.{lvl}"]
+                R = cfs[name]["R"]["kappa"][row][lvl] * BPS
+                if abs(b["R_bps"] - R) > 0.051:
+                    raise GenerationError(f"{name} {row} {lvl}: bootstrap R {b['R_bps']} is not the component {R}")
+                lo, hi = b["sample_R_bps_ci95"]
+                if not lo <= b["R_bps"] <= hi:
+                    raise GenerationError(f"{name} {row} {lvl}: R outside its own interval")
+                if row in WEEKDAY:
+                    weekday_rel += [lo / b["R_bps"] - 1, hi / b["R_bps"] - 1]
+        for row in UNCERTAIN_ROWS:
+            b = boot[name][f"{row}.initial"]
+            cell = derived[name]["layers"]["kappa"][row]["tiers"][0]["initial"]
+            lo, hi = b["sample_R_bps_ci95"]
+            at = [risk_to_weight(max(cell.haircut + (x - b["R_bps"]) / BPS, 0.0)) for x in (hi, lo)]
+            own = not b["sample"].startswith(f"gap|{assets[name]['group']}|")
+            sample = "own" if own else "group"
+            if row == "EVENT" and b["sample"].endswith("closed_long_ex_earn"):
+                sample += ", weekend"
+            rows.append([tok(name) if row == UNCERTAIN_ROWS[0] else "", f"\\textsc{{{row.lower()}}}",
+                         thousands(b["R_bps"], 1), f"[{thousands(lo, 1)}, {thousands(hi, 1)}]",
+                         f"{b['method'].replace('gpd', 'GPD')}, {thousands(b['n'])}", sample,
+                         thousands(cell.weight), f"{thousands(at[0])} to {thousands(at[1])}"])
+            if (name, row) == ("NVDAx", "WEEKEND"):
+                m["NvdaWeekendR"] = thousands(b["R_bps"], 1)
+                m["NvdaWeekendRLo"], m["NvdaWeekendRHi"] = thousands(lo, 1), thousands(hi, 1)
+                m["NvdaWeekendN"] = thousands(b["n"])
+                m["NvdaWeekendW"] = thousands(cell.weight)
+                m["NvdaWeekendWLo"], m["NvdaWeekendWHi"] = thousands(at[0]), thousands(at[1])
+                require_model(b["method"] == "gpd" and own, "NVDAx's weekend R is a GPD fit on its own gaps")
+                require_model(1 / b["n"] > 1 - b["level"], "the weekend quantile lies beyond the sample")
+    if not rows:
+        raise GenerationError("no bootstrap interval for a listed token")
+    m["NBootTokens"] = len({r for r in boot if r in derived})
+    m["WeekdayIntervalLo"] = f"{min(weekday_rel) * 100:.0f}\\%"
+    m["WeekdayIntervalHi"] = f"{max(weekday_rel) * 100:+.0f}\\%"
+    uncertainty = table("llrrllrr", ["token", "row", "$R$, bps", "95\\% interval", "estimator, $n$", "sample",
+                                      "weight", "weight over the interval"], rows,
+                        list(range(0, len(rows), len(UNCERTAIN_ROWS))))
+
+    # A rally beyond U (section 3.4): per dollar of hedged notional the debt is w_h + m; the worst rally leaves
+    # the collateral (1 + m - psi)(1 - c - T) with c = beta + lambda_perp of the exit session, so there is no bad
+    # debt when 1 - w_h >= psi + (1 + m - psi)(c + T). Checked on every row and level, at the tier-1 exit cost
+    # (a position up to the second threshold) and at the tier-2 one.
+    def rally_slack(tier: int) -> tuple[list[float], list[float]]:
+        slack, psi_max = [], []
+        for a in listed:
+            cf = cfs[a["token"]]
+            T = a["liq_bonus_bps"] / BPS
+            final = derived[a["token"]]["final"]
+            for row in ROWS:
+                c = cf["beta"] + cf["lambda_perp"][policy["exit_after"].get(row, row)][tier]
+                for lvl in LEVELS:
+                    wh = final[row]["hedged"][lvl] / BPS
+                    margin = cf["haircuts"]["kappa"][row]["hedged"][lvl]["hedge_margin"]
+                    s = 1 - wh - (1 + margin) * (c + T)
+                    slack.append(s)
+                    psi_max.append(s / (1 - c - T))
+        return slack, psi_max
+
+    slack, psi_max = rally_slack(1)
+    require_model(min(slack) >= 0, "a rally beyond U leaves no bad debt at the tier-1 exit cost")
+    m["NRallyCells"] = len(slack)
+    m["RallySlackMin"] = f"{min(slack) * 100:.2f}"
+    m["RallyFeeMax"] = f"{math.floor(min(psi_max) * 1000) / 10:.1f}\\%"
+    slack2, _ = rally_slack(2)
+    m["RallyFailTierTwo"] = sum(s < 0 for s in slack2)
+    require_model(sum(s < 0 for s in slack2) > 0, "at the tier-2 exit cost some cells fail")
+    return {"tab_uncertainty.tex": uncertainty}
+
+
 def data_outputs(m: Macros) -> dict[str, str]:
     universe = read_csv(INPUTS / "universe.csv")
     m["NUnderlyings"] = len(universe)
@@ -567,6 +728,49 @@ def data_outputs(m: Macros) -> dict[str, str]:
     return {"tab_tails.tex": tails, "tab_exit_perp.tex": exits}
 
 
+WEEKEND_EVIDENCE = REPO / "evidence" / "weekend-20261205" / "analysis.json"
+WEEKEND_MARKET = "TSLA"
+
+
+def require_evidence(condition: bool, claim: str) -> None:
+    """Stop when a statement the paper makes about the weekend evidence no longer holds on its analysis."""
+    if not condition:
+        raise GenerationError(f"the paper says {claim!r}, the weekend evidence no longer does")
+
+
+def weekend_outputs(m: Macros, analysis: dict[str, Any] | None = None) -> None:
+    """The read-only measurement of the weekend of 5 to 7 Dec 2026 (sections 1, 4 and 7), from its analysis file."""
+    a = read_json(WEEKEND_EVIDENCE) if analysis is None else analysis
+    passes = a["passes"]
+    weekend = [p for p in passes if p["session"] == "WEEKEND"]
+    if not weekend:
+        raise GenerationError("no weekend pass in the weekend evidence")
+    require_evidence(all(mk["internal"] for p in weekend for mk in p["markets"].values()),
+            "every weekend pass was priced on Phoenix's internal band")
+    tsla = [p["markets"][WEEKEND_MARKET] for p in weekend if WEEKEND_MARKET in p["markets"]]
+    radius = {mk["band_bps"] for mk in tsla}
+    if len(radius) != 1:
+        raise GenerationError(f"{WEEKEND_MARKET} band radius varies: {sorted(radius)}")
+    dev = sorted(abs(mk["mark_vs_last_known_index_bps"]) for mk in tsla)
+    cost = sorted(mk["sell_100000_cost_bps"] for mk in tsla)
+
+    def median(v: list[float]) -> float:
+        k = len(v)
+        return v[k // 2] if k % 2 else (v[k // 2 - 1] + v[k // 2]) / 2
+
+    require_evidence(max(dev) < next(iter(radius)), "the mark stayed inside the band")
+    markets = sorted({s for p in passes for s in p["markets"]})
+    filled = [s for s in markets if all(p["markets"][s][f"{side}_100000_filled"] == 1.0 for p in passes
+                                         if s in p["markets"] for side in ("sell", "buy"))]
+    m["NWeekendPasses"] = len(weekend)
+    m["NMeasurePasses"] = len(passes)
+    m["WeekendFirstPassET"] = tex_escape(weekend[0]["et"])
+    m["WeekendBandBps"] = next(iter(radius))
+    m["WeekendDevMedian"], m["WeekendDevWorst"] = f"{median(dev):.0f}", f"{max(dev):.0f}"
+    m["WeekendCostMedian"], m["WeekendCostWorst"] = f"{median(cost):.0f}", f"{max(cost):.0f}"
+    m["WeekendFilledMarkets"], m["WeekendMarkets"] = len(filled), len(markets)
+
+
 def rate(x: float) -> str:
     """A rate in percent with three significant figures (0.453, 0.0398, 1.57); zero is "0"."""
     v = x * 100
@@ -608,7 +812,7 @@ REGIMES = (
     ("A", "A, flat, matched to C", "A"),
     ("A_asset", "A, flat per asset", "Aasset"),
     ("B", "B, sessions, no hedge", "B"),
-    ("C_maint", "C\\textsubscript{maint}, hedge to maintenance", "Cmaint"),
+    ("C_maint", "C\\textsubscript{spec}, hedge to maintenance", "Cspec"),
     ("C_prog", "\\textbf{C, the rule that ships}", "C"),
     ("C_prog_p0", "C, keeper never misses", "Czero"),
     ("C_prog_relief", "C\\textsubscript{relief}, superseded", "Crelief"),
@@ -622,10 +826,10 @@ PAIRS = (
     ("C_prog|max - A|max", "C $-$ A", "DiffCA"),
     ("C_prog|max - A_asset|max", "C $-$ A per asset", "DiffCAasset"),
     ("C_prog|max - B|max", "C $-$ B", "DiffCB"),
-    ("C_prog|max - C_maint|max", "C $-$ C\\textsubscript{maint}", "DiffCCmaint"),
+    ("C_prog|max - C_maint|max", "C $-$ C\\textsubscript{spec}", "DiffCCspec"),
     ("C_prog|max - C_prog_relief|max", "C $-$ C\\textsubscript{relief}", "DiffCCrelief"),
     ("C_prog_p0|max - B|max", "C $-$ B, no keeper miss", "DiffCzeroB"),
-    ("C_prog_p0|max - C_maint_p0|max", "C $-$ C\\textsubscript{maint}, no keeper miss", "DiffCzeroCmaintzero"),
+    ("C_prog_p0|max - C_maint_p0|max", "C $-$ C\\textsubscript{spec}, no keeper miss", "DiffCzeroCspeczero"),
     ("C_prog_p0|max - C_prog_relief_p0|max", "C $-$ C\\textsubscript{relief}, no keeper miss",
      "DiffCzeroCreliefzero"),
     ("C_prog_relief|max - A_relief|max", "C\\textsubscript{relief} $-$ A\\textsubscript{relief}",
@@ -633,7 +837,7 @@ PAIRS = (
     ("C_prog_relief|max - A_table|max", "C\\textsubscript{relief} $-$ A", "DiffCreliefA"),
     ("C_prog_floor50|max - C_prog|max", "C\\textsubscript{floor} $-$ C", "DiffCfloorC"),
     ("B|max - A|max", "B $-$ A", "DiffBA"),
-    ("C_maint|max - A|max", "C\\textsubscript{maint} $-$ A", "DiffCmaintA"),
+    ("C_maint|max - A|max", "C\\textsubscript{spec} $-$ A", "DiffCspecA"),
 )
 
 # Expected verdicts of the pairs the text states in words: True distinguishable, False not.
@@ -659,6 +863,17 @@ EPISODE_NAMES = {
 EPISODE_REGIMES = ("A", "B", "C_maint", "C_prog", "C_prog_keeper_missed")
 EPISODE_META = "largest earnings down gap: META 2022-10-27"
 EPISODE_SYNTHETIC = "synthetic: 1.5 x the name's worst gap, weekend of 2020-03-13 to 16"
+# Sensitivity runs whose parameter is written in their label.
+FUNDING_PAY, FUNDING_RECV = "funding_pay20_P|max", "funding_recv16_P|max"
+POOL_SMALL = "pool_m1.0_c0.9_P|max"
+
+
+def label_number(label: str, pattern: str) -> str:
+    """The number a run's label carries (a funding rate in percent, a multiple), as the label writes it."""
+    found = re.fullmatch(pattern, label)
+    if found is None:
+        raise GenerationError(f"label {label!r} does not match {pattern!r}")
+    return found.group(1)
 
 
 def load_backtest() -> dict[str, Any]:
@@ -677,6 +892,10 @@ def load_backtest() -> dict[str, Any]:
         "capacity": read_csv(BT / "capacity.csv"),
         "nights": read_csv(BT / "intraday_nights.csv"),
         "intraday": read_csv(BT / "intraday_summary.csv"),
+        "yearly": read_csv(BT / "yearly.csv"),
+        "worst": read_csv(BT / "worst_events.csv"),
+        "monthly": read_csv(BT / "capacity_monthly.csv"),
+        "flat_grid": read_csv(BT / "flat_grid.csv"),
         "meta": read_json(BT / "inputs.json"),
     }
 
@@ -782,6 +1001,71 @@ def backtest_outputs(m: Macros, params: dict[str, Any], data: dict[str, Any] | N
     for key in ("bad_debt_events", "bad_debt_usd", "liquidations", "utilisation", "seized_usd"):
         if head["A|max"][key] != head["A_table|max"][key]:
             raise GenerationError(f"A and A_table are no longer the same run ({key})")
+    # Units (section 6): "days" sums the accounts' days, so a year of it is an account-year, the same for every
+    # regime of the headline table; lender net is (interest - bad debt) per dollar-year of all loans.
+    days = {f(head[f"{label}|max"], "days") for label, _, _ in REGIMES}
+    if len(days) != 1:
+        raise GenerationError(f"account-days differ across regimes: {sorted(days)}")
+    account_years = days.pop() / 365.25
+    for label, _, _ in REGIMES:
+        h = head[f"{label}|max"]
+        if not math.isclose(f(h, "seized_usd_per_year"), f(h, "seized_usd") / account_years, rel_tol=1e-9):
+            raise GenerationError(f"{label}: seized a year is not per account-year")
+        if not math.isclose(f(h, "lender_net_return"), (f(h, "interest_usd") - f(h, "bad_debt_usd"))
+                            / (f(h, "all_loan_days") / 365), rel_tol=1e-9):
+            raise GenerationError(f"{label}: lender net is not (interest - bad debt) per loan-year")
+    m["AccountYears"] = f"{account_years:.1f}"
+
+    # Where the dollars fall (section 6.2): eleven year-blocks, concentrated in one or two of them.
+    by_year: dict[str, dict[int, dict[str, str]]] = {}
+    for r in d["yearly"]:
+        by_year.setdefault(r["label"], {})[int(r["year"])] = r
+
+    def year_usd(label: str) -> dict[int, float]:
+        return {y: f(r, "bad_debt_usd") for y, r in sorted(by_year[label].items())}
+
+    c_years, a_years = year_usd("C_prog|max"), year_usd("A|max")
+    require(str(len(c_years)) == m.items["NYears"], "one bootstrap block per calendar year")
+    require(math.isclose(sum(c_years.values()), f(head["C_prog|max"], "bad_debt_usd"), rel_tol=1e-9),
+            "the yearly dollars add up to the headline")
+    c_top = max(c_years, key=lambda y: c_years[y])
+    a_top = sorted(sorted(a_years, key=lambda y: -a_years[y])[:2])
+    c_share = c_years[c_top] / sum(c_years.values())
+    a_share = sum(a_years[y] for y in a_top) / sum(a_years.values())
+    require(c_share > 0.5 and a_share > 0.5, "most of C's dollars fall in one year and most of A's in two")
+    m["ConcCYear"], m["ConcCShare"] = c_top, f"{c_share * 100:.0f}\\%"
+    m["ConcAYears"], m["ConcAShare"] = f"{a_top[0]} and {a_top[1]}", f"{a_share * 100:.0f}\\%"
+    m["NPairs"] = len(PAIRS)
+
+    # C against C_relief (section 6.3): the same dollars in every year but one, where C has one more event.
+    cr_years = year_usd("C_prog_relief|max")
+    differ = [y for y in c_years if not math.isclose(c_years[y], cr_years.get(y, 0.0), rel_tol=0, abs_tol=0.005)]
+    require(len(differ) == 1, "C and C_relief lose the same dollars in every year but one")
+    year = differ[0]
+
+    def events(label: str) -> dict[tuple[str, str], float]:
+        rows_ = {(r["date"], r["account"]): f(r, "bad_debt_usd") for r in d["worst"] if r["label"] == label}
+        if len(rows_) != int(f(head[label], "bad_debt_events")):
+            raise GenerationError(f"{label}: worst_events does not list every event")
+        return rows_
+
+    only_c = {k: v for k, v in events("C_prog|max").items() if k not in events("C_prog_relief|max")}
+    require(len(only_c) == 1, "C has one event C_relief does not")
+    (event_date, event_token), event_usd = next(iter(only_c.items()))
+    require(event_date.startswith(str(year)) and math.isclose(event_usd, c_years[year] - cr_years.get(year, 0.0),
+                                                               rel_tol=0, abs_tol=0.01),
+            "the one year that differs is that one event")
+    loan_c = sum(f(r, "loan_years") for r in by_year["C_prog|max"].values())
+    loan_cr = sum(f(r, "loan_years") for r in by_year["C_prog_relief|max"].values())
+    require(loan_c < loan_cr, "C lends less than C_relief")
+    m["ReliefEventUsd"] = usd(event_usd)
+    months = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+              "November", "December")
+    yy, mm, dd = (int(x) for x in event_date.split("-"))
+    m["ReliefEventDate"] = f"{dd} {months[mm - 1]} {yy}"
+    m["ReliefEventToken"] = tok(event_token)
+    m["LoanYearsLessC"] = f"{(1 - loan_c / loan_cr) * 100:.1f}\\%"
+
     headline = table("lrrrrrrrrr", ["regime", "events", "bad debt, \\% a year [95\\%]", "util., \\%",
                                     "sales (pre-dark)", "seized a year", "hedges", "closes hedged, \\%",
                                     "hedge cost, \\%", "lender net, \\%"], rows, REGIME_GROUPS)
@@ -866,6 +1150,14 @@ def backtest_outputs(m: Macros, params: dict[str, Any], data: dict[str, Any] | N
         thresholds.append(rally_threshold(w, wh))
     m["RallyThresholdLo"], m["RallyThresholdHi"] = pct(min(thresholds), 1), pct(max(thresholds), 1)
     require(min(earn_frac) > max(thresholds), "the hedge before an earnings night sits above the threshold")
+    # The two sides of that comparison come from different tables: the threshold from the published table, the
+    # hedges from the run, which used each year's out-of-sample table (its weekday weights, monthly means, below).
+    oos_w = [f(r, "weekday_t0_init") for r in d["monthly"] if r["token"] in tokens]
+    if {r["token"] for r in d["monthly"]} != set(tokens):
+        raise GenerationError("the monthly weights are not the book's tokens")
+    pub_w = [published_rows(assets[n]["weight_table"])["OPEN"]["tiers"][0]["initial"] / BPS for n in tokens]
+    m["OosWeekdayLo"], m["OosWeekdayHi"] = pct(min(oos_w), 1), pct(max(oos_w), 1)
+    m["PubWeekdayLo"], m["PubWeekdayHi"] = pct(min(pub_w), 1), pct(max(pub_w), 1)
 
     relief_rows = [
         ["borrowing relief drawn, points of capacity", f"{f(c, 'hedge_relief_per_dollar') * 100:.1f}",
@@ -966,15 +1258,15 @@ def backtest_outputs(m: Macros, params: dict[str, Any], data: dict[str, Any] | N
     require(f(two["C_prog"], "bad_debt_per_loan_year") >= f(two["C_maint"], "bad_debt_per_loan_year"),
             "at twice the policy kappa C is not below C_maint")
     m["KappaTwoC"] = f"{rate(f(two['C_prog'], 'bad_debt_per_loan_year'))}\\%"
-    m["KappaTwoCmaint"] = f"{rate(f(two['C_maint'], 'bad_debt_per_loan_year'))}\\%"
+    m["KappaTwoCspec"] = f"{rate(f(two['C_maint'], 'bad_debt_per_loan_year'))}\\%"
     m["KappaZeroC"] = f"{rate(f(by_mult[0.0]['C_prog'], 'bad_debt_per_loan_year'))}\\%"
     kappa_tab = table("rrrrrr", ["$\\kappa$ multiple", "A's weight, \\%", "A, \\%", "B, \\%",
-                                 "C\\textsubscript{maint}, \\%", "C, \\%"], rows)
+                                 "C\\textsubscript{spec}, \\%", "C, \\%"], rows)
 
     # The weight table republished monthly instead of daily (sigma frozen for a month).
     rows = []
     for reg, sens, name, key in (("A", "sigma_monthly_A", "A", "A"), ("B", "sigma_monthly_B", "B", "B"),
-                                 ("C_maint", "sigma_monthly_C", "C\\textsubscript{maint}", "Cmaint"),
+                                 ("C_maint", "sigma_monthly_C", "C\\textsubscript{spec}", "Cspec"),
                                  ("C_prog", "sigma_monthly_P", "C", "C")):
         h, s = head[f"{reg}|max"], other[f"{sens}|max"]
         rows.append([name, f"{rate(f(h, 'bad_debt_per_loan_year'))} ({thousands(f(h, 'bad_debt_events'))})",
@@ -1011,7 +1303,12 @@ def backtest_outputs(m: Macros, params: dict[str, Any], data: dict[str, Any] | N
             s = other[f"pool_m{mult:.1f}_c{ceiling:.1f}_P|max"]
             require(f(s, "bad_debt_per_loan_year") >= f(head["C_prog|max"], "bad_debt_per_loan_year"),
                     "with a smaller pool than the headline assumes C loses more")
-    small = other["pool_m1.0_c0.9_P|max"]
+    small = other[POOL_SMALL]
+    small_mult, small_ceiling = (float(label_number(POOL_SMALL, r"pool_m([\d.]+)_c[\d.]+_P\|max")),
+                                 float(label_number(POOL_SMALL, r"pool_m[\d.]+_c([\d.]+)_P\|max")))
+    require([small_mult, small_ceiling] in meta["pool_grid"], "the small pool is one of the grid's runs")
+    require(small_mult == 1.0, "the small pool is the size of the collateral")
+    m["PoolSmallCeiling"] = f"{small_ceiling * 100:g}\\%"
     m["PoolSmallBad"] = f"{rate(f(small, 'bad_debt_per_loan_year'))}\\%"
     m["PoolSmallLimited"] = thousands(f(small, "hedges_margin_limited"))
     m["PoolSmallRefused"] = thousands(f(small, "hedges_refused"))
@@ -1024,7 +1321,9 @@ def backtest_outputs(m: Macros, params: dict[str, Any], data: dict[str, Any] | N
     first = other["liquidator_first_P|max"]
     m["LiqFirstBad"] = f"{rate(f(first, 'bad_debt_per_loan_year'))}\\%"
     m["LiqFirstLiq"] = thousands(f(first, "liquidations"))
-    pay, recv = other["funding_pay20_P|max"], other["funding_recv16_P|max"]
+    pay, recv = other[FUNDING_PAY], other[FUNDING_RECV]
+    m["FundingPayRate"] = label_number(FUNDING_PAY, r"funding_pay(\d+)_P\|max") + "\\%"
+    m["FundingRecvRate"] = label_number(FUNDING_RECV, r"funding_recv(\d+)_P\|max") + "\\%"
     m["FundingPayCost"] = pct(f(pay, "hedge_cost_per_loan_year"), 1)
     m["FundingRecvCost"] = pct(f(recv, "hedge_cost_per_loan_year"), 2)
     down = other["keeper_down_bad_weeks_P|max"]
@@ -1037,6 +1336,11 @@ def backtest_outputs(m: Macros, params: dict[str, Any], data: dict[str, Any] | N
 
     nights, summary = d["nights"], d["intraday"]
     m["NIntradayNights"] = thousands(len(nights))
+    m["NIntradayMarkets"] = len({r["token"] for r in summary})
+    if len(summary) != len({r["token"] for r in summary}):
+        raise GenerationError("intraday summary has more than one row per token")
+    grid = sorted({float(label_number(r["label"], r"A_w([\d.]+)\|\w+")) for r in d["flat_grid"]})
+    m["FlatGridLo"], m["FlatGridHi"] = f"{grid[0] * 100:g}\\%", f"{grid[-1] * 100:g}\\%"
     m["IntradayDailyLosses"] = thousands(sum(f(r, "daily_grid_losses") for r in summary))
     m["IntradayPathLosses"] = thousands(sum(f(r, "path_losses") for r in summary))
     if sum(f(r, "nights") for r in summary) != len(nights):
@@ -1069,7 +1373,7 @@ def backtest_outputs(m: Macros, params: dict[str, Any], data: dict[str, Any] | N
             bad, kept, _ = agg[(episode, reg)]
             line.append(f"{usd(bad)} / {usd(kept)}")
         rows.append(line)
-    episodes_tab = table("lrrrrr", ["episode", "A, flat", "B", "C\\textsubscript{maint}", "C",
+    episodes_tab = table("lrrrrr", ["episode", "A, flat", "B", "C\\textsubscript{spec}", "C",
                                     "C, keeper missed"], rows)
     gaps = {(r["episode"], r["account"]): f(r, "gap") for r in d["episodes"]}
     m["MetaGap"] = f"{gaps[(EPISODE_META, 'METAx')] * 100:+.1f}\\%"
@@ -1078,6 +1382,7 @@ def backtest_outputs(m: Macros, params: dict[str, Any], data: dict[str, Any] | N
     m["MetaKeptB"] = usd(agg[(EPISODE_META, "B")][1])
     m["MetaBadA"] = usd(agg[(EPISODE_META, "A")][0])
     require(agg[(EPISODE_META, "C_prog")][0] == 0, "on META's earnings night C has no bad debt")
+    m["SynthMult"] = label_number(EPISODE_SYNTHETIC, r"synthetic: ([\d.]+) x the name's worst gap, .*")
     m["SynthBadA"] = usd(agg[(EPISODE_SYNTHETIC, "A")][0])
     m["SynthBadB"] = usd(agg[(EPISODE_SYNTHETIC, "B")][0])
     m["SynthBadC"] = usd(agg[(EPISODE_SYNTHETIC, "C_prog")][0])
@@ -1093,7 +1398,7 @@ def input_manifest() -> str:
     """SHA-256 of every file this script reads, so the paper states exactly what it was built from."""
     files = sorted([OUT / "risk-params.json", OUT / "gap_stats.md", INPUTS / "universe.csv",
                     INPUTS / "exit_costs.csv", INPUTS / "perp_markets.csv", *sorted(BT.glob("*.csv")),
-                    BT / "inputs.json"])
+                    BT / "inputs.json", WEEKEND_EVIDENCE])
     lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(REPO).as_posix()}" for p in files]
     return "\n".join(lines) + "\n"
 
@@ -1107,8 +1412,10 @@ def generate() -> dict[str, str]:
     m = Macros()
     files: dict[str, str] = {}
     files.update(calibration_outputs(params, derived, m))
+    files.update(model_outputs(params, derived, m))
     files.update(data_outputs(m))
     files.update(backtest_outputs(m, params))
+    weekend_outputs(m)
     files["numbers.tex"] = m.render()
     files["inputs.sha256"] = input_manifest()
     return files

@@ -204,6 +204,187 @@ class BacktestClaims(unittest.TestCase):
             self.run_with(data)
 
 
+class BacktestUnitsAndConcentration(unittest.TestCase):
+    """The units of the headline table, where the dollars fall, and C against C_relief year by year."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.params = json.loads((mt.OUT / "risk-params.json").read_text(encoding="utf-8"))
+        cls.data = mt.load_backtest()
+
+    def run_with(self, data: dict) -> mt.Macros:
+        m = mt.Macros()
+        mt.backtest_outputs(m, self.params, data)
+        return m
+
+    def test_the_figures_hold_on_the_committed_outputs(self) -> None:
+        m = self.run_with(copy.deepcopy(self.data))
+        self.assertEqual(m.items["AccountYears"], "87.2")
+        self.assertEqual(m.items["ReliefEventUsd"], "\\$46")
+        self.assertEqual(m.items["ReliefEventDate"], "31 December 2020")
+        self.assertEqual(m.items["ConcCYear"], "2025")
+        self.assertEqual(m.items["ConcAYears"], "2018 and 2022")
+        self.assertEqual(m.items["NPairs"], "13")
+        self.assertEqual(m.items["FundingPayRate"], "20\\%")
+        self.assertEqual(m.items["SynthMult"], "1.5")
+
+    def test_a_seized_rate_that_is_not_per_account_year_is_caught(self) -> None:
+        data = copy.deepcopy(self.data)
+        data["head"]["C_prog|max"]["seized_usd_per_year"] = str(2 * float(data["head"]["C_prog|max"]
+                                                                          ["seized_usd_per_year"]))
+        with self.assertRaisesRegex(mt.GenerationError, "per account-year"):
+            self.run_with(data)
+
+    def test_a_second_year_where_c_and_c_relief_differ_is_caught(self) -> None:
+        data = copy.deepcopy(self.data)
+        row = next(r for r in data["yearly"] if r["label"] == "C_prog_relief|max" and r["year"] == "2016")
+        row["bad_debt_usd"] = str(float(row["bad_debt_usd"]) + 100)
+        with self.assertRaisesRegex(mt.GenerationError, "every year but one"):
+            self.run_with(data)
+
+    def test_c_lending_more_than_c_relief_is_caught(self) -> None:
+        data = copy.deepcopy(self.data)
+        for r in data["yearly"]:
+            if r["label"] == "C_prog|max":
+                r["loan_years"] = str(float(r["loan_years"]) * 2)
+        with self.assertRaisesRegex(mt.GenerationError, "lends less"):
+            self.run_with(data)
+
+    def test_dollars_spread_over_the_years_are_caught(self) -> None:
+        data = copy.deepcopy(self.data)
+        for r in data["yearly"]:
+            if r["label"] == "A|max":
+                r["bad_debt_usd"] = "100"
+        with self.assertRaisesRegex(mt.GenerationError, "most of C's dollars"):
+            self.run_with(data)
+
+    def test_monthly_weights_of_other_tokens_are_caught(self) -> None:
+        data = copy.deepcopy(self.data)
+        data["monthly"][0]["token"] = "XYZx"
+        with self.assertRaisesRegex(mt.GenerationError, "book's tokens"):
+            self.run_with(data)
+
+
+class ModelClaims(unittest.TestCase):
+    """Each statement about the calibration's components, their uncertainty and the rally beyond U."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.params = json.loads((mt.OUT / "risk-params.json").read_text(encoding="utf-8"))
+        cls.derived = mt.verify_calibration(cls.params)
+
+    def run_with(self, params: dict, derived: dict | None = None) -> mt.Macros:
+        m = mt.Macros()
+        mt.model_outputs(params, self.derived if derived is None else derived, m)
+        return m
+
+    def test_the_claims_hold_on_the_committed_outputs(self) -> None:
+        m = self.run_with(copy.deepcopy(self.params))
+        self.assertEqual(m.items["NvdaWeekendRShare"], "84\\%")
+        self.assertEqual(m.items["NvdaEventRShare"], "92\\%")
+        self.assertEqual(m.items["SpyWeekendRShare"], "54\\%")
+        self.assertEqual(m.items["NvdaWeekendWLo"], "3,250")
+        self.assertEqual(m.items["NvdaWeekendWHi"], "7,359")
+        self.assertEqual(m.items["NRallyCells"], "130")
+        self.assertEqual(m.items["SigmaWindowDays"], "60")
+
+    def shift(self, name: str, rows: tuple[str, ...], key: str, delta: float) -> tuple[dict, dict]:
+        """Add delta to one component of a token and to the kappa-layer tier-0 initial haircut of the given rows."""
+        params, derived = copy.deepcopy(self.params), copy.deepcopy(self.derived)
+        cf = params["unhashed"]["components_float"][name]
+        if key == "beta":
+            cf["beta"] += delta
+        for row in rows:
+            if key == "R":
+                cf["R"]["kappa"][row]["initial"] += delta
+            cell = derived[name]["layers"]["kappa"][row]["tiers"][0]["initial"]
+            derived[name]["layers"]["kappa"][row]["tiers"][0]["initial"] = mt.Cell(cell.haircut + delta, cell.weight,
+                                                                                    cell.path)
+        return params, derived
+
+    def test_a_term_larger_than_r_for_nvdax_is_caught(self) -> None:
+        params, derived = self.shift("NVDAx", ("EXTENDED", "NIGHT", "WEEKEND", "EVENT"), "beta", 0.1)
+        with self.assertRaisesRegex(mt.GenerationError, "largest term"):
+            self.run_with(params, derived)
+
+    def test_an_r_above_kappa_for_spyx_is_caught(self) -> None:
+        params, derived = self.shift("SPYx", ("OPEN",), "R", 0.1)
+        with self.assertRaisesRegex(mt.GenerationError, "larger than R on every weekday row"):
+            self.run_with(params, derived)
+
+    def test_a_night_below_extended_is_caught(self) -> None:
+        params = copy.deepcopy(self.params)
+        params["unhashed"]["components_float"]["TSLAx"]["R"]["floor"]["NIGHT"]["initial"] = 0.0
+        with self.assertRaisesRegex(mt.GenerationError, "NIGHT is never below EXTENDED"):
+            self.run_with(params)
+
+    def test_a_tier_two_cost_that_is_not_ten_times_is_caught(self) -> None:
+        params = copy.deepcopy(self.params)
+        params["unhashed"]["components_float"]["AAPLx"]["lambda_perp"]["OPEN"][2] += 0.001
+        with self.assertRaisesRegex(mt.GenerationError, "ten times"):
+            self.run_with(params)
+
+    def test_another_token_path_constant_is_caught(self) -> None:
+        params = copy.deepcopy(self.params)
+        params["hashed"]["policy"]["open_token_path"] = "R(OPEN) + max(T, lambda_token(tier) + 60 bps) + kappa_u"
+        with self.assertRaisesRegex(mt.GenerationError, "adds 50 bps"):
+            self.run_with(params)
+
+    def test_a_bootstrap_r_that_is_not_the_component_is_caught(self) -> None:
+        params = copy.deepcopy(self.params)
+        params["unhashed"]["bootstrap_headline"]["NVDAx"]["WEEKEND.initial"]["R_bps"] += 1
+        with self.assertRaises(mt.GenerationError):
+            self.run_with(params)
+
+    def test_an_empirical_nvdax_weekend_is_caught(self) -> None:
+        params = copy.deepcopy(self.params)
+        params["unhashed"]["bootstrap_headline"]["NVDAx"]["WEEKEND.initial"]["method"] = "empirical"
+        with self.assertRaisesRegex(mt.GenerationError, "GPD fit on its own gaps"):
+            self.run_with(params)
+
+    def test_a_margin_too_thin_for_a_rally_beyond_u_is_caught(self) -> None:
+        params = copy.deepcopy(self.params)
+        hedged = params["unhashed"]["components_float"]["SPYx"]["haircuts"]["kappa"]["WEEKEND"]["hedged"]
+        hedged["initial"]["hedge_margin"] = 5.0
+        with self.assertRaisesRegex(mt.GenerationError, "no bad debt at the tier-1 exit cost"):
+            self.run_with(params)
+
+
+class WeekendEvidence(unittest.TestCase):
+    """What the paper says about the weekend of 5 to 7 Dec 2026, against its analysis file."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.analysis = json.loads(mt.WEEKEND_EVIDENCE.read_text(encoding="utf-8"))
+
+    def run_with(self, analysis: dict) -> mt.Macros:
+        m = mt.Macros()
+        mt.weekend_outputs(m, analysis)
+        return m
+
+    def test_the_figures_match_the_evidence_readme(self) -> None:
+        m = self.run_with(copy.deepcopy(self.analysis))
+        self.assertEqual((m.items["NWeekendPasses"], m.items["NMeasurePasses"]), ("36", "50"))
+        self.assertEqual(m.items["WeekendBandBps"], "500")
+        self.assertEqual((m.items["WeekendDevMedian"], m.items["WeekendDevWorst"]), ("225", "263"))
+        self.assertEqual((m.items["WeekendCostMedian"], m.items["WeekendCostWorst"]), ("9", "39"))
+        self.assertEqual((m.items["WeekendFilledMarkets"], m.items["WeekendMarkets"]), ("11", "12"))
+
+    def test_an_externally_priced_weekend_pass_is_caught(self) -> None:
+        analysis = copy.deepcopy(self.analysis)
+        p = next(p for p in analysis["passes"] if p["session"] == "WEEKEND")
+        p["markets"]["SPY"]["internal"] = False
+        with self.assertRaisesRegex(mt.GenerationError, "internal band"):
+            self.run_with(analysis)
+
+    def test_a_mark_outside_the_band_is_caught(self) -> None:
+        analysis = copy.deepcopy(self.analysis)
+        p = next(p for p in analysis["passes"] if p["session"] == "WEEKEND")
+        p["markets"]["TSLA"]["mark_vs_last_known_index_bps"] = 600.0
+        with self.assertRaisesRegex(mt.GenerationError, "inside the band"):
+            self.run_with(analysis)
+
+
 class PaperSource(unittest.TestCase):
     """Every generated input and number the paper names exists, so a typo fails here and not in LaTeX."""
 
@@ -227,20 +408,43 @@ class PaperSource(unittest.TestCase):
         self.assertIsNone(re.search(r"\b(TODO|FIXME|XXX|TBD)\b", self.tex))
 
     @staticmethod
-    def deployment_claims(tex: str) -> list[str]:
-        """Sentences that mention a deployment without a negation."""
+    def sentences(tex: str) -> list[str]:
+        """The paper's sentences, comments removed and whitespace collapsed."""
         text = re.sub(r"\s+", " ", re.sub(r"(?<!\\)%.*", "", tex))
-        sentences = re.split(r"(?<=[.;])\s", text)
-        return [s for s in sentences if re.search(r"\bdeploy", s, re.I) and not re.search(r"\bnot\b|\bno\b", s)]
+        return re.split(r"(?<=[.;])\s", text)
 
-    def test_the_paper_never_says_the_program_is_deployed(self) -> None:
-        self.assertEqual(self.deployment_claims(self.tex), [])
-        # Positive control: an unqualified claim is found.
-        self.assertEqual(len(self.deployment_claims("The program is deployed on mainnet.")), 1)
+    @classmethod
+    def says_not_deployed(cls, tex: str) -> list[str]:
+        return [x for x in cls.sentences(tex) if re.search(r"\b(not|never|no longer) (been )?deployed\b", x, re.I)
+                or re.search(r"\bnot deployed\b|Not deployed", x)]
+
+    def test_the_paper_no_longer_says_the_program_is_not_deployed(self) -> None:
+        self.assertEqual(self.says_not_deployed(self.tex), [])
+        # Positive control: the sentence the paper used to carry is found.
+        self.assertEqual(len(self.says_not_deployed("Text. The program is not deployed. More.")), 1)
+
+    def test_the_paper_states_the_deploy_and_the_single_guarded_position(self) -> None:
+        text = " ".join(self.sentences(self.tex))
+        self.assertRegex(text, r"deployed on Solana mainnet on 4 December 2026 \(slot 477,396,866\)")
+        self.assertRegex(text, r"carried one guarded position")
+        self.assertIn("docs/launch-facts.md", text)
+
+    def test_the_paper_says_one_wallet_played_every_role_and_the_liquidation_was_staged(self) -> None:
+        text = " ".join(self.sentences(self.tex))
+        self.assertRegex(text, r"One wallet played the lender, the borrower, the administrator and the liquidator")
+        self.assertRegex(text, r"the one liquidation was staged")
+        self.assertRegex(text, r"the keeper has never sent a transaction")
+
+    def test_the_paper_says_it_has_not_been_audited(self) -> None:
+        self.assertRegex(" ".join(self.sentences(self.tex)), r"has not been audited")
+        self.assertNotRegex(self.tex, r"hardening pass")
 
     def test_the_night_measurement_is_cited_by_its_public_copy(self) -> None:
         self.assertIn("evidence/night-20261202/", self.tex)
-        self.assertNotRegex(self.tex, r"research/|wave2|night_run")
+        # A path into the private notes, not a public URL that happens to contain "risk-research/".
+        private = r"(?<![\w-])research/|wave2|night_run"
+        self.assertNotRegex(self.tex, private)
+        self.assertRegex("see research/wave2/x.md", private)  # positive control
 
 
 if __name__ == "__main__":
