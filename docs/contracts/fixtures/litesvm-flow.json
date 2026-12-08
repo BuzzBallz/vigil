@@ -3714,5 +3714,6 @@
       "step": "after withdraw_from_hedge",
       "unix_timestamp": 1796223600
     }
-  ]
+  ],
+  "vigil_binary_sha256": "82aa7a9d89fbebbd573eaacbfb80e07ab8fa42729a1c3f65b6badc4f9de98e13"
 }
