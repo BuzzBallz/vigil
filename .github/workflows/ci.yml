@@ -63,10 +63,19 @@ jobs:
       # The versions the deployed binary and the committed test results were produced with.
       RUST_VERSION: "1.100.0"
       SOLANA_VERSION: v4.4.2
+      # Host builds without debug information: the test binaries are several times smaller.
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      # The job compiles the dependency tree three times (SBF, the host tests, and the IDL build's own target
+      # directory). On a stock runner the third one ran out of disk, so the toolchains this job never uses go first.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
 
       - name: Rust toolchain
         run: |
