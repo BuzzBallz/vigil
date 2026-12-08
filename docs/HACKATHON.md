@@ -13,6 +13,8 @@ Phoenix settles in USDC, and its collateral registry lists six crypto assets and
 5. `paper/vigil-paper.pdf`: the derivation of the weight and the backtest, with its caveats.
 6. `docs/dx-journal.md`: what got in the way.
 
+The program is [`BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY`](https://solscan.io/account/BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY) on Solana mainnet. The README's address table gives every other account of the launch: the pool, its vault, the calendar, the listing, the margin account and its two Phoenix trader accounts.
+
 ## What was built
 
 | Part | Where |

@@ -26,13 +26,20 @@ escrowed.
 |---|---|
 | Cluster | mainnet-beta |
 | Program | `BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY` |
+| Program-data account | `5Um6H6TAfGPHKEDfZEWXp61Wsvt6xLUES2w38TRUzjTz`; upgrade authority: the wallet below (read again 8 Dec, slot 479,029,727) [E] |
+| Deploy transaction | `4fAngP3KaAZ1zh8qgKXpsC11eqQJ3197zmxRVyT1qAFukqE9yqZnxPY27H5fxABRHbjGqsmePqrtstScGkZRFa2x` (`deploy-4fAngP3K…`) |
 | Deployed | 4 Dec 2026, 13:50 UTC, slot 477,396,866; the program-data account still reports that slot as its last deploy (read 7 Dec, slot 478,627,918) [E] |
 | Binary | 713,016 bytes, SHA-256 `82aa7a9d89fbebbd573eaacbfb80e07ab8fa42729a1c3f65b6badc4f9de98e13`, equal to the local build. The receipts written by the operator tool (24 of the 34) record a second hash of the same binary, `fb46a57ed02a9c94be8622469533bd9d87e7b71649ece4b2fd289f12bfb78ae3`, taken with its trailing zero bytes removed and checked against the chain before each simulation; the deploy receipt gives both (`binary.sha256OnChain`, `binary.sha256TrailingZerosRemoved`) [E] |
 | Admin, lender, borrower and liquidator | one wallet, `XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM` (section 6 says what that limits) |
 | Pool | `BHLVYCjtUQ1JttnLtztv2oX5t9i1HifzfnHSuD5xsxsd`, guarded (allowlist) |
+| Pool USDC vault | `CCk57j8qd4Pwx88p6XMLpD4qSDjyGsR7DwyPhC9veWAW` |
+| Market calendar | `4MznYgGcjTrLCy1NCwUw9x4wNdeoaUMXneJ4YU4gyeoB` |
+| TSLAx listing | `2WRQnEWMoyhq5WoamPEezrVngk6brD8fWC2CyDyWnSXw` |
 | Margin account | `9Xu3BZn4i5NJ8iujShpUctrVGNcwS4pteWsKXMpNmGjH` |
 | Phoenix trader accounts | trading `DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH`, hedge `8jyybo8g6tpW7d7KYwGCyxWFHuSsPc9rsfjGd3R3kr2f`, both owned by program addresses |
 | Collateral | TSLAx, mint `XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB`, hedged on Phoenix's TSLA perp |
+| Phoenix's program | `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih` |
+| Lookup table | `Ai4j6EfF5EDHQmHhtVahBqhwho2Y67NZjDnmZYRBmQrt`, created 4 Dec (`lookup-table-8f4MYFFq…`), closed at the exit of 7 Dec |
 
 Caps set by the program for this launch [E, `set-lending-5MvQeQmd…`, `list-asset-2ewuHbxK…`]:
 12 USDC lent in all, 5.5 USDC of debt in all and per account, 50% utilisation, 0.03 TSLAx escrowed,
