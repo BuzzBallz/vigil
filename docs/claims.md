@@ -1,6 +1,6 @@
 # Claims ledger
 
-Every claim the README, the pitch and the technical video make, with what backs it. A claim with no row here is not made. Sources: `docs/launch-facts.md` (**LF**, with its section), the receipts in `docs/receipts/`, the paper, and the tests. Status: **mainnet** (receipt), **local chain** (LiteSVM against mainnet's Phoenix binaries), **simulated** (nothing signed), **measured** (read-only data), **stated** (a design decision or a reading, not a result).
+Every claim the README and the two submission videos make, with what backs it. A claim with no row here is not made. Sources: `docs/launch-facts.md` (**LF**, with its section), the receipts in `docs/receipts/`, the paper, and the tests. Status: **mainnet** (receipt), **local chain** (LiteSVM against mainnet's Phoenix binaries), **simulated** (nothing signed), **measured** (read-only data), **stated** (a design decision or a reading, not a result).
 
 | # | Claim | Evidence | Status |
 |---|---|---|---|
@@ -31,6 +31,12 @@ Every claim the README, the pitch and the technical video make, with what backs 
 | 25 | The weight comes from five terms (the move while nothing can be done, the cost of the exit, the basis, the liquidation bonus, a model margin), and the margin is policy, not a measurement; on the token path the exit cost and the bonus enter as max(T, λ + 50 bps) | `paper/vigil-paper.pdf`, `docs/risk-calibration.md` | stated |
 | 26 | The liquidator bot's profit line is an estimate: it sold nothing, and its fee uses a SOL price set by hand | LF 6.7 | stated |
 | 27 | After the exit, a browser wallet signed eighteen transactions through the app, run locally against mainnet, in three sessions. On 7 Dec: a lend and a redeem of 1 USDC; then a lend, a deposit of 0.005 TSLAx, a borrow of 0.4 USDC into the trading account, a buy and a reduce-only sell of 0.001 TSLA on the Phoenix perp, a repay from the wallet, a withdrawal from the trading account and a redeem. On 8 Dec, on the rebuilt Borrow page: a lend, a deposit, a borrow, a buy and a reduce-only sell of the same sizes, a repay from the trading account, a repay of the rest from the wallet and a redeem | `docs/receipts/app-session-20261207/`, `docs/receipts/app-session-20261207-full-flow/`, `docs/receipts/app-session-20261208/`; LF 9 | mainnet |
+| 28 | The hedge is one transaction of 318 bytes through the account's address lookup table (1,243 without it): the program opens the short and adds its margin to the borrower's debt. It used 405,415 compute units, and its release 420,202 | `rebalance-hedge-nrLqsmF5…`, `rebalance-hedge-3BsRvoXL…`; LF 3, 4 | mainnet |
+| 29 | Each transaction the operator tool sent cost 5,000 lamports with no priority fee, and the 13 transactions of the exit cost 65,000 lamports in all; the browser wallet's transactions cost 80,000 to 155,000 lamports with the priority fee it added | LF 3, 4, 9 | mainnet |
+| 30 | In the published table a TSLAx position under $10,000 backs new borrowing for 86.02% of its value on a weekday, 77.88% over a weekend and 46.08% across an earnings release | `risk/out/risk-params.json` (TSLAx, tier 0, initial level) | measured |
+| 31 | In the backtest the hedge cuts forced sales before a closed period from 1,158 to 78 and costs a borrower who stays at the limit 6.91% of the loan a year; session-aware weights without the hedge lose 0.130% of loans a year | `paper/vigil-paper.pdf`, `paper/generated/numbers.tex` | measured |
+| 32 | Any wallet can send `rebalance_hedge`, and the hedge sits in a second Phoenix account, separate from the one the borrower trades | `docs/hedge.md`; `tests/g0_local.rs` (`only_the_owner_borrows_and_sets_the_floor_and_anyone_rebalances`) | local chain |
+| 33 | The order ticket reads a market's leverage tiers from Phoenix's on-chain accounts, shows the leverage of each position and of the account, and blocks an order whose initial margin would exceed the account's equity. No order sized with it has been signed | `app/lib/leverage.ts`; `app/test/leverage.test.ts` (TSLA's tiers as read from mainnet on 6 Dec) | stated |
 
 ## Claims this project does not make
 

@@ -105,20 +105,24 @@ owner: by hand for all but the liquidation, which the bot signed and sent.
 
 - **The weekend gap.** The hedge was opened on Fri 4 Dec at 16:05 with the TSLA perp marked at
   412.03 (reading of 16:10). Over the weekend the mark stayed between 409 and 415, and it was
-  still 410.77 on Mon 7 Dec at 01:45. When the cash session opened it was near 371, and the program
-  priced TSLAx at 360.57 at 14:37: 12.5% under Friday's mark.
+  still 410.77 on Mon 7 Dec at 01:45. On Mon 7 Dec at 14:37 the program
+  priced TSLAx at 360.57 (the liquidation's price): 12.5% under Friday's mark. The two are not the same
+  price: Friday's is the perp's mark, Monday's is the index the program reads. No file here records the
+  mark at the open of the cash session.
 - **What the hedge did.** 0.565799 of margin on Friday, 1.279487 back on Monday: **+0.713688**.
   Over the same days the collateral (0.02619886 TSLAx) lost about 1.35 of value, so the hedge
   covered about half of the fall, which is what a 50% floor asks for [I: the collateral is valued
   at the liquidation's price, five minutes after the release].
 - **The lender.** 12 in, 12.002261 out after 3 days and 11 minutes; 0.000251 of interest (10%)
-  went to the reserve, and 0.000253 is what the pool's vault holds today.
+  went to the reserve, and 0.000253 is what the pool's vault held after the exit (0.000257 at the reading of 8 Dec in
+  section 8, after the app sessions).
 - **The liquidation.** Repay 1.2 of a cap of 1.243284, seize tokens worth 1.219679: bonus 1.64%.
   One transaction, 288,477 compute units, sent by the bot in `keeper/liquidator/`.
 - **Sell to repay.** One transaction of 649 bytes: 0.361062 obtained for 0.001 TSLAx (361.06 a
   share), 0.359073 to the debt, 0.001989 to the owner. The route Jupiter returned was one pool it
   labels `Hadron`.
-- **Costs.** 5,000 lamports a transaction, no priority fee. The hedge transactions use 405,415
+- **Costs.** 5,000 lamports for each transaction the operator tool sent, no priority fee (the deploy
+  paid 10,030 and each of the two Phoenix registrations 10,000; the app sessions' fees are in section 9). The hedge transactions use 405,415
   and 420,202 compute units of Solana's 1,400,000.
 - **The owner's result over the launch.** In USDC: 13.794819 before lending, 14.868154 at the end
   (+1.073335: the hedge's 0.713688, the 0.361062 sale, the lender's interest, less the borrower's
@@ -326,4 +330,8 @@ fact.
   on the debt. The allowlist entry's rent (1,021,080 lamports) was locked by the allow and came back
   at the revoke.
 - **Found on the day.** The amount fields refuse a comma as the decimal separator ("0,005"), and the
-  position line shows the entry, the mark, the notional and the PnL but no leverage.
+  position line shows the entry, the mark, the notional and the PnL but no leverage. Both were fixed
+  later that day (commits `e3a42a8`, `52b858d`, `b091be7`): the fields accept a comma, each position
+  and the account show their leverage, and the ticket can size an order by leverage from Phoenix's
+  on-chain tiers. No transaction has been signed through the app since, so none of it is in a
+  receipt.
