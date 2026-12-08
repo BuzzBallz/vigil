@@ -96,6 +96,8 @@ pub struct MainnetWorld {
     pub perp_index: u32,
     pub orderbook: Pubkey,
     pub spline: Pubkey,
+    /// SHA-256 (trailing zeros removed) of the Vigil binary this world runs.
+    pub vigil_hash: [u8; 32],
     /// What the world's construction changed or chose, for the report.
     pub notes: Vec<String>,
 }
@@ -176,7 +178,19 @@ impl MainnetWorld {
                     .unwrap_or_else(|e| panic!("load the pinned {file}: {e:?}"));
             }
         }
-        let vigil = std::fs::read(vigil_so_path()).expect("target/deploy/vigil.so");
+        // Vigil: the bytes mainnet runs when the snapshot holds them (one taken
+        // after the deploy has the ProgramData account), the local build
+        // otherwise. A build on another machine is not byte-identical to
+        // mainnet's (the ELF embeds a path of the build machine), so a
+        // post-deploy world does not depend on `target/deploy/vigil.so`.
+        let vigil = match snap
+            .accounts
+            .get(&vigil_ix::program_data_address(&vigil::ID))
+        {
+            Some(account) => account.data[vigil_ix::PROGRAM_DATA_METADATA_LEN..].to_vec(),
+            None => std::fs::read(vigil_so_path()).expect("target/deploy/vigil.so"),
+        };
+        let vigil_hash = vigil_cli::chain::binary_hash(&vigil);
         svm.add_program(vigil::ID, &vigil).expect("load Vigil");
 
         // Accounts, then the sysvars (the Clock last).
@@ -211,6 +225,7 @@ impl MainnetWorld {
             perp_index,
             orderbook,
             spline,
+            vigil_hash,
             notes,
         };
         world.set_vigil_upgrade_authority(&owner);
@@ -320,7 +335,7 @@ impl MainnetWorld {
             cluster: Some(ClusterId::Localnet {
                 genesis_hash: snapshot_genesis(),
             }),
-            program_sha256: Some(super::vigil_hash()),
+            program_sha256: Some(self.vigil_hash),
             signer: Some(*signer),
             keypair_path: None,
             max_usdc: Some(max_usdc),

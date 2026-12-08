@@ -163,12 +163,13 @@ impl Monday {
         let owner = w.owner;
         let mut notes = Vec::new();
 
-        // The program mainnet runs is the binary the tool verifies.
+        // The program this world runs is the one mainnet runs, and it is the
+        // binary the tool verifies.
         let program_data = w.account_data(&vigil_ix::program_data_address(&vigil::ID));
         assert_eq!(
             vigil_cli::chain::binary_hash(&program_data[vigil_ix::PROGRAM_DATA_METADATA_LEN..]),
-            support::vigil_hash(),
-            "mainnet's Vigil is target/deploy/vigil.so"
+            w.vigil_hash,
+            "the world runs mainnet's Vigil"
         );
 
         // 1. Monday 14:35 UTC; the slot moves with the time.
@@ -998,6 +999,22 @@ impl Drop for Monday {
     }
 }
 
+/// The local build is the binary mainnet runs. This holds on the machine that
+/// built the deployed binary and nowhere else: the ELF embeds a path of the
+/// build machine, so another machine builds a program with the same source
+/// and another hash. Run it there after any change under `programs/`:
+/// `cargo test -p vigil-cli --test mainnet_monday -- --ignored the_local_build`.
+#[test]
+#[ignore = "holds only on the machine that built the deployed binary"]
+fn the_local_build_is_the_binary_mainnet_runs() {
+    let w = MainnetWorld::load_named(MONDAY_SNAPSHOT);
+    assert_eq!(
+        support::vigil_hash(),
+        w.vigil_hash,
+        "target/deploy/vigil.so is mainnet's Vigil"
+    );
+}
+
 /// The two committed calibrations for Monday derive from the published one
 /// exactly: v3 changes TSLAx's weight table and nothing else, v4 changes
 /// nothing but the version. Both hashes are the canonical ones (the loader
@@ -1763,7 +1780,7 @@ impl Monday {
     /// of `tools/vigil-cli/.env` (which nothing here reads).
     fn binary(&mut self, args: &[&str]) -> ChildRun {
         let file = self.receipts.join("rehearsal-config");
-        let hash = vigil_cli::config::encode_hex(&support::vigil_hash());
+        let hash = vigil_cli::config::encode_hex(&self.w.vigil_hash);
         let genesis = support::mainnet::snapshot_genesis();
         let usdc_mint = self.net().usdc_mint;
         let owner = self.owner;
