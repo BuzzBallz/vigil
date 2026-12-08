@@ -22,10 +22,17 @@ import {
 } from "../../lib/borrow-actions.ts";
 import type { CashAction } from "../../lib/borrow-actions.ts";
 import { deskGates } from "../../lib/desk-gates.ts";
-import { accountStrip, collateralRows, perpRows, tokenWeights } from "../../lib/desk-view.ts";
+import {
+  accountEquity,
+  accountStrip,
+  collateralRows,
+  perpRows,
+  tokenWeights,
+} from "../../lib/desk-view.ts";
 import { fetchDeskAccount, fetchDeskLive, fetchMarkets, listedMarket } from "../../lib/desk.ts";
 import type { DeskLive, ListedMarket } from "../../lib/desk.ts";
 import { formatUsd, shortAddress } from "../../lib/format.ts";
+import { marketMaxLeverage } from "../../lib/leverage.ts";
 import { prepareSale } from "../../lib/sell-to-repay.ts";
 import { fetchPerpMarket } from "../../lib/trade.ts";
 import { useLive } from "../use-live.ts";
@@ -146,6 +153,14 @@ export function RealDesk({
   const strip = desk === null ? null : accountStrip(desk);
   const collateral = desk === null ? [] : collateralRows(desk);
   const margin = desk?.borrower.margin ?? null;
+  // Equity: Phoenix's own figure for the trading account when its margin view was read.
+  const equity = {
+    trading:
+      mine?.trade == null
+        ? null
+        : accountEquity(mine.trade.cash, perps, "trading", desk?.tradeMargin ?? null),
+    hedge: mine?.hedge == null ? null : accountEquity(mine.hedge.cash, perps, "hedge", null),
+  };
 
   const phase: StripPhase =
     owner === null
@@ -390,6 +405,12 @@ export function RealDesk({
           }
           updating={updating}
           perps={perps}
+          equity={equity}
+          marketMax={
+            marketIndex === null
+              ? null
+              : marketMaxLeverage(markets?.[marketIndex]?.leverageTiers ?? null)
+          }
           collateral={collateral}
           nextSession={strip?.nextSession ?? state?.nextSession ?? null}
           emptyPerps={emptyPerps}

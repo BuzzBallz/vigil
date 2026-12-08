@@ -44,11 +44,13 @@ import {
   viewHealthInstruction,
   viewHealthUnits,
 } from "@vigil/client";
-import type { HealthView, PerpMarket, Session } from "@vigil/client";
+import type { HealthView, Session } from "@vigil/client";
 import { address } from "@solana/kit";
 
 import { assembleBorrower, fetchAssets, fetchPool, rpc } from "./chain.ts";
 import type { BorrowerState } from "./chain.ts";
+import { decodeLeverageTiers } from "./leverage.ts";
+import type { DeskMarket } from "./leverage.ts";
 import {
   decodeTrader,
   decodeViewMargin,
@@ -279,8 +281,8 @@ export async function fetchDeskAccount(
   };
 }
 
-/** A perp market by its index in Phoenix's map. Null: the slot is not a live perp. */
-export type Markets = Readonly<Record<number, PerpMarket | null>>;
+/** A perp market by its index in Phoenix's map, with its leverage tiers. Null: not a live perp. */
+export type Markets = Readonly<Record<number, DeskMarket | null>>;
 
 const headers = new Map<string, Promise<Uint8Array>>();
 
@@ -320,7 +322,7 @@ export async function fetchMarkets(
       unique.map((index) => mapSlice(perpAssetMap, perpEntryOffset(index), PERP_MAP_ENTRY_LEN)),
     ),
   ]);
-  const markets: Record<number, PerpMarket | null> = {};
+  const markets: Record<number, DeskMarket | null> = {};
   for (const [position, index] of unique.entries()) {
     const entry = entries[position];
     markets[index] = entry === undefined ? null : marketOf(head, entry, index);
@@ -329,12 +331,12 @@ export async function fetchMarkets(
 }
 
 /** Null rather than a guess: a slot that is not a live perp, or not the asset the index names. */
-export function marketOf(header: Uint8Array, entry: Uint8Array, index: number): PerpMarket | null {
+export function marketOf(header: Uint8Array, entry: Uint8Array, index: number): DeskMarket | null {
   if (entry.length !== PERP_MAP_ENTRY_LEN || perpEntryAssetId(entry) !== index) {
     return null;
   }
   try {
-    return decodePerpMarket(header, entry);
+    return { ...decodePerpMarket(header, entry), leverageTiers: decodeLeverageTiers(entry) };
   } catch (error: unknown) {
     if (error instanceof RangeError) {
       return null;

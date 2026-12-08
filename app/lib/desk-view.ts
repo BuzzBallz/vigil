@@ -5,14 +5,15 @@
  */
 
 import { creditForRows } from "@vigil/client";
-import type { Asset, HealthView, PerpMarket, RowName, Session, SessionState } from "@vigil/client";
+import type { Asset, HealthView, RowName, Session, SessionState } from "@vigil/client";
 
 import type { ClockAsset } from "./clock.ts";
 import type { DemoBook } from "./demo.ts";
 import { demoAccount } from "./demo.ts";
 import type { DeskAccount, DeskLive, Markets } from "./desk.ts";
+import type { DeskMarket, Exposure } from "./leverage.ts";
 import { valuePosition } from "./phoenix-trader.ts";
-import type { PerpPosition, PositionValue } from "./phoenix-trader.ts";
+import type { PerpPosition, PositionValue, TraderMargin } from "./phoenix-trader.ts";
 import { tokenOf } from "./tokens.ts";
 import { lowestWeight, weightLines } from "./weight-rows.ts";
 
@@ -22,7 +23,7 @@ export interface PerpRow {
   readonly account: "trading" | "hedge";
   readonly assetId: number;
   /** Null: the market could not be read, so the row carries its size in lots and no price. */
-  readonly market: PerpMarket | null;
+  readonly market: DeskMarket | null;
   readonly baseLots: bigint;
   readonly value: PositionValue | null;
 }
@@ -218,6 +219,38 @@ export function demoDesk(
       markets,
     ),
   };
+}
+
+/** The rows of one account that carry a mark, as leverage counts them. */
+export function exposures(rows: readonly PerpRow[], account: PerpRow["account"]): Exposure[] {
+  return rows.flatMap((row) =>
+    row.account !== account || row.market === null
+      ? []
+      : [
+          {
+            assetId: row.assetId,
+            lots: row.baseLots,
+            perLot: row.market.markTicks * row.market.tickSize,
+            tiers: row.market.leverageTiers,
+          },
+        ],
+  );
+}
+
+/**
+ * What backs an account's positions, in micro-USD: its cash plus the unrealised PnL of its rows at
+ * the marks on screen. With Phoenix's margin view, Phoenix's `effectiveCollateral` is the figure,
+ * moved by how far the unrealised PnL went since Phoenix reported it (`unrealizedPnl`): the view is
+ * read with the account, the marks every few seconds.
+ */
+export function accountEquity(
+  cash: bigint,
+  rows: readonly PerpRow[],
+  account: PerpRow["account"],
+  margin: TraderMargin | null,
+): bigint {
+  const pnl = sum(rows.map((row) => (row.account === account ? (row.value?.pnl ?? 0n) : 0n)));
+  return margin === null ? cash + pnl : margin.effectiveCollateral - margin.unrealizedPnl + pnl;
 }
 
 /** The unrealised profit of the rows that could be valued, and whether some could not. */

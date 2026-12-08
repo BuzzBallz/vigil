@@ -10,9 +10,10 @@ import type { ClockSource } from "../../lib/clock.ts";
 import { applyDemo, startingBook } from "../../lib/demo.ts";
 import type { DemoAction } from "../../lib/demo.ts";
 import { demoGates } from "../../lib/desk-gates.ts";
-import { demoDesk, tokenWeights } from "../../lib/desk-view.ts";
+import { accountEquity, demoDesk, tokenWeights } from "../../lib/desk-view.ts";
 import { fetchMarkets } from "../../lib/desk.ts";
 import type { DeskListing } from "../../lib/desk.ts";
+import { marketMaxLeverage } from "../../lib/leverage.ts";
 import { useDemoBook } from "../demo/demo-book.tsx";
 import { useLive } from "../use-live.ts";
 import { useNow } from "../use-now.ts";
@@ -97,6 +98,9 @@ export function DemoDesk({
   const marketIndex = selected ?? listed[0]?.perpAssetIndex ?? null;
 
   const view = state === null ? null : demoDesk(book, source.assets, state, markets ?? {});
+  const perps = view?.perps ?? [];
+  // The fictional trading account: its cash plus the PnL of its positions at the live marks.
+  const tradingEquity = accountEquity(book.tradeCash, perps, "trading", null);
   const tokenOf = (mint: string): string =>
     source.assets.find((asset) => asset.mint === mint)?.token ?? "token";
 
@@ -227,7 +231,13 @@ export function DemoDesk({
           loadingPerps={false}
           loadingCollateral={false}
           updating={updating}
-          perps={view?.perps ?? []}
+          perps={perps}
+          equity={{ trading: tradingEquity, hedge: null }}
+          marketMax={
+            marketIndex === null
+              ? null
+              : marketMaxLeverage(markets?.[marketIndex]?.leverageTiers ?? null)
+          }
           collateral={view?.collateral ?? []}
           nextSession={state?.nextSession ?? null}
           emptyPerps={

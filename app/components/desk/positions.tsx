@@ -2,7 +2,7 @@ import { microUsdPerShare } from "@vigil/client";
 import type { Session } from "@vigil/client";
 import type { ReactNode } from "react";
 
-import { totalPnl } from "../../lib/desk-view.ts";
+import { exposures, totalPnl } from "../../lib/desk-view.ts";
 import type { CollateralRow, PerpRow } from "../../lib/desk-view.ts";
 import {
   formatBps,
@@ -12,6 +12,7 @@ import {
   formatUsdExact,
   formatUsdSigned,
 } from "../../lib/format.ts";
+import { accountLeverage, formatLeverage, leverageOf } from "../../lib/leverage.ts";
 import { formatLots } from "../../lib/phoenix-trader.ts";
 import { SESSION_COPY } from "../clock/session-copy.ts";
 
@@ -34,6 +35,8 @@ export function Positions({
   loadingCollateral,
   updating,
   perps,
+  equity,
+  marketMax,
   collateral,
   nextSession,
   emptyPerps,
@@ -47,6 +50,10 @@ export function Positions({
   /** The rows are being read again after a step: they stay, marked. */
   readonly updating: boolean;
   readonly perps: readonly PerpRow[];
+  /** Micro-USD backing each account's positions. Null: the account is not there, or not read. */
+  readonly equity: { readonly trading: bigint | null; readonly hedge: bigint | null };
+  /** The selected market's maximum leverage, shown while the trading account holds nothing. */
+  readonly marketMax: bigint | null;
   readonly collateral: readonly CollateralRow[];
   readonly nextSession: Session | null;
   /** What to do next, when a table has no row. */
@@ -58,16 +65,39 @@ export function Positions({
 }): ReactNode {
   const total = totalPnl(perps);
   const next = nextSession === null ? "Next" : SESSION_COPY[nextSession].name;
+  const trading =
+    equity.trading === null
+      ? null
+      : accountLeverage({ equity: equity.trading, positions: exposures(perps, "trading") });
+  const max = trading?.maxLeverage ?? marketMax;
   return (
     <>
       <div className="desk-head">
         <h2 className="t-title">Perp positions on Phoenix</h2>
-        {perps.length > 0 && (
+        {(trading !== null || perps.length > 0) && (
           <p className="desk-total">
-            <span className="muted">Unrealised{total.partial ? " (rows with a mark)" : ""}</span>{" "}
-            <strong className="figures" data-sign={sign(total.pnl)}>
-              {formatUsdSigned(total.pnl)}
-            </strong>
+            {trading !== null && equity.trading !== null && (
+              <span className="desk-total-part">
+                <span className="muted">Trading account leverage</span>{" "}
+                <strong className="figures desk-lev">
+                  {trading.leverage === null ? "no equity" : formatLeverage(trading.leverage)}
+                </strong>
+                <span className="muted">
+                  {max === null ? "" : ` of ${max.toString()}x max`}, equity{" "}
+                </span>
+                <span className="figures">{formatUsdExact(equity.trading)}</span>
+              </span>
+            )}
+            {perps.length > 0 && (
+              <span className="desk-total-part">
+                <span className="muted">
+                  Unrealised{total.partial ? " (rows with a mark)" : ""}
+                </span>{" "}
+                <strong className="figures" data-sign={sign(total.pnl)}>
+                  {formatUsdSigned(total.pnl)}
+                </strong>
+              </span>
+            )}
           </p>
         )}
       </div>
@@ -94,6 +124,13 @@ export function Positions({
               <th scope="col" className="num">
                 Notional
               </th>
+              <th
+                scope="col"
+                className="num"
+                title="Notional at the mark over the account's equity"
+              >
+                Leverage
+              </th>
               <th scope="col" className="num">
                 Unrealised PnL
               </th>
@@ -101,16 +138,19 @@ export function Positions({
           </thead>
           <tbody>
             {loadingPerps ? (
-              <SkeletonRows columns={8} />
+              <SkeletonRows columns={9} />
             ) : perps.length === 0 ? (
               <tr>
-                <td colSpan={8} className="desk-empty">
+                <td colSpan={9} className="desk-empty">
                   {emptyPerps}
                 </td>
               </tr>
             ) : (
               perps.map((row) => {
                 const { market, value } = row;
+                const backing = equity[row.account];
+                const leverage =
+                  value === null || backing === null ? null : leverageOf(value.notional, backing);
                 return (
                   <tr key={row.key}>
                     <th scope="row">
@@ -131,7 +171,7 @@ export function Positions({
                           )}
                     </td>
                     {value === null || market === null ? (
-                      <td colSpan={4} className="desk-unread">
+                      <td colSpan={5} className="desk-unread">
                         This market could not be read on Phoenix: no price is shown.
                       </td>
                     ) : (
@@ -143,6 +183,15 @@ export function Positions({
                           {formatUsd(microUsdPerShare(market, market.markTicks))}
                         </td>
                         <td className="num figures">{formatUsdExact(value.notional)}</td>
+                        <td className="num figures">
+                          <strong className="desk-lev">
+                            {backing === null
+                              ? "—"
+                              : leverage === null
+                                ? "no equity"
+                                : formatLeverage(leverage)}
+                          </strong>
+                        </td>
                         <td className="num figures" data-sign={sign(value.pnl)}>
                           {formatUsdSigned(value.pnl)}
                           {value.pnlBps !== null && (

@@ -2,23 +2,40 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { Address } from "@solana/kit";
-import type { HealthView, PerpMarket, SessionState } from "@vigil/client";
+import type { HealthView, SessionState } from "@vigil/client";
 
 import type { ClockAsset } from "../lib/clock.ts";
 import { applyDemo, startingBook } from "../lib/demo.ts";
 import type { DeskAccount } from "../lib/desk.ts";
-import { accountStrip, collateralRows, demoDesk, perpRows, totalPnl } from "../lib/desk-view.ts";
+import {
+  accountEquity,
+  accountStrip,
+  collateralRows,
+  demoDesk,
+  exposures,
+  perpRows,
+  totalPnl,
+} from "../lib/desk-view.ts";
+import type { DeskMarket } from "../lib/leverage.ts";
+import type { TraderMargin } from "../lib/phoenix-trader.ts";
 import { riskParams } from "../lib/risk-params.ts";
 import { toWeights } from "../lib/weights.ts";
 
 const TSLAX = "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB" as Address;
-const tsla: PerpMarket = {
+const tsla: DeskMarket = {
   symbol: "TSLA",
   markTicks: 41_639n,
   orderbook: "9ZKCwuQDRYkxoMhwk8aiKfYmUYfymdtnYhprf995JmD2" as Address,
   tickSize: 10n,
   baseLotDecimals: 3,
   afterHours: false,
+  // TSLA's first tier on mainnet, 6 Dec 2026 (test/leverage.test.ts reads it from the snapshot).
+  leverageTiers: [
+    { upperBoundLots: 13_602_112n, maxLeverage: 20n },
+    { upperBoundLots: 13_602_113n, maxLeverage: 1n },
+    { upperBoundLots: 13_602_114n, maxLeverage: 1n },
+    { upperBoundLots: 13_602_115n, maxLeverage: 1n },
+  ],
 };
 
 const view = (change: Partial<HealthView>): HealthView => ({
@@ -155,6 +172,36 @@ void describe("the positions table", () => {
 
   void it("shows nothing for accounts that do not exist", () => {
     assert.deepEqual(perpRows({ trade: null, hedge: null, markets: {} }), []);
+  });
+
+  void it("hands leverage the rows of one account that carry a mark", () => {
+    const rows = perpRows({ trade, hedge, markets: { 42: tsla, 7: null } });
+    assert.deepEqual(exposures(rows, "trading"), [
+      { assetId: 42, lots: 1n, perLot: 416_390n, tiers: tsla.leverageTiers },
+    ]);
+    assert.deepEqual(exposures(rows, "hedge"), [
+      { assetId: 42, lots: -14n, perLot: 416_390n, tiers: tsla.leverageTiers },
+    ]);
+  });
+
+  void it("takes Phoenix's effective collateral as the equity, moved with the PnL since", () => {
+    const rows = perpRows({ trade, hedge, markets: { 42: tsla } });
+    // Without the margin view: cash plus the PnL at the marks on screen.
+    assert.equal(accountEquity(trade.cash, rows, "trading", null), 3_998_838n + 46_500n);
+    assert.equal(accountEquity(hedge.cash, rows, "hedge", null), 563_782n - 69_300n);
+    const margin: TraderMargin = {
+      positionCount: 1,
+      liquidatable: false,
+      collateral: 3_998_838n,
+      effectiveCollateral: 4_040_000n,
+      withdrawable: 0n,
+      initialMargin: 0n,
+      maintenanceMargin: 0n,
+      unrealizedPnl: 40_000n,
+      unsettledFunding: 0n,
+    };
+    // Read at the same mark, it is Phoenix's figure; the mark moved by 6,500 micro-USD of PnL since.
+    assert.equal(accountEquity(trade.cash, rows, "trading", margin), 4_040_000n + 6_500n);
   });
 });
 

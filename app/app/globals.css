@@ -2748,6 +2748,16 @@ select,
   color: var(--fg);
 }
 
+.desk-total-part + .desk-total-part {
+  margin-left: var(--s4);
+}
+
+/* Leverage reads at a glance on a position row and in the ticket. */
+.desk-lev {
+  font-weight: 600;
+  color: var(--fg);
+}
+
 .desk-foot {
   margin-top: var(--s2);
 }
