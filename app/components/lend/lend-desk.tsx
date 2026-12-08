@@ -1,15 +1,10 @@
 "use client";
 
-import {
-  atomsForRedeem,
-  lendInstruction,
-  parseUsdc,
-  redeemInstruction,
-  sharesForLend,
-} from "@vigil/client";
+import { atomsForRedeem, lendInstruction, redeemInstruction, sharesForLend } from "@vigil/client";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
+import { amountProblem, decimalText, readAmount } from "../../lib/amount.ts";
 import { formatBps, formatTimeOfDay, formatUsdExact, formatUsdc } from "../../lib/format.ts";
 import { fetchLendDesk, lendGates } from "../../lib/lend-desk.ts";
 import type { PoolFigures } from "../../lib/lend-desk.ts";
@@ -84,12 +79,12 @@ export function LendDesk({
           : null;
   const waiting = activity.busy ? "A step is on its way: one at a time." : null;
 
-  const atoms = parseUsdc(amount);
+  const atoms = readAmount(amount, 6);
   const shareCount = /^\d+$/.test(shares) ? BigInt(shares) : null;
   const lendReason =
     blocked ??
     gates?.lend ??
-    (amount !== "" && atoms === null ? "An amount in USDC has at most 6 decimals." : null) ??
+    amountProblem(amount, "USDC", 6) ??
     (lender?.walletUsdc != null && atoms !== null && atoms > lender.walletUsdc
       ? `Your wallet holds ${formatUsdExact(lender.walletUsdc)}.`
       : null) ??
@@ -258,7 +253,7 @@ export function LendDesk({
                   }
                   void activity
                     .send(
-                      { step: "Lend", detail: `${amount} USDC` },
+                      { step: "Lend", detail: `${decimalText(amount) ?? amount} USDC` },
                       connection,
                       lender.accounts.lender,
                       () =>

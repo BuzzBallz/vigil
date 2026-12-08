@@ -1,10 +1,11 @@
 "use client";
 
-import { limitTicks, microUsdPerShare, parseTokenAmount, parseUsdc } from "@vigil/client";
+import { limitTicks, microUsdPerShare, parseTokenAmount } from "@vigil/client";
 import type { PerpMarket } from "@vigil/client";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
+import { MIXED_SEPARATORS, amountProblem, decimalText, readAmount } from "../../lib/amount.ts";
 import { TOLERANCE_BPS } from "../../lib/borrow-actions.ts";
 import type { CashAction, OrderRequest } from "../../lib/borrow-actions.ts";
 import type { TicketReasons } from "../../lib/desk-gates.ts";
@@ -119,15 +120,12 @@ export function Ticket({
 
   // Deposit
   const collateral = collaterals.find((candidate) => candidate.mint === mint) ?? collaterals[0];
-  const depositRaw =
-    collateral === undefined ? null : parseTokenAmount(deposit, collateral.decimals);
+  const depositRaw = collateral === undefined ? null : readAmount(deposit, collateral.decimals);
   const depositReason = first(
     blocked,
     reasons.deposit,
     collateral === undefined ? "No collateral asset is listed on chain." : null,
-    deposit !== "" && depositRaw === null && collateral !== undefined
-      ? `An amount in ${collateral.unit} has at most ${String(collateral.decimals)} decimals.`
-      : null,
+    collateral === undefined ? null : amountProblem(deposit, collateral.unit, collateral.decimals),
     collateral !== undefined && collateral.wallet !== null && (depositRaw ?? 0n) > collateral.wallet
       ? `Your wallet holds ${formatTokens(collateral.wallet, collateral.decimals)} ${collateral.unit}.`
       : null,
@@ -143,13 +141,13 @@ export function Ticket({
         : repayFrom === "wallet"
           ? "repayWallet"
           : "repayTrade";
-  const cashRaw = parseUsdc(cash);
+  const cashRaw = readAmount(cash, 6);
   const over = (limit: bigint | null, text: (limit: bigint) => string): string | null =>
     limit !== null && cashRaw !== null && cashRaw > limit ? text(limit) : null;
   const cashReason = first(
     blocked,
     reasons[cashAction],
-    cash !== "" && cashRaw === null ? "An amount in USDC has at most 6 decimals." : null,
+    amountProblem(cash, "USDC", 6),
     cashAction === "borrow"
       ? over(figures.available, (limit) => `${formatUsdExact(limit)} is left to borrow now.`)
       : null,
@@ -187,7 +185,11 @@ export function Ticket({
   // Trade
   const chosen = markets.find((candidate) => candidate.index === marketIndex) ?? markets[0];
   const market = chosen?.market ?? null;
-  const lots = market === null ? null : parseTokenAmount(size, market.baseLotDecimals);
+  const sizePlain = decimalText(size);
+  const lots =
+    market === null || sizePlain === null
+      ? null
+      : parseTokenAmount(sizePlain, market.baseLotDecimals);
   const limit = market === null ? null : limitTicks(market.markTicks, side, TOLERANCE_BPS);
   const held = chosen?.baseLots ?? 0n;
   const reduces = held !== 0n && held > 0n !== (side === "buy");
@@ -196,6 +198,7 @@ export function Ticket({
     reasons.trade,
     chosen === undefined ? "No listed collateral has a Phoenix market." : null,
     chosen?.market === null ? "This market could not be read on Phoenix." : null,
+    sizePlain === null ? MIXED_SEPARATORS : null,
     size !== "" && lots === null && market !== null
       ? `The size has at most ${String(market.baseLotDecimals)} decimals.`
       : null,
@@ -208,11 +211,12 @@ export function Ticket({
   // Sell to repay
   const sellable = collaterals.filter((candidate) => (candidate.held ?? 0n) > 0n);
   const selling = sellable.find((candidate) => candidate.mint === sellMint) ?? sellable[0];
-  const sellRaw = selling === undefined ? null : parseTokenAmount(sell, selling.decimals);
+  const sellRaw = selling === undefined ? null : readAmount(sell, selling.decimals);
   const sellReason = first(
     blocked,
     reasons.sell,
     selling === undefined ? "No collateral is deposited." : null,
+    selling === undefined ? null : amountProblem(sell, selling.unit, selling.decimals),
     selling?.held != null && (sellRaw ?? 0n) > selling.held
       ? `${formatTokens(selling.held, selling.decimals)} ${selling.unit} is deposited.`
       : null,
@@ -287,9 +291,11 @@ export function Ticket({
               onSubmit={(event) => {
                 event.preventDefault();
                 if (collateral === undefined || off(depositReason, depositRaw)) return;
-                void actions.deposit(collateral.mint, deposit).then((done) => {
-                  if (done) setDeposit("");
-                });
+                void actions
+                  .deposit(collateral.mint, decimalText(deposit) ?? deposit)
+                  .then((done) => {
+                    if (done) setDeposit("");
+                  });
               }}
             >
               <p className="desk-lead">
@@ -361,7 +367,7 @@ export function Ticket({
               onSubmit={(event) => {
                 event.preventDefault();
                 if (off(cashReason, cashRaw)) return;
-                void actions.cash(cashAction, cash).then((done) => {
+                void actions.cash(cashAction, decimalText(cash) ?? cash).then((done) => {
                   if (done) setCash("");
                 });
               }}
@@ -430,10 +436,12 @@ export function Ticket({
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                if (chosen === undefined || off(tradeReason, lots)) return;
-                void actions.order(chosen.index, { side, size, reduceOnly }).then((done) => {
-                  if (done) setSize("");
-                });
+                if (chosen === undefined || sizePlain === null || off(tradeReason, lots)) return;
+                void actions
+                  .order(chosen.index, { side, size: sizePlain, reduceOnly })
+                  .then((done) => {
+                    if (done) setSize("");
+                  });
               }}
             >
               <Segments
@@ -555,7 +563,7 @@ export function Ticket({
               onSubmit={(event) => {
                 event.preventDefault();
                 if (selling === undefined || off(sellReason, sellRaw)) return;
-                void actions.sell(selling.mint, sell).then((done) => {
+                void actions.sell(selling.mint, decimalText(sell) ?? sell).then((done) => {
                   if (done) setSell("");
                 });
               }}

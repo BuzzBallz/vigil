@@ -4,9 +4,10 @@
  * here builds, signs or sends a transaction. Credit uses the real weights.
  */
 
-import { creditForRows, parseTokenAmount, parseUsdc } from "@vigil/client";
+import { creditForRows } from "@vigil/client";
 import type { RowName, Session, SessionState } from "@vigil/client";
 
+import { readAmount } from "./amount.ts";
 import type { AccountClock } from "./chain.ts";
 import type { ClockAsset } from "./clock.ts";
 import { formatUsd } from "./format.ts";
@@ -132,7 +133,7 @@ const carried = (book: DemoBook): bigint =>
  */
 function fillOrder(book: DemoBook, order: DemoOrder): DemoResult {
   const { market } = order;
-  const lots = parseTokenAmount(order.size, market.baseLotDecimals);
+  const lots = readAmount(order.size, market.baseLotDecimals);
   if (lots === null || lots === 0n) {
     return refuse(`The size has at most ${String(market.baseLotDecimals)} decimals.`);
   }
@@ -197,7 +198,7 @@ export function applyDemo(
   state: SessionState | null,
 ): DemoResult {
   if (action.kind === "order") return fillOrder(book, action);
-  const amount = parseUsdc(action.amount);
+  const amount = readAmount(action.amount, 6);
   if (amount === null || amount === 0n) return refuse("Type an amount above zero.");
   const done = (verb: string, change: Partial<DemoBook>): DemoResult => ({
     ok: true,
