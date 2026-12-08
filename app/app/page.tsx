@@ -11,14 +11,14 @@ import { loadLaunch } from "../lib/launch-figures.ts";
 export const dynamic = "force-dynamic";
 
 const SENTENCE =
-  "Borrow USDC against tokenized stocks. Your limit follows the market's clock, and the program hedges before the close.";
+  "Borrow USDC against tokenized stocks. Your limit follows the market's clock. When a lower limit would leave you short, the program hedges your collateral instead of selling it.";
 
 export const metadata: Metadata = { title: "Vigil", description: SENTENCE };
 
 const STEPS = [
   "Deposit a stock token.",
   "Borrow USDC.",
-  "The limit moves with the session. A hedge comes before the dark.",
+  "The limit moves with the session. When a lower limit would leave you short, the program hedges instead of selling.",
 ] as const;
 
 const LIMITS = [
@@ -93,7 +93,7 @@ export default async function Landing(): Promise<ReactNode> {
         <p className="muted">
           A guarded launch ran from 4 to 7 December, with tiny sizes: 12 USDC lent, 4 borrowed
           against TSLAx. The program opened a short on the TSLA perp on Friday and closed it on
-          Monday, after TSLA opened about 10% lower: the short returned 0.713688 USDC more than the
+          Monday, after TSLA had fallen since Friday: the short returned 0.713688 USDC more than the
           margin it took. One wallet played every role. The pool is empty now.
         </p>
         <LaunchPanel launch={launch} />
