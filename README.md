@@ -62,7 +62,7 @@ cargo test --workspace     # program and tools, needs the Solana toolchain
 pnpm --filter @vigil/app dev
 ```
 
-The app reads mainnet through its own `/api/rpc`, which relays to the server's `RPC_URL` (the public endpoint when unset). Set `NEXT_PUBLIC_DEMO_DATA=1` to run it with fictional data, labelled on screen. A hosted demo with fictional data: https://vigil-demo-six.vercel.app
+The app reads mainnet through its own `/api/rpc`, which relays to the server's `RPC_URL` (the public endpoint when unset). Set `NEXT_PUBLIC_DEMO_DATA=1` to run it with fictional data, labelled on screen. The hosted site, https://vigil-demo-six.vercel.app, reads mainnet: it shows an empty protocol and the launch figures.
 
 ## Layout
 
