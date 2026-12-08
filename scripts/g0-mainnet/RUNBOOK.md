@@ -1,4 +1,7 @@
-# Gate G0, mainnet half: registering the two Phoenix trader accounts
+# G0, mainnet half: registering the two Phoenix trader accounts
+
+G0 was the project's first check: that a program-derived address can own and fund a Phoenix trader
+account. Its local half is `docs/g0-local.md`; this folder is its mainnet half.
 
 This runbook is for the person who signs. Follow it in order. Every command is in its own block.
 
@@ -128,7 +131,7 @@ Rules for this file and for the seed phrase:
 
 - They never go into the repository, into `.env`, into a chat, a ticket, a screenshot or a prompt.
   `.env` holds the **path** of the file, never its content.
-- No agent reads the file. The only program that reads it is `pnpm run register --send`, on your
+- Nothing else reads the file. The only program that reads it is `pnpm run register --send`, on your
   machine, when you run it.
 - Keep the file where it is. If you lose it, the seed phrase restores it with `solana-keygen recover`.
 
@@ -371,7 +374,7 @@ trade authority                   : REGISTERED, signature <SIGNATURE 1>, slot <S
 hedge authority                   : REGISTERED, signature <SIGNATURE 2>, slot <SLOT 2>
 ```
 
-and exit code 0. That answers both questions of the gate with yes.
+and exit code 0. That answers both questions of the check with yes.
 
 Two receipts are written, one per account, under `docs/receipts/` at the repository root:
 `g0-mainnet-trade-<first 16 characters of the signature>.json` and `g0-mainnet-hedge-....json`. Each
@@ -428,19 +431,19 @@ When a step fails the output says at which stage: `build`, `validate`, `assemble
 ### The first registration is refused (`trade authority : FAILED at stage "send"`, HTTP 4xx)
 
 Phoenix's API did not accept the transaction for a PDA authority. The output shows the HTTP status and
-the body of Phoenix's answer: that body is the result of the gate. Keep the whole output.
+the body of Phoenix's answer: that body is the result of the check. Keep the whole output.
 
 - Nothing was spent if the transaction never reached the chain. `status` shows the account `ABSENT`,
   and the wallet balance is unchanged.
 - Do not retry in a loop, and do not edit the tool to make it pass.
 - What to do next is a design decision, not something this runbook settles [D pending]: record the
-  refusal in the spec under gate G0, and either ask Phoenix for an onboarding path for program-owned
+  refusal, and either ask Phoenix for an onboarding path for program-owned
   authorities, or fall back to the design that does not need this API for the second account.
 
 ### The first succeeds and the second is refused (`hedge authority : FAILED at stage "send"`)
 
 The trade account exists and its receipt is written. Phoenix did not accept a second authority from
-the same fee payer. This is the other half of the gate, answered with no.
+the same fee payer. This is the other half of the check, answered with no.
 
 - The first account is fine and stays usable. 0.0279 SOL was spent, not 0.0558.
 - One experiment tells "one activation per fee payer" from "one per user or per connection": pay for
@@ -453,7 +456,7 @@ the same fee payer. This is the other half of the gate, answered with no.
 pnpm run register --send --fee-payer "<SECOND_WALLET_PUBLIC_KEY>"
 ```
 
-- Whatever the outcome, record it under gate G0 before changing the design.
+- Whatever the outcome, record it before changing the design.
 
 ### Rate limit (HTTP 429)
 
@@ -540,6 +543,6 @@ Save that JSON by hand under `docs/receipts/` with the name the tool would have 
   `link_phoenix`, by the program.
 - The accounts cannot be closed to recover the rent with any public tool today [R].
 - Nothing here proves that the deployed program can sign for these accounts. That needs the program
-  deployed at this id, which is the next step of the gate.
+  deployed at this id, which is the next step of the check.
 - This tooling does not handle an account that someone else registered without activating it
   (section 10).

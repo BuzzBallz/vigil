@@ -1,4 +1,4 @@
-"""Tier 2 collateral classes (plan item R07): parameters and limits. A PROPOSAL: nothing here feeds risk-params.json.
+"""Tier 2 collateral classes: parameters and limits. A PROPOSAL: nothing here feeds risk-params.json.
 
 The model is calibrate's (read its module docstring first); this module only supplies the moves and the exit costs
 of three classes whose hedge perp is not an equity perp, and reuses calibrate's functions and constants for every
@@ -279,7 +279,7 @@ def liq_bonus_bps(token_100k_bps: float) -> int:
 
 
 def listing(token_100k_bps: float | None) -> tuple[bool, str]:
-    """calibrate's listing rule (spec 6.1 criterion 3) on the token's $100k sale."""
+    """calibrate's listing rule on the token's $100k sale."""
     if token_100k_bps is None:
         return False, "the $100k sale was not measured (no route or no quote)"
     if token_100k_bps > C.LISTING_MAX_COST_BPS:

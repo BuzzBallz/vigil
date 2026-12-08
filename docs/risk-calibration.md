@@ -45,8 +45,8 @@ $ uv run pytest
 $ uv run python scripts/export_session_vectors.py --check   (exit 0)
 ```
 
-**R01 rebuild without the research folder [E].** `universe.load_universe` now reads the committed
-`risk/inputs/universe.csv` (55 underlyings; written by `build_inputs.py` from wave 1's `overlap.json`) and falls back
+**Gap dataset rebuilt without our internal measurement files [E].** `universe.load_universe` now reads the committed
+`risk/inputs/universe.csv` (55 underlyings; written by `build_inputs.py` from the `overlap.json` of our first read-only measurements of 1 Dec 2026, which is not in this repository) and falls back
 to `overlap.json` only when the CSV is absent. `dataset.build_all(fetch=False)` was run into a scratch directory
 with every HTTP call replaced by one that raises: 49 s, no network call, and `gaps`, `intraday_5m`, `intraday_1h`,
 `dark_1h`, `earnings` and `coverage` (minus its fetch timestamp) are **equal** to the tables the calibration uses.
@@ -57,7 +57,7 @@ and Phoenix serve data relative to the fetch time, so a new fetch gives new tabl
 **`--out` outside the repository** no longer crashes: `repo_relative` returns the path as given when it is not under
 the repository (test `test_repo_relative_never_raises_outside_the_repository`).
 
-**Stage 1 snapshot.** `build_inputs.py` was re-run for v2. A token-quote job in the research folder had added one
+**Stage 1 snapshot.** `build_inputs.py` was re-run for v2. A token-quote job among our internal measurements had added one
 run since v1 (`exit_20261202T100758Z.json`, 05:07 ET, pre-market), so the token table now has 10 runs, one of them
 in `EXTENDED` pre-market. Two consecutive stage-1 runs give byte-identical CSV files.
 
@@ -68,10 +68,10 @@ in `EXTENDED` pre-market. Two consecutive stage-1 runs give byte-identical CSV f
 | 1 | One exit per row: token sale in `OPEN`, perp elsewhere | Where the perp is externally priced (`OPEN`, `EXTENDED`, `NIGHT`) the de-risking action is the perp hedge within the reaction time; the token is then sold patiently. `OPEN` takes the cheaper of the perp path and the direct token sale, per tier. `WEEKEND`, `EVENT`: R_gap + the perp cost of the first external session after the interval (`WEEKEND` -> `NIGHT`, `EVENT` -> `OPEN`) | The token sale is not a size-limited emergency exit |
 | 2 | Hedged: beta + lambda_perp($100k) + shortfall | beta + lambda_perp round trip (2 x the worst $100k cost + fee) + T + shortfall + kappa_h; one pair per row | The exit is patient, so size-free; the shortfall definition is kept (v2.4) |
 | 3 | No terminal term | T = `liq_bonus_bps` = min(ceil(token $100k sale in `OPEN` + 50), 300), in every haircut, published per token | The bonus the program will pay the liquidator; it replaces any separate token-exit term |
-| 4 | All 14 escrow-tested tokens get a table | Listing rule (spec 6.1 criterion 3): $100k `OPEN` sale measured and at most 250 bps, else `listed: false`, no table | Mechanical breadth |
+| 4 | All 14 escrow-tested tokens get a table | Listing rule: $100k `OPEN` sale measured and at most 250 bps, else `listed: false`, no table | Mechanical breadth |
 | 5 | R = reaction-time quantile only | R(s, initial) = max(q99.9 reaction, q99 whole session); R(s, maintenance) = max(q99 reaction, q95 whole session), for `OPEN`, `EXTENDED`, `NIGHT`; `NIGHT` >= `EXTENDED` kept; the separate "NIGHT whole window" table is gone | Initial weights survive the keeper missing one whole session at 99% |
 | 6 | No policy margin | kappa, a **policy parameter, not a measurement**: unhedged 500 / 250 bps, hedged 300 / 150 bps (initial / maintenance) | Model risk |
-| 7 | Perp $1M from wave 1 where fully filled, else 10 x $100k | Perp: worst pass + 3.5 bps fee for $1k, $10k, $100k; above $100k always 10 x the $100k cost, **[A] linear in size, to be measured** | Nothing above $100k was measured outside `OPEN` |
+| 7 | Perp $1M from our first read-only measurements of 1 Dec 2026 where fully filled, else 10 x $100k | Perp: worst pass + 3.5 bps fee for $1k, $10k, $100k; above $100k always 10 x the $100k cost, **[A] linear in size, to be measured** | Nothing above $100k was measured outside `OPEN` |
 | 8 | sigma = 60-day sd | Unchanged; the notebook adds the same table with the sd that leaves out the single largest move (sensitivity only) | NVDA's window holds the +33% open of 2026-11-23 |
 | 9 | ETFs: `EVENT` = `WEEKEND`; beta | Unchanged | |
 | 10 | Distinct `OPEN`, `EXTENDED`, `NIGHT` rows | **One weekday level**: in the final (hashed) table the three rows all take, cell by cell (each tier, each level, the hedged pair), the lowest of the three. The unequalised rows are the `kappa` layer of `unhashed.layers`, with the reason in `equalisation_reason`; `WEEKEND` and `EVENT` are untouched | The cash session moves most per minute and per session, so `OPEN` below `EXTENDED` is not an error; but the three rows rest on different sources and sample lengths (14 years of open-to-close; Phoenix blocks and 2 years of hourly bars; the dark window), so the table must not claim a difference the data cannot support, and distinct rows would hedge accounts near the limit every morning and unhedge them every evening |
@@ -267,7 +267,7 @@ final:  OPEN, EXTENDED, NIGHT rows := cellwise minimum of the three (tiers, leve
   U x H hits the hedge account's equity in full while the long's gain is credited at w_hedged, so health falls by
   (1 - w_hedged) U H; charging it gives the closed form above (in v2, h0 carries T and kappa_h, so the shortfall
   is charged on every other hedged haircut). A rally beyond U is the (1 - L) tail: Phoenix may liquidate the
-  short, the stock has gained more than the margin lost (spec 4.4), no bad debt; the slice is unhedged again.
+  short, the stock has gained more than the margin lost (rule C's premise), no bad debt; the slice is unhedged again.
   U for the reaction rows carries the same whole-session floor as R (up side); `NIGHT` >= `EXTENDED`.
 - **lambda_perp** per session: tier 0 = max(c($1k), c($10k)); tier 1 = the secant that covers the total cost at
   $100k; tier 2 = 10 x c($100k) [A]; non-decreasing; + 3.5 bps fee. Fallbacks for unmeasured cells as v1 (P1
@@ -306,7 +306,7 @@ components (R, R_model, U_up, shortfall, hedge_margin, lambda_perp, lambda_token
 4. `EVENT` exits on `OPEN` (the earnings gap is measured to the open); an after-close release could be exited on
    the perp in the post-market, which is not measured for earnings nights.
 5. kappa and the 250 bps listing threshold are policy; the paper must say so wherever a weight is quoted.
-6. Above $100k every perp cost is [A] linear; wave 1 measured $1M in `OPEN` only (NVDA 94.5% filled, SPY 19 bps).
+6. Above $100k every perp cost is [A] linear; our first measurements (1 Dec 2026) measured $1M in `OPEN` only (NVDA 94.5% filled, SPY 19 bps).
 7. NVDAon (unlisted) has an RFQ quote of 1 bps at $1M; the listing rule counts the AMM only.
 
 ## v2.7 Files changed for v2
@@ -329,7 +329,7 @@ components (R, R_model, U_up, shortfall, hedge_margin, lambda_perp, lambda_token
 
 What this is: the code under `risk/` that turns the measured data into the per-asset weight tables the program
 stores (`set_weight_table`), and the file an admin loads, `risk/out/risk-params.json`, with the 32-byte hash the
-pool records as `risk_params_hash`. The model is spec section 5:
+pool records as `risk_params_hash`. The model is the risk model of our design:
 
 ```
 w(a, s, k, L)     = 1 - [ R(a, s, L) + lambda(a, s, k) + beta(a) ]
@@ -344,12 +344,12 @@ $10,000 to $100,000, above). Weights are basis points; risk is rounded up, weigh
 ```
 cd risk && uv sync
 uv run python scripts/fetch_phoenix.py      # once: Phoenix 1-minute candles, 52 equity perps (read-only GETs)
-uv run python scripts/build_inputs.py       # once, needs the internal research folder: writes risk/inputs/*.csv
+uv run python scripts/build_inputs.py       # once, needs our internal measurement files (not in this repository): writes risk/inputs/*.csv
 uv run python scripts/regenerate.py         # the one command: everything below, from cached data, no network
 uv run pytest
 ```
 
-`regenerate.py` reads the R01 tables (`risk/out/gaps.parquet`, `intraday_5m.parquet`, `dark_1h.parquet`), the
+`regenerate.py` reads the gap dataset's tables (`risk/out/gaps.parquet`, `intraday_5m.parquet`, `dark_1h.parquet`), the
 Phoenix candle cache (`risk/data/raw/phoenix/1m/*.json.gz`) and the curated measurements (`risk/inputs/*.csv`), and
 writes `risk/out/risk-params.json`, `phoenix_night_stats.md`, `up_gap_stats.md`, `exit_costs.md`,
 `calibration_summary.md`, the intermediate parquet tables, `risk/notebooks/02_calibration.ipynb` (executed) and
@@ -369,7 +369,7 @@ run2: risk_params_hash 4f5fd154fa9ce2b1287862f28491ffc54be235f83896eb5dcf98ad461
 ```
 
 and the two files differ only in `unhashed.generated_at_utc`. 14 collateral tokens (the mints whose PDA escrow was
-simulated in wave 2): AAPLx, CRCLx, GOOGLx, METAx, NVDAx, QQQx, SPYx, TSLAx (xStocks); ANT, MU, NVDA, SPCX, TSLA
+simulated in our read-only mainnet measurements of 1 to 2 Dec 2026): AAPLx, CRCLx, GOOGLx, METAx, NVDAx, QQQx, SPYx, TSLAx (xStocks); ANT, MU, NVDA, SPCX, TSLA
 (Backpack, suffixed `-BP`); NVDAon (Ondo).
 
 Headline weights (bps of value; initial / maintenance; tiers below $10k, $10k to $100k, above $100k; the last
@@ -431,13 +431,13 @@ initial 1,686 [1,524, 1,819] (pooled, empirical).
 
 | Input | Window | Size |
 |---|---|---|
-| Close-to-open gaps (R01) | 2012-01-04 to 2026-11-30 | 145,768 intervals, 55 underlyings; single names pooled: 26,096 weekend + holiday (z), 1,896 earnings nights (z) |
-| Stock 5-minute bars, pre / regular / post (R01) | 2026-10-05 to 2026-12-01 (59 days) | single names, 15-minute moves: 47,564 regular, 21,302 post, 39k pre |
-| Stock "dark" window, last post print to first pre print (R01) | 2024-12-03 to 2026-12-01 | 16,642 single-name weekday nights |
+| Close-to-open gaps | 2012-01-04 to 2026-11-30 | 145,768 intervals, 55 underlyings; single names pooled: 26,096 weekend + holiday (z), 1,896 earnings nights (z) |
+| Stock 5-minute bars, pre / regular / post | 2026-10-05 to 2026-12-01 (59 days) | single names, 15-minute moves: 47,564 regular, 21,302 post, 39k pre |
+| Stock "dark" window, last post print to first pre print | 2024-12-03 to 2026-12-01 | 16,642 single-name weekday nights |
 | **Phoenix 1-minute mark candles, every equity perp** | 2026-06-10 16:26 UTC to 2026-12-02 09:40 UTC | 52 markets, **3,672 market-nights**, 1 to 121 nights per market; 2,099,132 moves (5, 15, 60 minutes) |
 | Perp sale depth | OPEN: Tue 1 Dec 13:31 to 15:55 ET; EXTENDED: 16:25 to 19:42 ET; NIGHT: 20:10 to 03:43 ET | one afternoon, one evening, one night |
 | Token sale quotes (Jupiter Metis AMM and Ultra) | 2 runs in OPEN (1 Dec 13:53, 13:59 ET), 7 runs 16:42 to 03:08 ET | 14 tokens x 4 sizes per run |
-| Token-to-index basis | 91 days, hourly (wave 1) | 10 of the 14 tokens |
+| Token-to-index basis | 91 days, hourly (our first measurements, 1 Dec 2026) | 10 of the 14 tokens |
 
 **The Phoenix night sample is short and is one regime.** Nights per linked market: NVDA 121, AAPL 121, SPCX 119,
 TSLA 116, MU 116, GOOGL 116, META 113, CRCL 104, SPY 59, QQQ 59, ANT 8; five markets (CRDO, CRM, SHAZ, SNOW, SOXL)
@@ -469,13 +469,13 @@ sample, for single names by a factor of 1.4 to 2.3 in z. Full tables: `risk/out/
 **R (price-move risk)**
 - [D] Every R is a quantile of z = move / sigma, multiplied by the asset's sigma at the calibration date
   (2026-11-30 close). sigma = sd of the last 60 daily close-to-close total returns (at least 40). Not scaled by
-  the square root of time (spec 5).
-- [D] Which sample feeds which row (spec 5 table and 4.5):
+  the square root of time (the design's risk model).
+- [D] Which sample feeds which row (the design's risk-model table and exit clock):
   - `OPEN`: 15-minute moves in the regular session, pooled over the group; the worse of the stock's 5-minute
     bars and Phoenix's candles.
   - `EXTENDED`: 15-minute moves, pooled over the group; the worst of pre and post, stock and Phoenix.
   - `NIGHT` (default variant): 15-minute moves at night on Phoenix's candles, pooled over the group, never below
-    the `EXTENDED` risk (spec rule). The floor binds for every asset at both levels.
+    the `EXTENDED` risk (the design's rule). The floor binds for every asset at both levels.
   - `NIGHT` (whole-window variant, `weight_table_night_whole_window`): the stock's whole 20:00 to 04:00 move
     (dark window, weekday nights), pooled, same floor. Both tables are in the hashed file; switching is loading the
     other table, no recalibration.
@@ -483,10 +483,10 @@ sample, for single names by a factor of 1.4 to 2.3 in z. Full tables: `risk/out/
     (`closed_long_ex_earn`).
   - `EVENT`: earnings nights (reported 8-K 2.02 and inferred), pooled over the group always (no name has more
     than 65). Groups with no earnings (ETFs): the `WEEKEND` sample.
-- [D] Reaction time is 15 minutes, the long end of spec 5's "5 to 15 minutes", equal to the `PRE` window.
+- [D] Reaction time is 15 minutes, the long end of the design's "5 to 15 minutes", equal to the `PRE` window.
 - [D] Pooling: reaction-time rows always use the group's pooled sample (per-name intraday samples cover 59 days
   of stock bars or at most 121 Phoenix nights). Gap rows use the name's own sample when it has at least 500 gap
-  intervals and the sample supports the level, else the group's (spec 5). Short histories among the 14 tokens:
+  intervals and the sample supports the level, else the group's (the design's rule). Short histories among the 14 tokens:
   SPCX (117 intervals), CRCL (373), ANT (6), all pooled.
 - [D] Estimator: empirical quantile when at least 10 observations lie beyond it, else the GPD tail fit of
   `tails.py` (threshold at the worst 10%, at least 30 exceedances), else the next sample in the chain. Every cell
@@ -496,7 +496,7 @@ sample, for single names by a factor of 1.4 to 2.3 in z. Full tables: `risk/out/
   group's 90th percentile of current sigmas. Applies to ANT only (6 returns, own sd 968 bps a day).
 
 **lambda (exit cost)**
-- [D] Exit actually used per row: `OPEN` the token's AMM sale in `OPEN` (liquidation is `OPEN`-only, spec 4.4);
+- [D] Exit actually used per row: `OPEN` the token's AMM sale in `OPEN` (liquidation is `OPEN`-only);
   `EXTENDED`, `NIGHT` the perp sale in that session plus Phoenix's 3.5 bps taker fee [R, market list]; `WEEKEND`
   the worse of the token sale in `OPEN` and the perp sale in `EXTENDED` (the exit after the reopen); `EVENT` the
   worst of those and the night perp sale (the exit after the jump).
@@ -508,7 +508,7 @@ sample, for single names by a factor of 1.4 to 2.3 in z. Full tables: `risk/out/
   P3 the worst market; P4 for $1M not fully filled: linear depth, 10 x the $100k cost, at least any partial or
   other-session $1M figure; T1 the token's worst other session; T2 no measured exit: the whole slice (weight 0).
   The rule used is written per row in `lambda_rules`.
-- [D] Tiers are brackets (spec 4.4). lambda per tier is the smallest constant that keeps the bracketed deduction
+- [D] Tiers are brackets (decision of 2 Dec). lambda per tier is the smallest constant that keeps the bracketed deduction
   above the total cost at every measured size ($1k, $10k, $100k, $1M), then made non-decreasing. It bound once:
   SPCX perp in `EXTENDED` (secant 16 bps under the 20 bps of tier 0). Above $1M no cost is measured: per-asset caps
   must keep positions under $1M.
@@ -520,12 +520,12 @@ sample, for single names by a factor of 1.4 to 2.3 in z. Full tables: `risk/out/
 
 **beta (basis)**
 - [D] beta = the 1% lower quantile of token / (k x index) - 1, worst over open, overnight and weekend, as a cost
-  (91 days, wave 1; k is the unit factor estimated there). Used at both levels (no 0.1% quantile was measured).
+  (91 days, from our first measurements of 1 Dec 2026; k is the unit factor estimated there). Used at both levels (no 0.1% quantile was measured).
   Not measured for AAPLx, GOOGLx, METAx, NVDAon: the worst measured value (98 bps).
 
 **shortfall (proposal) [D]**
 - The short is margined to survive the L-level up-move U of the interval in which no top-up can happen:
-  margin = Phoenix maintenance (half of 1 / max leverage) + band (1 / max leverage, `WEEKEND` only, spec 4.4 "the
+  margin = Phoenix maintenance (half of 1 / max leverage) + band (1 / max leverage, `WEEKEND` only, the design's "the
   band plus the reopen gap upward") + U. The file publishes it per row and level as `hedge_margin`.
 - Over that up-move the short's loss U x H hits the hedge account's equity E in full while the long's gain is
   credited at w_hedged, so health falls by (1 - w_hedged) x U x H. Charging that in the weight:
@@ -538,7 +538,7 @@ sample, for single names by a factor of 1.4 to 2.3 in z. Full tables: `risk/out/
 - U comes from the up tails: reaction-time up-moves for `OPEN`, `EXTENDED`, `NIGHT` (floored at `EXTENDED`), the
   closed-period up-gap plus the band for `WEEKEND`, the earnings up-gap for `EVENT`.
 - A rally beyond U is the (1 - L) tail: Phoenix may liquidate the short, but the stock has gained more than the
-  margin lost (spec 4.4), so no bad debt; H drops and the health check applies the unhedged weight to the slice.
+  margin lost (rule C's premise), so no bad debt; H drops and the health check applies the unhedged weight to the slice.
 
 **Hash, file, validator [D]**
 - Canonical form of the hashed part: JSON, keys sorted, no whitespace, ASCII, integers only (|n| < 2^53), no
@@ -577,9 +577,9 @@ sample, for single names by a factor of 1.4 to 2.3 in z. Full tables: `risk/out/
 - Correlation across assets (each table is per asset); concentration of one borrower in several tokens.
 - Regime change in sigma: the table uses today's 60-day sd; it must be recalibrated as sigma moves.
 - Size above $1M; Phoenix open-interest caps; the liquidation bonus the liquidator needs.
-- The hedged slice's own token exit at liquidation (spec 5's w_hedged has no token term).
+- The hedged slice's own token exit at liquidation (the design's w_hedged has no token term).
 
-## 7. Points where spec 5 was silent, ambiguous or contradicted by the data
+## 7. Points where the design's risk model was silent, ambiguous or contradicted by the data
 
 1. **shortfall** is undefined; the proposal above is a [D] to review.
 2. **w_hedged has a size argument** (lambda_perp(a, x)) but the on-chain row has one hedged pair: $100k used.
@@ -587,18 +587,18 @@ sample, for single names by a factor of 1.4 to 2.3 in z. Full tables: `risk/out/
 4. **Pooling rule** covers names under 500 intervals; silent on long names per row and on intraday samples (59
    days): reaction rows pooled for all, gap rows own when supported.
 5. **sigma without 60 days of history** (ANT): not covered; rule above.
-6. **"Current" sigma** makes the weights swing with one event: NVDA's sd includes 2026-11-23. The spec does not
+6. **"Current" sigma** makes the weights swing with one event: NVDA's sd includes 2026-11-23. The design does not
    say whether an event inside the window should count.
 7. **`EVENT` for ETFs**: no earnings distribution; `WEEKEND` used.
-8. **`OPEN` exit**: the spec's "token sale in `OPEN`" makes `OPEN` the lowest row above $100k, against the intuition
+8. **`OPEN` exit**: the design's "token sale in `OPEN`" makes `OPEN` the lowest row above $100k, against the intuition
    that `OPEN` is the safest session; the `PRE` overlay then bites at 09:15.
 9. **`NIGHT` "provisional until three nights agree"**: depth exists for one night; the reaction-time risk is
    floored anyway.
 10. **Band plus gap** for the weekend margin is read literally (added), although the band move is inside the gap.
-11. **Spec 4.5 quotes $100k at night at 13 to 15 bps**; the worst pass was 25 bps (NVDA), used here.
+11. **The design quotes $100k at night at 13 to 15 bps**; the worst pass was 25 bps (NVDA), used here.
 12. **beta at 99.9%**: only the 1% quantile was measured.
 13. **`EXTENDED` pre-market perp depth** was never measured (fallback P2).
-14. Spec 5's table quotes the pre/post-market 15-minute q99 for the `OPEN` row as well; `OPEN` is measured here on
+14. The design's risk-model table quotes the pre/post-market 15-minute q99 for the `OPEN` row as well; `OPEN` is measured here on
     regular-session moves.
 
 ## 8. Tests [E]

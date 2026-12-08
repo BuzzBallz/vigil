@@ -154,7 +154,7 @@ function describeState(state: TraderAccountState): string {
   }
 }
 
-/** What an HTTP or network failure of `send-register-ixs` means for the gate. */
+/** What an HTTP or network failure of `send-register-ixs` means for the check. */
 function explainSendFailure(role: Role, error: unknown): string[] {
   const which =
     role === "trade"

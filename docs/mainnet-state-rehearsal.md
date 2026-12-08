@@ -241,7 +241,7 @@ Each in its own test, on its own copy of the world, after the launch's borrow (s
 | Interest                 | one day: debt 10,057,188, vault keeps 195 | **none**: the clock did not move; vault keeps 0       |
 | Wallet USDC lost         | 77,547                                    | 7,788                                                 |
 | Phoenix's withdrawal fee | 0 on the fixture                          | **500,000 configured, not charged** on any withdrawal |
-| Transactions             | 25 sent (with `accrue`) + 2 registrations | 23 (no `accrue`; G0's registrations already done)     |
+| Transactions             | 25 sent (with `accrue`) + 2 registrations | 23 (no `accrue`; the two registrations of 2 Dec already done)     |
 
 **Phoenix's 0.50 USDC withdrawal fee** [E on LiteSVM]: mainnet's withdraw queue holds 500,000
 quote lots, yet the margin return of 6.4 (620,333), the repayment from the trading account (9

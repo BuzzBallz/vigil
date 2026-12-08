@@ -1,14 +1,10 @@
-# Sell collateral to repay: the atomic unwind (P16), and the hedge cash
+# Sell collateral to repay: the atomic unwind, and the hedge cash
 
 Receipt of 2026-12-03, round 2 (about 05:00 Paris). Everything here ran on the host, on LiteSVM 0.16
 against the mainnet Phoenix binaries and the SDK's fixture exchange. **Nothing was deployed, signed
 or sent to a cluster, and nothing in this slice is proven on mainnet**: no real swap route has run
 through it. Labels: [E] executed here, [R] read on a primary source, [I] inferred, [A] assumption,
 [D] decision.
-
-Plan item: the spec calls it P15, but `docs/plan.json` already has a P15 (the pinned Phoenix module)
-and `scripts/completion-check.mjs` refuses a duplicate id: it is **P16** [D]. The spec's section 10
-lists P15 twice.
 
 Interface: `docs/contracts/program-interface.md`, section "Atomic unwind". Code:
 `programs/vigil/src/instructions/collateral.rs` (`begin_unwind`, `end_unwind`),
@@ -48,7 +44,7 @@ n  end_unwind()                        C_init + E ≥ D now, or the whole transa
 
 Round 1 kept the last raw unit of collateral in the escrow while debt was owed, so that the
 write-off (which needs no collateral left) could not run between `begin_unwind` and `end_unwind`.
-That protection was indirect, and the coordinator expected a walk-around. **Measured on the
+That protection was indirect, and we expected a walk-around. **Measured on the
 round-1 tree, before any change: the walk-around succeeds** [E]. One transaction:
 `begin_unwind` of all but one raw unit, `sweep` (revoke), `sweep` (cash, 1,000 USDC back),
 `liquidate` of the last unit by the owner (2 atoms repaid), `sweep` (write-off), `end_unwind` with
@@ -206,8 +202,8 @@ Accounts per transaction (distinct, fee payer included):
   - `runtime/src/bank.rs`, `get_transaction_account_lock_limits`: v1 is raised to 96 then 128
     behind two feature gates, not checked against mainnet.
 - An unwind's Vigil part locks **35**, which leaves **29**.
-- A single-pool TSLAx → USDC route has 18 to 20 distinct accounts with its program, measured by the
-  coordinator on the public quote service. The owner, the owner's two token accounts, both mints and
+- A single-pool TSLAx → USDC route has 18 to 20 distinct accounts with its program, measured by us
+  on the public quote service. The owner, the owner's two token accounts, both mints and
   both token programs are already counted, so about 11 to 13 are new [I]. **It fits beside the
   unwind, and `repay` keeps its list.**
 - The one-transaction hedged exit's Vigil part locks 40, leaving 24 for the same route.
@@ -226,7 +222,7 @@ Rent at today's mainnet rate, `(bytes + 45 + 128) × 5,080` lamports:
 | Round 2, part 2 (`withdraw_from_hedge`) | **713,016** (+14,008) | **3.6230 SOL** (+0.0712) |
 
 Under the 720,000 ceiling. **Above the 3.55 SOL of program rent approved on 3 Dec by 0.073 SOL**:
-Alexandre's say is needed before deploy. SHA-256 of the final binary: `82aa7a9d…f9de98e13`.
+the owner's say was needed before the deploy, and it was given on 3 Dec. SHA-256 of the final binary: `82aa7a9d…f9de98e13`.
 
 ## Mutation checks [E]
 
@@ -245,7 +241,7 @@ Each change built, `tests/unwind.rs` run, source restored and rebuilt (713,016 B
 
 ## Commands and their summary lines [E]
 
-Repository root, `PATH` as in `CLAUDE.md`. The CPI cases need the test-only forwarder program
+Repository root, with the Solana toolchain's `cargo build-sbf` on `PATH`. The CPI cases need the test-only forwarder program
 (`tests/cpi-forwarder`, never deployed). **`scripts/build-programs.sh` builds both programs.** On a
 fresh checkout without it, the CPI tests fail with the command in the message
 (`a_missing_forwarder_is_reported_with_the_command_that_builds_it` pins that).
@@ -257,8 +253,7 @@ fresh checkout without it, the CPI tests fail with the command in the message
 | `cargo test --workspace` | exit 0, 324 passed, 0 failed (305 before; `unwind` 18 new, `vigil-ix` 1 new; `recovery` unchanged and green) |
 | `cargo clippy --workspace --all-targets` | exit 0, no warning |
 | `pnpm run lint`, `pnpm run format:check` | exit 0 |
-| `pnpm run test` | exit 1 until `packages/client/src/generated.ts` is regenerated from the new IDL (lane B) |
-| `node scripts/completion-check.mjs` | exit 1 by design; P16 open on `proven` only |
+| `pnpm run test` | exit 1 until `packages/client/src/generated.ts` is regenerated from the new IDL |
 
 IDL delta against `HEAD`, **additions only**:
 - instructions `begin_unwind` (`36068a839b2a8a6d`), `end_unwind` (`40bd304c5e6f9756`) and `withdraw_from_hedge` (`38ab0bc2d06e828e`);
@@ -267,10 +262,9 @@ IDL delta against `HEAD`, **additions only**:
 
 `sweep`'s accounts did not change, but its write-off now refuses below the top level.
 
-## Spec defects and observations
+## Decisions that changed during the build, and observations
 
-- **Section 10 lists P15 twice.** Built as P16.
-- **Section 3, "with a keeper's hedge on, a complete exit takes three steps … since the hedge's
+- **The design said "with a keeper's hedge on, a complete exit takes three steps … since the hedge's
   margin is debt"**: measured false. One sale passes, because the hedge's equity counts in `E`.
   With `withdraw_from_hedge` both paths end at the same owner balance to the atom.
 - **The write-off could be reached inside an unwind** with the round-1 design and with its
@@ -280,9 +274,9 @@ IDL delta against `HEAD`, **additions only**:
 ## Not proven
 
 - **Nothing on mainnet.** No real swap route has run between the two instructions, and the route's
-  compute is not measured. P16's `proven` check stays open until a receipt is under `docs/receipts`.
+  compute is not measured. Sell to repay stays unproven until a receipt is under `docs/receipts`.
 - Phoenix's withdrawal fee on `withdraw_from_hedge` (the forged fee was not charged on this path).
 - Mainnet compute: Hawkeye's view and the larger trader index are not measured here.
 - One position only for the compute figures.
 - v1 transactions and their lock limit.
-- The TypeScript client is not regenerated (lane B).
+- The TypeScript client is not regenerated.

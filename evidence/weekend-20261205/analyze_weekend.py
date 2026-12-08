@@ -1,4 +1,5 @@
-"""Analysis of the weekend measurement (plan items R02 and R03). Read-only: it only reads the files of one folder.
+"""Analysis of the weekend measurement of perp depth, band, funding and oracles. Read-only: it only reads the
+files of one folder.
 
 Each pass of `vigil-measure run` wrote, for every market:
   - pass_<TS>.json: the PerpAssetMap entry (mark, five oracle spots, flags, the after-hours band fields), Hawkeye's

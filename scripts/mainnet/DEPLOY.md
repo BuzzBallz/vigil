@@ -52,23 +52,23 @@ the lamport.
 
 ### Rent: two rates
 
-The spec (8.1) and the brief give rent as `(bytes + 128) × 6,960` lamports, written for this program
+Our first estimates (2 Dec) gave rent as `(bytes + 128) × 6,960` lamports, written for this program
 as `(bytes + 173) × 6,960` (45 bytes of ProgramData metadata included). **Mainnet answers a lower
 rate** [E: read-only `getMinimumBalanceForRentExemption` on
 `https://api.mainnet-beta.solana.com`, 2026-12-02 and again 2026-12-03]: 650,240 lamports for 0
-bytes, 27,879,040 for 5,360 bytes (the G0 runbook's trader account), 3,623,000,120 for 713,061
+bytes, 27,879,040 for 5,360 bytes (the trader account of `scripts/g0-mainnet/RUNBOOK.md`), 3,623,000,120 for 713,061
 bytes, 833,120 for 36 bytes, i.e. `(bytes + 128) × 5,080`. Both are shown; re-read the live figure just before deploying (section 4).
 
-| Item                                                                                    | At 6,960 lamports per byte (spec) | At 5,080 (mainnet, 2026-12-03)  |
-| --------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------- |
-| ProgramData rent, 713,061 bytes (locked while deployed)                                 | 4,963,795,440 (4.963795440 SOL)   | 3,623,000,120 (3.623000120 SOL) |
-| Program account rent, 36 bytes (never recoverable, see section 8)                       | 1,141,440                         | 833,120                         |
-| Buffer rent, 713,053 bytes (temporary, recycled)                                        | 4,963,739,760                     | 3,622,959,480                   |
-| Fees, 709 signatures at 5,000 lamports each [I]                                         | 3,545,000                         | 3,545,000                       |
-| A system account must stay rent-exempt after a transaction: keep the 0-byte minimum [I] | 890,880                           | 650,240                         |
-| **Must be in the wallet when the deploy starts**                                        | **4,969,372,760 (4.97 SOL)**      | **3,628,028,480 (3.63 SOL)**    |
-| Spent for good after the deploy                                                         | 1,141,440 + 3,545,000             | 833,120 + 3,545,000             |
-| Locked while deployed, recoverable by closing ProgramData                               | 4,963,795,440                     | 3,623,000,120                   |
+| Item                                                                                    | At 6,960 lamports per byte (first estimate) | At 5,080 (mainnet, 2026-12-03)  |
+| --------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------- |
+| ProgramData rent, 713,061 bytes (locked while deployed)                                 | 4,963,795,440 (4.963795440 SOL)             | 3,623,000,120 (3.623000120 SOL) |
+| Program account rent, 36 bytes (never recoverable, see section 8)                       | 1,141,440                                   | 833,120                         |
+| Buffer rent, 713,053 bytes (temporary, recycled)                                        | 4,963,739,760                               | 3,622,959,480                   |
+| Fees, 709 signatures at 5,000 lamports each [I]                                         | 3,545,000                                   | 3,545,000                       |
+| A system account must stay rent-exempt after a transaction: keep the 0-byte minimum [I] | 890,880                                     | 650,240                         |
+| **Must be in the wallet when the deploy starts**                                        | **4,969,372,760 (4.97 SOL)**                | **3,628,028,480 (3.63 SOL)**    |
+| Spent for good after the deploy                                                         | 1,141,440 + 3,545,000                       | 833,120 + 3,545,000             |
+| Locked while deployed, recoverable by closing ProgramData                               | 4,963,795,440                               | 3,623,000,120                   |
 
 The fee line is inferred: a write transaction carries at most 1,012 bytes of program when the
 authority is the payer (1,232-byte packet less the message's own 219 bytes and one byte of
@@ -80,13 +80,13 @@ or a separate upgrade-authority signer, the count and the fee rise.
 After the deploy, the guarded launch needs a little more SOL for the program's own accounts and
 the Phoenix registrations: `cargo run -p vigil-cli -- plan bootstrap` and `plan onboard` print it
 (at 5,080 lamports per byte: 0.0137 SOL of rent for the bootstrap, 0.0622 SOL for the onboarding
-of which 0.0558 SOL are the two Phoenix trader accounts of gate G0, 0.0015 SOL for the hedge's
+of which 0.0558 SOL are the two Phoenix trader accounts registered on 2 Dec (`scripts/g0-mainnet`), 0.0015 SOL for the hedge's
 PhUSD account, plus 5,000 lamports per transaction). With the trader accounts already registered,
 the launch at its minimal amounts (2026-12-03) needs, beyond the deploy, **0.03 SOL, 28 USDC and
 about $25 of TSLAx** in the wallet (`GUARDED-LAUNCH.md` section 1); of that, 0.020645120 SOL of rent
 and about 0.00012 SOL of fees are spent for good.
 
-**No deploy without Alexandre's go-ahead on the figure** (spec 8.1).
+**No deploy without the owner's go-ahead on the figure** (decision of 2 Dec).
 
 ---
 
@@ -107,9 +107,9 @@ You need two keypair files, both outside every repository, created as in
   program reserves `init_pool` to its upgrade authority) and later upgrade or close the program;
 - the **program keypair** (`$HOME/.config/solana/vigil/vigil-program-keypair.json`): its public key is
   the program id and must equal `declare_id!` in `programs/vigil/src/lib.rs`. The Phoenix trader
-  accounts registered in gate G0 are tied to that id.
+  accounts registered on 2 Dec (`scripts/g0-mainnet`) are tied to that id.
 
-No agent reads these files. The commands below take their paths; only you run them.
+Nothing else reads these files. The commands below take their paths; only you run them.
 
 Check the program id:
 
@@ -183,7 +183,7 @@ solana balance "$(solana-keygen pubkey "$HOME/.config/solana/vigil/g0-wallet-key
 
 ## 5. Deploy
 
-**MOVES REAL FUNDS**: about 3.63 SOL at the 2026-12-03 rate (4.97 SOL at the spec's), of which the
+**MOVES REAL FUNDS**: about 3.63 SOL at the 2026-12-03 rate (4.97 SOL at the first estimate's), of which the
 ProgramData rent stays locked in the program until it is closed.
 
 ```bash
@@ -311,7 +311,7 @@ What comes back: the ProgramData's lamports, to the recipient. What does not: th
 36-byte rent (the close leaves it in place [R]), the rent of every Vigil account (the program has no
 instruction that closes its pool, vault, transit, calendar, assets, margin accounts, PhUSD
 accounts, escrows or lender positions; only the allowlist entries close, by `revoke`), and the two
-Phoenix trader accounts (no public close instruction, G0 runbook).
+Phoenix trader accounts (no public close instruction, `scripts/g0-mainnet/RUNBOOK.md`).
 
 **MOVES REAL FUNDS** (to you) and **IRREVERSIBLE**.
 

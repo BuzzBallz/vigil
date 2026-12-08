@@ -179,7 +179,7 @@ def run_episode(w: World, cfg: SimConfig, token: str, day: date, flat: dict[str,
 def forced_hedge_episode(w: World, token: str, day: date, behaviour: str = "frac80",
                          frac: float = 1.0) -> Account:
     """Counterfactual: a fresh account opened at the open of the trading day before `day`, which at that close
-    shorts `frac` of its collateral over the weekend (the user-triggered carry of spec 4.4 rule B, tier 1b), with
+    shorts `frac` of its collateral over the weekend (the user-triggered carry of rule B, tier 1b), with
     the program's WEEKEND hedge margin; the reopen at `day` then runs the engine's usual open step."""
     dates = w.grids[token].frame["date"].to_list()
     i = dates.index(day)

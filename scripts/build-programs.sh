@@ -5,8 +5,7 @@
 #
 # Usage: scripts/build-programs.sh
 #
-# Needs `cargo build-sbf` on PATH (the Solana CLI's; see CLAUDE.md for the
-# PATH line). Exit codes: 0 both built; 1 a build failed; 2 cargo build-sbf missing.
+# Needs the Solana toolchain's `cargo build-sbf` on PATH. Exit codes: 0 both built; 1 a build failed; 2 cargo build-sbf missing.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -7,12 +7,12 @@ from pathlib import Path
 import nbformat as nbf
 
 CELLS: list[tuple[str, str]] = [
-("md", """# 01 Gap risk by session (R01)
+("md", """# 01 Gap risk by session
 
 Data foundation of the Vigil risk model (spec section 5). No model here: this notebook builds the empirical
 distributions the weights will be calibrated on.
 
-* **Universe**: the underlyings of Phoenix's 52 equity and ETF perps (wave 1 `overlap.json`) plus TLT, GLD, SGOV, BIL.
+* **Universe**: the underlyings of Phoenix's 52 equity and ETF perps (read on 1 Dec 2026) plus TLT, GLD, SGOV, BIL.
 * **Gaps**: close-to-open, total return (dividend added back on the ex-date, because the token's multiplier carries
   it), split-adjusted, daily bars 2012-01-03 to 2026-11-30 (Yahoo v8 chart).
 * **Intervals**: weekday `overnight`, `weekend`, `holiday` (contains a weekday exchange holiday), from
@@ -138,7 +138,7 @@ ax.set_xlabel("reaction time (minutes)"); ax.set_ylabel("down move (bps); solid 
 ax.set_xticks([5, 15, 30, 60])
 ax.set_title("Single names, last 59 days: worst moves within a reaction time", loc="left", color=C["ink"])
 ax.legend(frameon=False, fontsize=8); fig.tight_layout(); fig.savefig(FIG / "03_short_interval_quantiles.png"); plt.show()"""),
-("md", "## 6. The 91-day wave 1 window against the long history"),
+("md", "## 6. The 91-day window of 1 Dec 2026 against the long history"),
 ("code", """W0, W1 = pl.date(2026, 9, 1), pl.date(2026, 11, 30)
 names = ["NVDA", "TSLA", "MU", "CRCL", "SPY", "QQQ", "SPCX"]
 rows = []

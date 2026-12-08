@@ -1,4 +1,4 @@
-# Backtest of the risk model (R05): receipt
+# Backtest of the risk model: receipt
 
 Labels: **[E]** executed here, **[R]** read on a source, **[I]** inferred, **[A]** assumption, **[D]** decision.
 
@@ -314,7 +314,7 @@ means **C_prog_relief**, and its **A** (87.33% / 90.04%) is today's **A_relief**
 
 ### 0.1 What changed and why
 
-The first receipt (sections 1 to 11 below, 2 Dec, kept as history) measured rule C as the first spec wrote it:
+The first receipt (sections 1 to 11 below, 2 Dec, kept as history) measured rule C as the first design wrote it:
 before a dark period, hedge to the next row's **maintenance** level, release at the reopen, sell before the dark
 when no hedge suffices. The program, finished since, does something else (`docs/hedge.md`, `docs/recovery.md`,
 `docs/contracts/program-interface.md`): it hedges to the **initial** level after the trade's cost, keeps the hedge
@@ -518,7 +518,7 @@ No gap beyond the calibration window (five weekend up-gaps of SPY and QQQ) creat
 
 Code: `risk/src/vigil_risk/backtest/program.py` (regime `P`, labelled `C_prog`). Sources: `docs/hedge.md` and its
 addendum, `docs/recovery.md` and its addendum, `docs/health.md`, `docs/contracts/program-interface.md` ("Hedging",
-"Recovery: the order of the defences"), spec 4.4 "How the three defences are built".
+"Recovery: the order of the defences"), and the design's list of how the three defences are built.
 
 | # | Program rule | Mirrored exactly | Approximated on the daily grid, and how |
 |---|---|---|---|
@@ -644,14 +644,14 @@ Three regimes on the same history and the same borrowers:
 
 - **A, flat haircut**: one initial weight `w` per asset class at all times, maintenance `w + s`, no action before
   a dark period; liquidation only in `OPEN`. Run for a grid of `w` (40% to 90% by 5 points, which contains Kamino's
-  NVDAx 55% and Jupiter Lend's 65% [R, spec section 2]) and for the `w` that gives the **same average borrowing
+  NVDAx 55% and Jupiter Lend's 65% [R, our survey of lenders and of Phoenix funding before the build, 1 Dec 2026]) and for the `w` that gives the **same average borrowing
   capacity as C** (one per class: single names, equity ETFs), plus a per-asset match as a stronger competitor.
 - **B, session-aware weights, no hedge**: the calibration's weights by row (weekday, `WEEKEND` and closed days,
   `EVENT`), the lower row applying from the pre-close window. An account above the next row's limit before a dark
   period is de-risked in that window by a liquidation (the program has no other way to sell collateral).
 - **C, session-aware weights with the hedge before the dark (the product)**: the same weights; before a dark
   period whose weights are lower, the keeper shorts the perp for the smallest hedged notional `H*` that makes the
-  account healthy at the next row's maintenance level (rule C, spec 4.4); the hedged slice counts at the hedged
+  account healthy at the next row's maintenance level (rule C); the hedged slice counts at the hedged
   weight; the short is released after the reopen. A sale happens only when the account is below maintenance in
   `OPEN`, or when no hedge can make it healthy.
 
@@ -702,7 +702,7 @@ Three regimes on the same history and the same borrowers:
   although in B and C the perp is externally priced at night and the program can act in reaction time. This is
   conservative for B and C. The decision before the weekend is taken at the Friday close; the program places the
   weekend hedge at 19:45 on Phoenix's external price and releases it at Sunday 20:00; the daily grid holds it to the
-  Monday open (the spec's own reading of the `WEEKEND` row, which covers the whole Friday-close to Monday-open gap).
+  Monday open (the design's own reading of the `WEEKEND` row, which covers the whole Friday-close to Monday-open gap).
 - **Intraday detail** exists only for recent months (Phoenix 1-minute marks from June 2026, stock 5-minute bars
   for 59 days). It is used for a second, separate experiment (section 6): weekday nights on Phoenix's minute path,
   with and without reaction-time action, to measure what the daily grid's "dark weekday night" costs. It is
@@ -724,12 +724,12 @@ Three regimes on the same history and the same borrowers:
 - **Behaviours**: `max` draws to the initial limit at every open (the worst case for the protocol: it never
   repays voluntarily); `frac80` and `frac50` keep the debt at 80% and 50% of the initial limit at every open
   (borrowing or repaying). Nobody draws at the close (the pre-close window is the program's).
-- **Interest**: 12% a year on all debt, hedge margin included (spec 4.3: D includes the USDC advanced to the
-  hedge account), compounded daily over calendar days [A: the launch curve's rate at the 80% kink, spec 4.7].
+- **Interest**: 12% a year on all debt, hedge margin included (by the health condition, D includes the USDC advanced to the
+  hedge account), compounded daily over calendar days [A: the launch curve's rate at the 80% kink].
 
 ### 1.5 Mechanics and frictions
 
-- **Health** (spec 4.3): `C = sum w_hedged min(V, H) + bracketed w(row, tier) max(V - H, 0)`, healthy iff
+- **Health**: `C = sum w_hedged min(V, H) + bracketed w(row, tier) max(V - H, 0)`, healthy iff
   `C_maint + E >= D`; `E` = equity of the hedge account. Tiers are brackets at $10k and $100k.
 - **Liquidation** [D]: the liquidator repays `r` and receives collateral worth `r (1 + T)` at the valuation price;
   the seizure is the smallest that restores `C_init + E >= D` at the applicable weights (all of it if impossible);
@@ -749,7 +749,7 @@ Three regimes on the same history and the same borrowers:
   [R, market list], on every leg. Opening leg: `EXTENDED` for a weekend or holiday (the program hedges at 19:45),
   `OPEN` before an earnings night; closing leg: `OPEN`.
 - **Funding while hedged**: 0 in the base case [A]. Phoenix's equity perps are long-heavy and shorts currently
-  receive 16 to 20% a year [R, spec section 2, [E] there]; taking no credit for it is conservative for the
+  receive 16 to 20% a year [R, our survey of lenders and of Phoenix funding before the build, 1 Dec 2026, [E] there]; taking no credit for it is conservative for the
   borrower's cost. Sensitivity: shorts pay 20% a year (a flip), shorts receive 16% a year.
 - **Hedge margin**: drawn from the pool into the hedge account (D and E rise together): Phoenix maintenance
   (0.5 / max leverage) + the band on `WEEKEND` (1 / max leverage) + the up-move `U` of the next row at the initial
@@ -757,7 +757,7 @@ Three regimes on the same history and the same borrowers:
   liquidity needed, peak and average, as a fraction of the trading loans outstanding.
 - **Phoenix liquidates the short** at the reopen when the hedge account's equity falls below Phoenix's maintenance
   margin on the new notional; equity below zero is absorbed by Phoenix (not by Vigil) [A]. The account is then
-  unhedged, with a stock that gained more than the margin lost (spec 4.4).
+  unhedged, with a stock that gained more than the margin lost (rule C's premise).
 - **Keeper miss**: at every boundary where C would hedge, the keeper misses with probability `p` [A: 1% in the
   headline; 0, 5%, 25% and 100% as sensitivities, 20 seeds each for 1%, 5% and 25%]; a miss means **no hedge and no pre-close
   liquidation** at that boundary (the keeper is also the liquidator of last resort in v1) [D, conservative].
@@ -787,7 +787,7 @@ contains zero is reported as not distinguishable.
   regimes met the event with different account sizes and a per-event comparison would mostly compare history.
 - Each episode also shows C with the keeper missing that boundary (`C_keeper_missed`).
 - NVDA's +33% open: no account of any regime held a short that weekend (see section 4), so the short against the
-  rally is shown as an explicit **counterfactual**: a user-triggered full short (the carry of spec 4.4 rule B, tier
+  rally is shown as an explicit **counterfactual**: a user-triggered full short (the carry of rule B, tier
   1b) at Friday's close with the program's `WEEKEND` margin.
 - Hours on the program's clock are computed in UTC: Python subtracts two datetimes sharing one tzinfo as wall-clock
   times, which miscounted DST weekends by one hour; a test caught it.
@@ -906,7 +906,7 @@ Paired differences (bad debt per loan-year, max borrower; none is distinguishabl
 Flat grid (A, max borrower): bad debt per loan-year 0.000% up to a 70% weight, 0.061% at 75%, 0.189% at 80%,
 0.466% at 85%, 2.10% at 90%; utilisation follows the weight (75.8%, 80.8%, 85.7%, 90.7%). At C's realised
 utilisation (89.1%) the flat grid interpolates linearly to about 1.6% a year, about ten times C; at C's hour-weighted capacity
-it is the 0.45% above. Kamino's NVDAx 55% and Jupiter Lend's 65% [R, spec section 2] show no bad debt here.
+it is the 0.45% above. Kamino's NVDAx 55% and Jupiter Lend's 65% [R, our survey of lenders and of Phoenix funding before the build, 1 Dec 2026] show no bad debt here.
 
 Where C is better: against B on forced sales (1,457 liquidations against 2,247; 4 pre-dark sales against 1,158;
 $298k seized a year against $419k; for `frac80`, 2 against 103) and on what the borrower keeps through an event
@@ -969,7 +969,7 @@ inside a 15-minute reaction window -2.3%. The daily grid's dark weekday night is
 | [E] | Every number in sections 2 and 4 to 7, from `risk/out/backtest/*.csv`; two runs identical (section 3) |
 | [E] | The out-of-sample functions at the calibration date reproduce the published `kappa`-layer `OPEN`, `WEEKEND`, `EVENT` rows (tiers and hedged) of all eight tokens exactly (test) |
 | [E] | The fixed 2026 reaction-time sample never binds the `OPEN` row in any year (`calibration_oos.csv`) |
-| [R] | Phoenix taker fee 3.5 bps, max leverage, band = 1 / leverage (`inputs/perp_markets.csv`); funding sign and size (spec section 2); Kamino 55%, Jupiter Lend 65% (spec section 2) |
+| [R] | Phoenix taker fee 3.5 bps, max leverage, band = 1 / leverage (`inputs/perp_markets.csv`); funding sign and size, Kamino 55%, Jupiter Lend 65% (our survey of lenders and of Phoenix funding before the build, 1 Dec 2026) |
 | [D] | Out of sample from 2016 (burn-in 2012-2015), yearly expanding window, daily sigma; costs, basis, bonus, kappa fixed; `EXTENDED` and `NIGHT` rows dropped; weekday level = `OPEN` row of the `kappa` layer |
 | [D] | Only 8-K 2.02 earnings nights are known in advance |
 | [D] | Daily grid; weekday nights dark for every regime; decisions at the close; hedge released at the next open |
@@ -1002,15 +1002,15 @@ inside a 15-minute reaction window -2.3%. The daily grid's dark weekday night is
 - **Weekend and event rows only**: `EXTENDED` and `NIGHT` are not tested; neither is the `PRE`-window timing
   within the session, corporate actions, issuer freezes or Phoenix open-interest caps.
 
-## 10. What the backtest contradicts or adds to the spec and the model
+## 10. What the backtest contradicts or adds to the design and the model
 
-1. **Spec 4.4 rule C ("smallest hedged notional that makes the account healthy")**: hedging to maintenance leaves a
+1. **Rule C ("smallest hedged notional that makes the account healthy")**: hedging to maintenance leaves a
    larger unhedged residual than B's liquidation to the initial level; on gaps beyond the `WEEKEND` buffer C loses
    more than B (toy and synthetic stress). Hedging to initial costs 4.80% a year and was not safer on history.
-2. **Spec 5 "what hedging really costs is the margin"**: for the borrower the perp legs dominate ($76k of legs
+2. **The design's "what hedging really costs is the margin"**: for the borrower the perp legs dominate ($76k of legs
    against $2.7k of interest on margin, max borrower, 11 years). For the pool the margin is small on average
    (0.9% of loans) but peaks at 19% (single-asset book) and 37% (two-asset accounts), on 2021-01-27.
-3. **Spec 4.4 "no bad debt by construction" on a rally**: holds in the counterfactual, but only because Phoenix
+3. **The design's "no bad debt by construction" on a rally**: holds in the counterfactual, but only because Phoenix
    absorbs $8,538 of negative equity on a $43,733 short ([A]); if Phoenix charged it to the hedge account it would
    be Vigil's debt.
 4. **Equal capacity is not equal lending**: at the same hour-weighted capacity the session-aware borrower draws

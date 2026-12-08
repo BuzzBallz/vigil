@@ -88,7 +88,7 @@ export async function deriveAddresses(
   const tradeAuthority = await perOwner(TRADE_SEED);
   const hedgeAuthority = await perOwner(HEDGE_SEED);
   for (const authority of [tradeAuthority, hedgeAuthority]) {
-    // True by construction; checked because the whole gate is about off-curve authorities.
+    // True by construction; checked because the whole check is about off-curve authorities.
     if (!isOffCurveAddress(authority.address)) {
       throw new G0Error(`derived authority ${authority.address} is on the ed25519 curve`);
     }

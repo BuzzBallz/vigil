@@ -1,11 +1,12 @@
 #!/bin/bash
-# Read-only night measurement (plan item R03). Nothing is signed or sent.
+# Read-only night measurement of perp depth and oracles. Nothing is signed or sent.
 # Every 30 minutes until about 10:10 UTC on 2026-12-02:
 #   1. Phoenix perp SELL quotes ($1k / $10k / $100k, 10 equity markets) by simulateTransaction of prebuilt
 #      Hawkeye view_order_quote transactions (sigVerify=false, replaceRecentBlockhash).
 #   2. A decode of the PerpAssetMap entries for NVDA, SPY, TSLA (mark, index, flags), compared with the API.
 #   3. Two minutes of index update cadence.
-#   4. Every fourth pass: token exits on Jupiter (AMM and RFQ quotes), wave 1 script b_exit.py.
+#   4. Every fourth pass: token exits on Jupiter (AMM and RFQ quotes), with the b_exit.py script of our first
+#      read-only measurements of 1 Dec 2026 (kept outside this repository).
 # Restarted at about 00:15 UTC on 2 Dec from the project folder (the session moved); the first five passes
 # (21:40 to 23:40 UTC) ran from the previous location and their outputs were copied here.
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"

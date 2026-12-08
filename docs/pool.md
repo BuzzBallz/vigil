@@ -1,13 +1,13 @@
 # Lender pool slice: receipt (2026-12-02)
 
-Plan item P01 (gate G4, "pool invariants"): lenders deposit and redeem USDC against shares, interest
+The lender pool and its invariants: lenders deposit and redeem USDC against shares, interest
 accrues on what borrowers owe, a reserve feeds an insurance buffer, the margin account carries debt
 in shares, the admin is transferred in two steps. Run on 2026-12-02 between 10:00 and 10:30 UTC, on
 macOS (Apple Silicon), `cargo build-sbf` from the Solana CLI's platform tools, LiteSVM 0.16 with the
 pinned mainnet Phoenix binaries. Nothing was deployed, signed or sent to a cluster; no network call.
 
 Labels: **[E]** executed here, **[I]** inferred, **[D]** decision taken in this slice where the
-spec was silent.
+design was silent.
 
 ## What was built
 
@@ -44,7 +44,7 @@ the one the mutation checks were restored to):
 | `pnpm run test` | 0 | `Test Files 14 passed (14)`, `Tests 457 passed (457)` |
 | `VIGIL_UPDATE_IDL=1 cargo test -p vigil-tests --test idl` | 0 | `33 instructions, 87 errors, 31 events, 5 account types` |
 
-The Python tests were not run (another agent is editing that package).
+The Python tests were not run (that package was being edited in parallel).
 
 `cargo test --workspace`, one line per test binary:
 
@@ -90,7 +90,7 @@ What kept it down, each measured with a rebuild:
 | Errors returned without a source location in the new handlers (`Err(code.into())` instead of `require!`) | −1,648 B → 581,664 B |
 | Rejected: Anchor's `init_if_needed` for the position (it would put `LenderPosition` in the IDL) | +5,752 B (587,416 B) |
 | Kept: the handling of lamports sent in advance to the position address (anti-grief, tested) | ~1,000 B |
-| Kept: the redemption log line with the available amount (the brief asks for it) | 272 B |
+| Kept: the redemption log line with the available amount (the slice's instructions ask for it) | 272 B |
 
 Rent of the new and grown accounts, (bytes + 128) × 6,960 lamports: `LenderPosition` 89 B, 0.00151
 SOL (paid by the lender); `Pool` 468 B, 0.00415 SOL (0.00313 before); `MarginAccount` 526 B,
@@ -251,7 +251,7 @@ Twelve mutations, twelve caught.
 - `tests/idl.rs`: the six instructions, the last error (`NotPendingAdmin`), the six events and two
   more error pins added; the account list is unchanged and now says why `LenderPosition` is absent.
 
-## Decisions where the spec was silent [D]
+## Decisions where the design was silent [D]
 
 1. **Cash is booked, not read**: the share price uses the books' `cash`; a redemption is limited by
    `min(cash, balance of the pool's USDC account)`. Donations are ignored (they stay in the account;
@@ -268,10 +268,10 @@ Twelve mutations, twelve caught.
 6. **Bounds**: rate at 100% utilisation ≤ 10,000 bps a year, caps ≤ 10 million USDC, kink 1 to 9,999
    bps: the limits under which the ten-year overflow argument holds.
 7. **Launch values** written by `init_pool` (its accounts and arguments unchanged): lending cap 200
-   USDC (spec 11's upper value, as briefed), debt caps 0 (no borrowing until set), curve 2% / +10% to
+   USDC (the upper value of the design's $100 to $200 launch cap, as instructed), debt caps 0 (no borrowing until set), curve 2% / +10% to
    the kink at 80% / +60% above (72% at full use), reserve factor 10%.
 8. `max_total_lent` caps the lenders' **assets** (principal plus interest), not the principal.
-9. `deposits_paused` blocks `lend` (as briefed) with its own error, 6077 `LendingPaused` (6033 says
+9. `deposits_paused` blocks `lend` (as instructed) with its own error, 6077 `LendingPaused` (6033 says
    "collateral deposits").
 10. Admin proposal cancelled with the default key; `accrue` needs a signer (any) because it shares
     its account list with `accept_admin`.
@@ -285,21 +285,21 @@ Twelve mutations, twelve caught.
 14. `fund_trade` / `defund` do not accrue (their behaviour is frozen); `PoolAccrued` is emitted only by
     the `accrue` instruction.
 
-## Spec defects
+## Decisions that changed during the build
 
-- **4.7**: "a reserve share of interest feeds an insurance buffer that absorbs bad debt first" and
+- **Reserve and revenue**: "a reserve share of interest feeds an insurance buffer that absorbs bad debt first" and
   "Revenue: the reserve share" describe the same money twice: revenue taken out cannot also absorb
-  bad debt. A rule is needed (e.g. only the reserve above a floor is revenue). 4.7 also gives no
+  bad debt. A rule is needed (e.g. only the reserve above a floor is revenue). The design also gives no
   curve, no reserve factor, no utilisation definition and no rounding rule.
-- **11**: "$100 to $200 of USDC, the cap enforced by the program" does not say what is capped
+- **Launch cap**: "$100 to $200 of USDC, the cap enforced by the program" does not say what is capped
   (principal, value, or the USDC in the account). Taken: the lenders' assets.
-- **4.3**: `D = USDC advanced to the trading account + to the hedge account + interest` reads as
+- **The health condition's `D`**: `D = USDC advanced to the trading account + to the hedge account + interest` reads as
   counters; with debt in shares of an index, D is the shares' value, and `usdc_funded` /
-  `usdc_defunded` are not D. With Phoenix's $0.50 withdrawal fee "passed to the user" (4.2 step 6),
+  `usdc_defunded` are not D. With Phoenix's $0.50 withdrawal fee "passed to the user",
   a repayment must apply only the USDC that reached the pool (stated on the `reduce_debt` seam).
-- **8.2 / 4.1**: one `deposits_paused` switch now stops both collateral deposits and lending; the
+- **Pause switches**: one `deposits_paused` switch now stops both collateral deposits and lending; the
   admin cannot pause one without the other.
-- **4.8** "cap on total Phoenix exposure": `max_total_debt` becomes that cap only once `borrow`
+- **The design's "cap on total Phoenix exposure"**: `max_total_debt` becomes that cap only once `borrow`
   replaces `fund_trade`; today `fund_trade` moves pool USDC outside every cap.
 - Error 6049's message still says "version 1" though it now also covers version 2 (messages left
   frozen with the codes).
@@ -315,5 +315,5 @@ Twelve mutations, twelve caught.
   the fast path within the bounds [I]).
 - Phoenix's withdrawal fee against the redemption limit (the fixture has none); nothing on mainnet.
 - The TypeScript side: no vector for the `"lender"` seed; `LenderPosition` is not in the IDL, so a
-  client generated from it (F07) has no decoder for it.
+  client generated from it (the TypeScript client) has no decoder for it.
 - That the linker drops the unreferenced debt seams from the binary [I].

@@ -4,7 +4,7 @@
     cd risk && uv run python scripts/regenerate.py --no-notebook # tables and risk-params.json only
 
 Inputs (nothing is fetched):
-  risk/out/gaps.parquet, intraday_5m.parquet, intraday_1h.parquet, dark_1h.parquet   R01 tables (notebook 01 / vigil_risk.dataset)
+  risk/out/gaps.parquet, intraday_5m.parquet, intraday_1h.parquet, dark_1h.parquet   gap tables (notebook 01 / vigil_risk.dataset)
   risk/data/raw/phoenix/1m/*.json.gz                            Phoenix candles (scripts/fetch_phoenix.py)
   risk/inputs/*.csv                                             curated measurements (scripts/build_inputs.py)
 Outputs:
@@ -57,7 +57,7 @@ REQUIRED: dict[str, dict[str, pl.DataType]] = {
 def load_r01(name: str) -> pl.DataFrame:
     path = OUT / f"{name}.parquet"
     if not path.exists():
-        raise FileNotFoundError(f"{path}: build R01 first (notebook 01 or vigil_risk.dataset.build_all)")
+        raise FileNotFoundError(f"{path}: build the gap dataset first (notebook 01 or vigil_risk.dataset.build_all)")
     df = pl.read_parquet(path)
     for col, dt in REQUIRED[name].items():
         if col not in df.columns or df.schema[col] != dt:
@@ -167,11 +167,11 @@ def exit_report(exits: pl.DataFrame, results: dict[str, C.AssetResult], model: C
         "Cost of a sale in bps, worst run per cell. Perp: versus the mark, before Phoenix's taker fee",
         f"({model.fee_bps('NVDA'):g} bps, added by the calibration). Token: Jupiter quote versus multiplier x mark.",
         "An empty cell was never measured; the calibration then applies the fallback rules of `ExitBook`.", "",
-        "## Listing rule (spec 6.1 criterion 3) and liquidation bonus", "", RP.md_table(rnd(listing)), "",
+        "## Listing rule and liquidation bonus", "", RP.md_table(rnd(listing)), "",
         "## Token, AMM only (Jupiter Metis)", "", RP.md_table(rnd(tok)), "",
         "## Token, AMM + RFQ (Jupiter Ultra), recorded, not used", "", RP.md_table(rnd(tok_rfq)), "",
         "## Perp, linked markets", "", RP.md_table(rnd(prp_v)), "",
-        "Filled fraction of the $1M perp sale where measured in wave 1 (not used: above $100k the calibration",
+        "Filled fraction of the $1M perp sale where measured on 1 Dec 2026 (not used: above $100k the calibration",
         "uses 10 x the $100k cost, [A] linear in size):", "",
         RP.md_table(rnd(fills.filter(pl.col("fill_min").is_not_null()))), "",
         "## Bracket lambdas used, bps (perp: fee included)", "", RP.md_table(rnd(pl.DataFrame(lam_rows))), "",

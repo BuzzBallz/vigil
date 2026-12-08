@@ -1,4 +1,4 @@
-"""Analysis of the night measurement (plan item R03). Read-only: it only reads the files of this folder.
+"""Analysis of the night measurement of perp depth and oracles. Read-only: it only reads the files of this folder.
 
 Per pass (every ~30 minutes) the job stored, for ten Phoenix equity perps:
   - quotes_<TS>.json : simulated SELL quotes of $1k, $10k and $100k (Hawkeye view_order_quote),
@@ -30,7 +30,7 @@ SIZES = (1_000, 10_000, 100_000)
 
 
 def session_of(et: datetime) -> str:
-    """Exit session of a weekday instant, as in spec 4.5 (no holiday in this window)."""
+    """Exit session of a weekday instant, as in the program's exit clock (no holiday in this window)."""
     minutes = et.hour * 60 + et.minute
     if 9 * 60 + 30 <= minutes < 16 * 60:
         return "OPEN"

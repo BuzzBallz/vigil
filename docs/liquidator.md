@@ -1,4 +1,4 @@
-# The liquidator bot (K02)
+# The liquidator bot
 
 Receipt of 2026-12-03. Everything here ran on the host, offline: unit tests against a fake chain
 fed with the LiteSVM fixture's account bytes (`docs/contracts/fixtures/litesvm-flow.json`).
@@ -39,7 +39,7 @@ errors (name and code, never the message).
    not [R, interface]. A skip is logged at DEBUG; nothing else is ever read as "healthy".
 2. **Probe** every position with a non-zero amount (at most 8): simulate `liquidate` with
    `repay_amount` = **twice the account's debt** (at most `u64::MAX`), as the operator tool does
-   [D, coordinator, 3 Dec]. The cap never exceeds the debt [R, `recovery.rs::cap`], so
+   [D, 3 Dec]. The cap never exceeds the debt [R, `recovery.rs::cap`], so
    `check_repay` refuses the probe and the program logs the cap: the bot reads the cap from the
    program and never infers it.
    - **The debt** is `ceil(debt_shares × borrow_index / 10^18)` from the pool's ledger and the
@@ -94,7 +94,7 @@ errors (name and code, never the message).
    the cap less 50 bps accepted) [E]. `vigil-cli liquidate --repay cap` takes the same margin
    (`--cap-margin-bps`, default 50).
 5. **Exit**: among the candidates, the position with the **largest executable repayment**; on a
-   tie, the **first slot** [D, brief]. Slot order is the margin account's order of occupied
+   tie, the **first slot** [D]. Slot order is the margin account's order of occupied
    slots, as the client decodes it.
 6. **Exact simulation** with that `repay`, watching the liquidator's USDC account, collateral
    account and SOL. The `Liquidated` event must be the only one, from the Vigil program, and name
@@ -162,8 +162,8 @@ no usable table is configured, with a sentence that says which.
 | `rebalance_hedge` (as recorded) | **1,245** | 34 | **no** |
 | `liquidate` + `rebalance_hedge` | 1,382 | 37 | no |
 
-The coordinator measured the operator tool's on 3 Dec: `rebalance-hedge` 1,243 bytes, `liquidate`
-with its trim 1,422 [E, coordinator].
+We measured the operator tool's on 3 Dec: `rebalance-hedge` 1,243 bytes, `liquidate`
+with its trim 1,422 [E].
 
 `liquidate` with synthetic accounts, without a table (each position adds an asset and a mint: 66
 bytes; the collateral account creation adds 74):
@@ -191,7 +191,7 @@ stay as without a table (22 to 48 here): **a table shrinks bytes, not account lo
 `TOO_MANY_ACCOUNTS` (over 64) is refused whatever the table (tested with an exit adapter adding
 30 accounts: kit refuses to compile 67).
 
-**Coverage.** The table Alexandre creates (`scripts/g0-mainnet/src/unwind/lut.ts`,
+**Coverage.** The table the owner creates (`scripts/g0-mainnet/src/unwind/lut.ts`,
 `vigilLookupTableEntries`) holds 37 addresses for one owner and one mint. A bot that watches every
 account meets accounts that table was not built for. Measured on the fixture [E]: with a table
 holding only the pool-wide and mint-wide accounts (the fixture's table minus the margin account,
@@ -262,8 +262,7 @@ JSON so it can be saved by hand. No receipt exists yet: nothing was sent.
 ## Running it against a real account
 
 Not possible today: the program is not deployed, so a pass reads no pool and logs "no pool at the
-program's address". Once it is, Alexandre runs these from the repository root; the agents never
-run them. Type the RPC URL without leaving it in the shell history:
+program's address". Once it is, the owner runs these from the repository root, by hand. Type the RPC URL without leaving it in the shell history:
 
 ```bash
 export PATH="/opt/homebrew/bin:$PATH"
@@ -276,7 +275,7 @@ export LIQUIDATOR_LOOKUP_TABLE=<the table created with scripts/g0-mainnet (pnpm 
 Without `LIQUIDATOR_LOOKUP_TABLE`, every `rebalance_hedge` (hedge first, trim) is refused
 `TOO_LARGE` and only `liquidate` with up to 6 positions (5 creating the account) can be built. The
 table must be active and must not have been extended in the slot of the pass. It was built for
-Alexandre's own account; see "Coverage" for other accounts.
+the owner's own account; see "Coverage" for other accounts.
 
 **Simulation pass.** Spent for good: nothing (simulations are free and need no key). Locked:
 nothing. At risk: nothing; the RPC provider sees the read requests.
@@ -353,10 +352,10 @@ twice-the-debt probe and the lookup table (3 Dec, second slice): 14 run, 14 caug
 The first slice's mutant "a token failure outside Vigil counted as within the cap" no longer
 applies: that reading was removed.
 
-## Decisions where the brief was silent [D]
+## Decisions where the design was silent [D]
 
 1. Debt from the ledger, not `view_health` (step 2).
-2. The probe is twice the debt [D, coordinator]; an accepted probe and a failed transfer are
+2. The probe is twice the debt [D]; an accepted probe and a failed transfer are
    `unknown` (they were read as "within the cap" in the first slice).
 3. Unlinked accounts are probed.
 4. `LIQUIDATOR_SOL_PRICE_USDC` is required: the fee is in lamports and the profit in USDC.
@@ -377,13 +376,12 @@ applies: that reading was removed.
 ## Defects and observations
 
 1. **A lone `rebalance_hedge` does not fit a transaction without a lookup table** [E]: the
-   fixture's recorded call with its compute budget is 1,245 bytes (the operator tool's 1,243,
-   coordinator's measurement). The keeper's `simulateRebalances` (`keeper/src/rebalance.ts`, not
+   fixture's recorded call with its compute budget is 1,245 bytes (the operator tool's: 1,243). The keeper's `simulateRebalances` (`keeper/src/rebalance.ts`, not
    changed here) still builds that transaction without a table [I: an RPC should refuse to decode
    it]; the interface's advice "put a `rebalance_hedge` in the same transaction" as `liquidate`
    gives 1,382 bytes. The LiteSVM tests do not enforce the packet limit [I]. The bot now uses the
    configured table for it.
-2. The brief's "without a lookup table `liquidate` and `rebalance_hedge` together exceed 1,232
+2. The design's "without a lookup table `liquidate` and `rebalance_hedge` together exceed 1,232
    bytes" is right, but `rebalance_hedge` alone already does.
 3. The interface's 6117 row says "(in the logs)"; the program logs the cap whenever
    `check_repay` refuses, on 6000 too [R, `handle_liquidate`]. With a probe above the cap, 6000
@@ -397,7 +395,7 @@ applies: that reading was removed.
 
 ## Not built
 
-- A sale exit (the `Exit` interface exists; `hold` is the only adapter) [D, brief].
+- A sale exit (the `Exit` interface exists; `hold` is the only adapter) [D].
 - Creating or extending a lookup table: the bot uses the configured one and never writes it; an
   account it does not cover enough is refused `TOO_LARGE` with that reason.
 - Reading Phoenix's trader-list arena counts: the bot uses the client's header-only lists, as the
@@ -417,7 +415,7 @@ applies: that reading was removed.
   ever signed for a cluster.
 - The hedge-first and trim paths, and an 8-position `liquidate`, are tested at the real limits
   with a synthetic table built from the fixture's accounts, on the fake chain: no RPC has
-  resolved a table for these transactions, and Alexandre's real table was not read.
+  resolved a table for these transactions, and the owner's real table was not read.
 - Compute units on mainnet; the 40,000 CU for the account creation is the operator tool's budget,
   not a measurement.
 - The profit is at the program's valuation; no sale was simulated or made.

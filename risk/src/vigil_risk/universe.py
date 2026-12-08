@@ -1,8 +1,8 @@
 """The study universe: underlyings of Phoenix's equity and ETF perps plus TLT, GLD, SGOV, BIL.
 
-Source of truth: `risk/inputs/universe.csv` (committed). It was curated from wave 1's `overlap.json` (internal
-research folder, not in the repository) by `scripts/build_inputs.py`; `load_universe` reads the CSV and only falls
-back to `overlap.json` when the CSV is absent.
+Source of truth: `risk/inputs/universe.csv` (committed). It was curated from the `overlap.json` of our first read-only
+measurements of 1 Dec 2026 (internal folder, not in the repository) by `scripts/build_inputs.py`; `load_universe`
+reads the CSV and only falls back to `overlap.json` when the CSV is absent.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class Underlying:
     kind: str            # "equity" or "etf" (ANT, listed 2026-11-19, is reclassified to equity)
     name: str
     on_phoenix: bool     # has a Phoenix perp
-    n_tokens: int        # tokens on Solana matched in wave 1
+    n_tokens: int        # tokens on Solana matched on 1 Dec 2026
 
 
 def universe_from_overlap(overlap_path: Path = OVERLAP_JSON) -> list[Underlying]:

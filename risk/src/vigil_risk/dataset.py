@@ -1,4 +1,4 @@
-"""Build the R01 dataset for the whole universe: gaps, earnings nights, short-interval and dark returns.
+"""Build the gap dataset for the whole universe: gaps, earnings nights, short-interval and dark returns.
 
 Outputs (risk/out/): gaps.parquet, earnings.parquet, intraday_5m.parquet, intraday_1h.parquet, dark_5m.parquet,
 dark_1h.parquet, split_audit.parquet, spike_audit.parquet, coverage.parquet.

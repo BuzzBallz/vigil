@@ -163,7 +163,7 @@ tests [E]:
   `sweep --send` loops A, B (SOL), C and stops swept; a further `sweep` is refused in simulation
   (6110 `WriteOffNotAllowed`) and sends nothing. `liquidate --repay cap` reads the cap from the
   program's own refusal in a simulation (8,645.646941 USDC, the published scenario's 8,645.65) and
-  sends the liquidation and the trim in one transaction (short 2,500 → 1,224 lots, as spec 8.7). A
+  sends the liquidation and the trim in one transaction (short 2,500 → 1,224 lots, as in the published scenario). A
   second desk running the same steps with the builders ends in the same state.
 - `tests/refusals.rs`: wrong cluster and wrong binary refused before simulating; a program id other
   than `declare_id!` refused by the configuration; an amount above the ceiling refused declared
@@ -198,7 +198,7 @@ On mainnet, read only, public endpoint `https://api.mainnet-beta.solana.com`, no
 
 ## Decisions
 
-1. The shared builders live in `tools/vigil-ix` (the brief named no folder for that crate).
+1. The shared builders live in `tools/vigil-ix` (no folder had been planned for that crate).
 2. One configuration, one signer: in the guarded launch the wallet is admin, lender, borrower and
    keeper. Every transaction has exactly one signature, the fee payer's.
 3. The cluster is recognised by its genesis hash. `SOLANA_CLUSTER` accepts `mainnet-beta`, or
@@ -227,7 +227,7 @@ On mainnet, read only, public endpoint `https://api.mainnet-beta.solana.com`, no
     fixture's own oracle is never fresh, `tests/src/desk.rs`), and the launch scenario sets Phoenix's
     deposit cooldown to mainnet's 0.
 12. `plan` prices rent at 5,080 lamports per byte by default (mainnet's answer); `--rent-per-byte
-    6960` gives the spec's figures.
+    6960` gives the figures of our first estimates.
 
 ## Defects and gaps found (program and documents; nothing changed there)
 
@@ -243,9 +243,9 @@ On mainnet, read only, public endpoint `https://api.mainnet-beta.solana.com`, no
    calendar, assets, margin accounts, trade and hedge PhUSD accounts, escrows, lender positions.
    Their rent (about 0.021 SOL for the launch at today's rate) is locked for good, and closing the
    program makes whatever they hold unreachable.
-4. **Rent rate in the spec and the brief.** Spec 8.1 and the brief use `(bytes + 128) × 6,960`;
+4. **Rent rate in our first estimates.** Our decisions of 2 Dec used `(bytes + 128) × 6,960`;
    mainnet answered `(bytes + 128) × 5,080` on 2026-12-02 [E]. The program's ProgramData rent is
-   3.534 SOL, not 4.841; every SOL figure of spec 8.1 to 8.7 is 37% high. The G0 runbook's 27,879,040
+   3.534 SOL, not 4.841; every SOL figure of our first estimates is 37% high. The 27,879,040 of `scripts/g0-mainnet/RUNBOOK.md`
    for a trader account already reflected the live rate.
 5. **The interface document does not say that a read's return data is lost when an instruction
    follows it** (`view_health`, `view_collateral`: put `SetComputeUnitLimit` before them) [E on
@@ -260,8 +260,8 @@ On mainnet, read only, public endpoint `https://api.mainnet-beta.solana.com`, no
 - The compute-unit limits are the interface document's, from LiteSVM; mainnet costs more (Hawkeye,
   Phoenix's order and withdrawal) and the limits are inferred until a mainnet simulation.
 - Phoenix's 0.50 USDC withdrawal fee (where and when it is charged) and Phoenix's minimum order size.
-- A really activated Phoenix account accepted by `link_phoenix`; the G0 question whether Phoenix's
-  onboarding activates PDA authorities is still open.
+- A really activated Phoenix account accepted by `link_phoenix`; the question of the first mainnet check
+  (`scripts/g0-mainnet`), whether Phoenix's onboarding activates PDA authorities, is still open.
 - The deploy's costs: source read through a summarising fetch tool at Agave v4.4.2, fees inferred.
 - `markets` on mainnet ran in `OPEN` only: the internal regime and the band were not observed.
 - Not exposed as commands: `append_calendar`, `replace_calendar`, `set_event_windows`,

@@ -1,4 +1,4 @@
-# Automatic hedge and carry floor (P10, P12): receipt, 2026-12-02
+# Automatic hedge and carry floor: receipt, 2026-12-02
 
 > **Addendum, 2026-12-03 (afternoon): `rebalance_hedge` needs an address lookup table** [E,
 > LiteSVM]. With one position it locks 34 accounts and is **1,243 bytes as a legacy transaction**,
@@ -116,7 +116,7 @@ sessions_cross          test result: ok. 3 passed; 0 failed
 valuation               test result: ok. 9 passed; 0 failed
 ```
 
-The Python tests under `risk/` were not run (another agent owns that directory).
+The Python tests under `risk/` were not run (that directory was being edited in parallel).
 
 ## Size and rent [E]
 
@@ -157,7 +157,8 @@ additions to `health::evaluate`); the interface's table carries the new figures.
 Mainnet overheads [I], from `docs/g0-local.md` and `docs/health.md`: Phoenix's market order costs
 about 120k more on mainnet (164k against 41k here), a withdrawal about 18k more, the larger GTI and
 ATB about 0.5k per CPI. Hawkeye's `ViewMargin` (two views per call, three on a shrink) is
-**unmeasured on mainnet**; wave 2 measured `view_bbo` at 171k to 251k there. If `ViewMargin` costs
+**unmeasured on mainnet**; our read-only mainnet measurements of 1 to 2 Dec 2026 put `view_bbo`
+at 171k to 251k there. If `ViewMargin` costs
 the same, three views alone take about 750k and eight positions would not fit in 1.4M. The limits
 are [I] until a mainnet simulation, which must come before the guarded deploy; dropping the middle
 view (the margin after a shrink could be taken from the final evaluation) is the first saving.
@@ -263,10 +264,10 @@ something else excludes nothing; on the repository, exactly `health/tests.rs`, `
 `lending/tests.rs` are excluded. Inline `#[cfg(test)] mod tests { … }` blocks still count: they are
 in real source files.
 
-## Decisions where the spec is silent [D]
+## Decisions where the design is silent [D]
 
 1. **The hedge's measure counts frozen collateral.** `C_init` in health excludes frozen positions
-   (spec 4.3, rules of 2 Dec), so a hedge could never restore it through a stale, frozen or
+   (health rules of 2 Dec), so a hedge could never restore it through a stale, frozen or
    corporate-action position, and a paused pool would make every account "fully hedge". The
    target uses the initial credit of every position; the event and `view_health` still report the
    frozen `C_init`.
@@ -301,27 +302,30 @@ in real source files.
 15. **Event price** is all-in (Phoenix's fee included), from the hedge account's cash and virtual
     quote lots; `trader_position` was added to `phoenix-cpi` and pinned against the SDK.
 
-## Spec defects (`spec/00-spec.md`)
+## Decisions that changed during the build
 
-- **4.4 point 1 against 4.3** (frozen collateral): "restores the initial condition" is impossible
+"Point N" below is a point of the design's list of how the three defences are built; rules A, B
+and C are its three defences.
+
+- **Point 1 against the health condition** (frozen collateral): "restores the initial condition" is impossible
   through a position whose initial credit is zero by the freeze rule (decision 1).
-- **4.4 point 1** ignores trading costs and so does not prevent flapping once they are counted
+- **Point 1** ignores trading costs and so does not prevent flapping once they are counted
   (decisions 2 and 3).
-- **4.4 rule C** says the slippage cap is "checked through Hawkeye `view_order_quote`"; point 4 of
+- **Rule C** says the slippage cap is "checked through Hawkeye `view_order_quote`"; point 4 of
   the same section says no quote view is needed. Built per point 4.
-- **4.4 rule C and plan item P10** name `top_up_hedge` as an instruction; point 2 makes it
-  `rebalance_hedge` with no size change. Built per point 2; P10's wording is stale.
-- **4.4 rule C** writes `rebalance_hedge(account)`, point 1 `rebalance_hedge(account, asset)`.
+- **Rule C and the build plan** name `top_up_hedge` as an instruction; point 2 makes it
+  `rebalance_hedge` with no size change. Built per point 2; the plan's wording is stale.
+- **Rule C** writes `rebalance_hedge(account)`, point 1 `rebalance_hedge(account, asset)`.
   Built per position.
-- **4.4 point 4** "the valuation price" is ambiguous: valuation has two (`min(mark, index)` and the
+- **Point 4** "the valuation price" is ambiguous: valuation has two (`min(mark, index)` and the
   index) (decision 6).
-- **4.4 point 2** binds the margin "only by the pool's cash"; the brief binds it by the pause and
-  the debt caps too (as `add_debt` decides). Built per the brief.
-- **5 / 4.4** publish `hedge_margin` per row **and level** without saying which level the program
+- **Point 2** binds the margin "only by the pool's cash"; a later rule binds it by the pause and
+  the debt caps too (as `add_debt` decides). Built per the later rule.
+- **The design's risk tables and rule C** publish `hedge_margin` per row **and level** without saying which level the program
   holds (decision 5).
-- **8.1 fact 1** ("none [no PhUSD account] for the hedge authority, which is funded by
-  `TransferCollateral`") is superseded by 4.4 point 3.
-- **4.4 points 1 and 4 against Phoenix**: "a shrink is still allowed [on a stale price]" cannot
+- **The first decision of 2 Dec** ("none [no PhUSD account] for the hedge authority, which is funded by
+  `TransferCollateral`") is superseded by point 3.
+- **Points 1 and 4 against Phoenix**: "a shrink is still allowed [on a stale price]" cannot
   happen while the hedge account holds a position on that perp: Hawkeye refuses its margin view
   (0x3001), so no health evaluation of the account runs (and neither do `view_health`, `borrow` or
   a withdrawal under debt). With a stale price only the band case remains reachable.

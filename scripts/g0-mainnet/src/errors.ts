@@ -1,5 +1,5 @@
 /**
- * Error classes of the G0 mainnet tooling.
+ * Error classes of the `scripts/g0-mainnet` tooling.
  *
  * Every failure the scripts can report is one of these, so the command line
  * can tell an expected refusal (validation, cost, configuration) from a bug.

@@ -1,10 +1,10 @@
-"""Group the R01 dataset and summarize the down tail of each group (tables for the notebook and the report).
+"""Group the gap dataset and summarize the down tail of each group (tables for the notebook and the report).
 
 Groups of close-to-open intervals ("bucket"):
   overnight_ex_earn   weekday nights that are not earnings nights
   weekend_ex_earn     Friday-to-Monday intervals that are not earnings nights
   holiday_ex_earn     intervals containing a weekday exchange holiday, not earnings nights
-  closed_long_ex_earn weekend + holiday (spec 4.5 WEEKEND session), not earnings nights
+  closed_long_ex_earn weekend + holiday (the exit clock's WEEKEND session), not earnings nights
   earnings            earnings nights (reported or inferred), whatever the interval type
   all                 every interval
 Standardized gaps: gap / sigma_60, where sigma_60 is the standard deviation of the 60 previous daily

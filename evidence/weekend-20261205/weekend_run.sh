@@ -1,5 +1,6 @@
 #!/bin/bash
-# Read-only weekend measurement (plan items R02 and R03). Nothing is signed or sent, and no key file is read:
+# Read-only weekend measurement of perp depth, band, funding and oracles. Nothing is signed or sent, and no
+# key file is read:
 # every Phoenix call is a simulateTransaction with sigVerify off, or a getAccountInfo, on the public endpoint.
 #
 # Waits until Fri 4 Dec 20:30 UTC (15:30 ET, half an hour before the close), then runs a pass every 30 minutes
@@ -13,9 +14,10 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 export PATH="$HOME/.local/share/solana/install/active_release/bin:/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
 # Fee payer of the simulations: it never signs, it only has to exist and hold SOL. This is the wallet that paid
-# gate G0's registrations (docs/receipts/).
+# registration of the two Phoenix trader accounts on 2 Dec (docs/receipts/).
 PAYER="XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM"
-# Phoenix trader account the quotes and the funding view are taken for: gate G0's trade account (docs/receipts/).
+# Phoenix trader account the quotes and the funding view are taken for: the trade account registered on 2 Dec
+# (docs/receipts/).
 # A quote does not check the trader's margin.
 TRADER="DFN4Cyo25is9bhnZLtpMmqksUgVzexsab3hdemd4KwjH"
 

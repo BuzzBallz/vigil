@@ -1,7 +1,7 @@
 """Regime P ("C_prog"): the hedge, the margin and the liquidation as the on-chain program applies them, on the
 daily grid. Sources: docs/hedge.md (with its addenda), docs/recovery.md (with its addendum), docs/health.md,
-docs/contracts/program-interface.md ("Hedging", "Recovery": the order of the defences), spec 4.4 "How the three
-defences are built".
+docs/contracts/program-interface.md ("Hedging", "Recovery": the order of the defences), and the design's three
+defences (hedge, sweep, liquidation).
 
 What is mirrored (program -> here):
   trigger   `rebalance_hedge` may grow a position's short only when the account is unhealthy at maintenance under
@@ -41,7 +41,7 @@ What is mirrored (program -> here):
             borrow_measure="full" is the superseded run (C_prog_relief), where C_init with full relief also bounded
             borrowing. Borrowing is refused above the pool's ceiling (utilisation after the loan, 50%).
   floor     the owner's carry floor: the target is the larger of what health needs and the floor, growing to the
-            floor needs no breach (hedge.md, P12); raising a floor's pool check is not modelled.
+            floor needs no breach (hedge.md, the carry floor); raising a floor's pool check is not modelled.
 Not modelled: the trading account's cash and its sweep, the carry floor, open-interest caps, Phoenix refusing an
 order (or a partial fill), the stale price and saturated band cases, the 0.50 USD withdrawal fee.
 """

@@ -1,4 +1,4 @@
-"""US equity exchange calendar (NYSE/Nasdaq) in America/New_York, and the session taxonomy of spec 4.5.
+"""US equity exchange calendar (NYSE/Nasdaq) in America/New_York, and the session taxonomy of the program's exit clock.
 
 Calendar rules (NYSE Rule 7.2 holidays, as applied since 2012):
   New Year's Day   Jan 1; Sunday -> Monday Jan 2; Saturday -> NOT observed (NYSE does not close Fri Dec 31)
@@ -15,7 +15,7 @@ Unscheduled closures: 2012-10-29 and 2012-10-30 (Hurricane Sandy), 2018-12-05 (G
 Early closes at 13:00 ET: the Friday after Thanksgiving; July 3 when it is a weekday trading day; Dec 24 when it is a
 weekday trading day. `audit_against_trading_days` checks the whole calendar against observed daily bars.
 
-Session taxonomy (spec 4.5):
+Session taxonomy (the program's exit clock, `programs/vigil/src/sessions.rs`):
   OPEN       09:30 to the close (16:00, or 13:00 on an early-close day) on a trading day
   PRE_CLOSE  overlay: the last 15 minutes of OPEN (closed-hours weights apply)
   OVERNIGHT  closed time whose surrounding close-to-open interval is a plain weekday night
@@ -247,7 +247,7 @@ def _to_et(ts: datetime) -> datetime:
 
 
 def session_at(ts: datetime) -> SessionState:
-    """Spec 4.5 session for an instant (aware datetime)."""
+    """Exit-clock session for an instant (aware datetime)."""
     t = _to_et(ts)
     d = t.date()
     if is_trading_day(d):

@@ -1,4 +1,4 @@
-# Perp depth, band, funding and oracles over the weekend of 5 to 7 Dec 2026 (plan items R02, R03)
+# Perp depth, band, funding and oracles over the weekend of 5 to 7 Dec 2026
 
 Labels: **[E]** executed, **[I]** inferred, **[D]** decision.
 
@@ -59,10 +59,10 @@ TSLA), plus TLT for continuity with the night run [D].
 signature verification off, or a `getAccountInfo`, on Solana's public mainnet endpoint. **Nothing is signed or
 sent, and no key file is read.** Two public keys are passed:
 
-- the fee payer of the simulations, which never signs and only has to hold SOL: the wallet that paid gate G0's
-  registrations;
-- the Phoenix trader account the quotes and the funding view are taken for: gate G0's trade account. A quote does
-  not check the trader's margin.
+- the fee payer of the simulations, which never signs and only has to hold SOL: the wallet that paid the
+  registration of the two Phoenix trader accounts on 2 Dec;
+- the Phoenix trader account the quotes and the funding view are taken for: the trade account registered on 2 Dec.
+  A quote does not check the trader's margin.
 
 Both are in `docs/receipts/`. The quotes are built with the Phoenix SDK's own builders (rise-public 930d600), and
 the `PerpAssetMap` entries are decoded with `crates/phoenix-cpi`, the decoder the program uses.
@@ -89,6 +89,6 @@ The analysis classifies each pass by session: `EXTENDED-post`, `WEEKEND` (Friday
 - **Quotes simulated, not executed**, as in the night run: no order is placed.
 - **Funding is recorded as Hawkeye returns it.** The field is named `current_funding_rate_micro_bps`, but the
   SDK does not document its period, so the analysis reports it raw and only compares sessions [I].
-- **The token-to-perp basis is not measured here.** R02 asks for it through the weekend; it needs a token price,
+- **The token-to-perp basis is not measured here.** The plan asked for it through the weekend; it needs a token price,
   which this run does not read.
 - **One weekend.** It is the first weekend after the hackathon's start, and nothing makes it typical [I].

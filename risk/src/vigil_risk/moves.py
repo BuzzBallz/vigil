@@ -2,8 +2,8 @@
 
 Sources
   phoenix   1-minute mark closes of every Phoenix equity perp (`phoenix_candles`), Phoenix's own history only.
-  yahoo     5-minute stock bars with pre- and post-market (R01 `intraday_5m.parquet`, 59 days).
-  dark      last post-market print to first pre-market print (R01 `dark_1h.parquet`, 2 years): the whole
+  yahoo     5-minute stock bars with pre- and post-market (gap dataset `intraday_5m.parquet`, 59 days).
+  dark      last post-market print to first pre-market print (gap dataset `dark_1h.parquet`, 2 years): the whole
             20:00 to 04:00 window as the stock data sees it.
 
 Phoenix moves
@@ -16,7 +16,7 @@ Phoenix moves
 Standardisation (all sources)
   z = r / sigma, with sigma the standard deviation of the 60 daily close-to-close total returns up to and
   including the last regular close before the start of the move (at least 40 returns), from `gaps.parquet`.
-  This is the trailing 60-day daily standard deviation of spec 5, without look-ahead.
+  This is the trailing 60-day daily standard deviation of the risk model's design, without look-ahead.
 """
 from __future__ import annotations
 
@@ -165,7 +165,7 @@ def all_phoenix_moves(symbols: list[str] | None = None) -> tuple[pl.DataFrame, p
 # ------------------------------------------------------------------------------------------------- yahoo
 
 def yahoo_moves(intraday_5m: pl.DataFrame) -> pl.DataFrame:
-    """R01 5-minute horizon returns relabelled to the exit clock (pre/post -> EXTENDED, regular -> OPEN)."""
+    """Gap dataset 5-minute horizon returns relabelled to the exit clock (pre/post -> EXTENDED, regular -> OPEN)."""
     need = {"ticker", "date", "phase", "horizon_min", "start_minute", "ret"}
     if not need <= set(intraday_5m.columns):
         raise MovesError(f"intraday frame lacks {need - set(intraday_5m.columns)}")

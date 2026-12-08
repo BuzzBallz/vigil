@@ -1,7 +1,7 @@
 # Collateral side: registry, calendar, escrow, allowlist (receipt, 2026-12-02)
 
-Plan items P02 (registry), P04 (escrow), P06 (exit clock only, no Phoenix regime) and the allowlist
-and pause switches of P14. Built and run on LiteSVM 0.16 on 2026-12-02 between 08:20 and 08:50 UTC.
+The asset registry, the escrow, the exit clock (without Phoenix's price regime) and the guarded
+launch's allowlist and pause switches. Built and run on LiteSVM 0.16 on 2026-12-02 between 08:20 and 08:50 UTC.
 Nothing was deployed, signed or sent; the only network access was seven read-only `getAccountInfo`
 calls to `api.mainnet-beta.solana.com` for the mint fixtures. The interface is in
 `docs/contracts/program-interface.md` ("Collateral side"); the IDL is regenerated.
@@ -124,7 +124,7 @@ would undervalue NVDAx by 11.2 bps from then on [E].
 four DST changes; 2,999 random), all in [2026-01-01, 2028-01-01) UTC, with Python's
 `session_at` and `phase_at`; `risk/tests/test_session_vectors.py` pins the committed file to a
 fresh export. `tests/sessions_cross.rs` recomputes all of them with the program's exit clock on
-the calendar the tests load (2025-12-01 to 2027-12-31; the spec's dates for 2026-12 onward and
+the calendar the tests load (2025-12-01 to 2027-12-31; the design's calendar for 2026-12 onward and
 Python's computed dates before, which agree on the overlap) [E]:
 
 | Result | Vectors |
@@ -137,14 +137,14 @@ Python's computed dates before, which agree on the overlap) [E]:
 
 **Finding: the two do not define the same thing.** `vigil_risk.sessions` labels an instant by the
 close-to-open interval around it (`OPEN`, `OVERNIGHT`, `WEEKEND`, the unit the gap dataset is
-calibrated on); spec 4.5 labels it by the hour (`OPEN`, `EXTENDED`, `NIGHT`, `WEEKEND`, weekend =
-Friday 20:00 to Sunday 20:00). The program follows spec 4.5. The 1,562 disagreements (8.2%) are
+calibrated on); the program's exit clock labels it by the hour (`OPEN`, `EXTENDED`, `NIGHT`,
+`WEEKEND`, weekend = Friday 20:00 to Sunday 20:00), as the design specifies. The 1,562 disagreements (8.2%) are
 all of the three kinds above, counted and pinned in the test; none was aligned. The PRE flag agrees
 everywhere Python defines one (the last 15 minutes of `OPEN`). Consequence for the risk model [I]:
 the `WEEKEND` weights are calibrated on the whole Friday-close-to-Monday-open gap but apply on chain
 only from Friday 20:00 to Sunday 20:00; Friday post-market and Sunday night to Monday's open use the
 `EXTENDED` and `NIGHT` rows. That is right only if the perp can be traded at external prices in
-those hours (spec 4.4, rule C, which is the premise of the design); otherwise those rows must carry
+those hours (rule C of the hedge, which is the premise of the design); otherwise those rows must carry
 the weekend tail.
 
 Properties [E]: walking every boundary from 2026-01-01T00:00Z to 2027-12-31 20:00 ET, each is
@@ -170,24 +170,24 @@ Each removes one check, rebuilds the SBF program, runs the test that should catc
 | exit clock: early-close afternoon `EXTENDED` instead of `WEEKEND` | `sessions_cross every_python_vector` | FAILED, exit 101 | ok, exit 0 |
 | weight table: hedged ≥ unhedged invariant removed | `collateral weight_tables_are_validated` | FAILED, exit 101 | ok, exit 0 |
 
-## Decisions where the spec was silent [D]
+## Decisions where the design was silent [D]
 
 1. **Holidays in the hourly sessions.** A weekday closure is treated like a Saturday: `WEEKEND` from
    20:00 on the last trading day before it (13:00 after an early close) to 20:00 on the eve of the
-   next trading day; the night after it is `NIGHT`. This keeps spec 4.5's weekend (Friday 20:00 to
+   next trading day; the night after it is `NIGHT`. This keeps the exit clock's weekend (Friday 20:00 to
    Sunday 20:00), matches Phoenix's published pattern for 2026-12-24/25, and agrees with the
    Python test that puts 20:00 on the eve of Thanksgiving in `WEEKEND`.
 2. An early-close day followed by a trading day (none in 2026–2027) is `WEEKEND` from 13:00 to
    20:00, then `NIGHT`.
 3. `PRE` applies before **every** boundary, as `next_boundary − ts ≤ 900 s`, with the lower of the
    two rows: before a rising boundary that is the current row, so it changes nothing.
-4. The size tier applies to the whole value of a position (spec 4.4/5 `w(a, s, x)`), not by bracket.
+4. The size tier applies to the whole value of a position (the weight `w(a, s, x)` of the design), not by bracket.
 5. Units: weights in bps (`u16`); USD in micro-USD (`u64`); calendar dates as day numbers (`u32`,
    days since 1970-01-01, ET days); windows `[start, end)` in unix seconds.
 6. Calendar capacity 48 closures, 16 early closes; weekends never listed; append only after the old
    coverage. The test calendar covers 2025-12-01 to 2027-12-31 so that every UTC instant of 2026 and
-   2027 has a session; dates before 2026-12-01 come from `vigil_risk.sessions` (the spec's file
-   starts on 2026-12-01).
+   2027 has a session; dates before 2026-12-01 come from `vigil_risk.sessions` (the calendar file
+   the design came with starts on 2026-12-01).
 7. Risk parameters: version ≥ 1, never decreasing; a higher version replaces the pool's hash, the
    same version must carry the same hash; each asset records the version it was written under.
 8. Revoking an owner closes its `Allowed` account. `set_pool_switches` sets all three switches at
@@ -199,7 +199,7 @@ Each removes one check, rebuilds the SBF program, runs the test that should catc
     before the transfer, and stay open while USDC is outstanding on Phoenix.
 11. Interim withdrawal rule: `usdc_defunded >= usdc_funded`. The destination must be a token account
     of the mint whose owner field is the margin account's owner (any such account, not only the ATA).
-12. Margin layout: version 2 appended after the G0 fields; version 1 accounts are reallocated by a
+12. Margin layout: version 2 appended after the first layout's fields (`docs/g0-local.md`); version 1 accounts are reallocated by a
     permissionless `migrate_margin_account`. Pool fields were appended without migration (no pool
     exists anywhere).
 13. Listing refuses a mint with a transfer-hook program set and the `RateTimesIndex` valuation; a
@@ -210,44 +210,44 @@ Each removes one check, rebuilds the SBF program, runs the test that should catc
     non-positive, non-finite or sub-10^-12 multiplier is an error (6068), never 0 or 1.
 16. New errors 6030 to 6068 appended; 6067 and 6068 are for the next slice's use of the pure functions.
 
-## Spec defects and findings
+## Decisions that changed during the build, and findings
 
-1. **§4.5 vs `vigil_risk.sessions`**: different taxonomies (interval vs hour), 1,562 of 19,071
-   vectors differ, all classified above. Either the spec's weekend boundaries or the calibration
+1. **The design's exit clock vs `vigil_risk.sessions`**: different taxonomies (interval vs hour), 1,562 of 19,071
+   vectors differ, all classified above. Either the design's weekend boundaries or the calibration
    unit should be stated as the one the weights mean.
-2. **§4.5 is silent on the night before a weekday holiday** ("NIGHT ... Sunday to Thursday nights"
+2. **The exit clock is silent on the night before a weekday holiday** ("NIGHT ... Sunday to Thursday nights"
    would make the eve of Thanksgiving a NIGHT): decision 1.
-3. **§4.4 / §5 whole-position size tiers make credit non-monotonic**: with weights 80% below $100k
+3. **The design's whole-position size tiers make credit non-monotonic**: with weights 80% below $100k
    and 75% above, $99,999 of collateral gives $79,999 of credit and $100,000 gives $75,000. Use
    bracket (marginal) tiers or constrain the published tables.
-4. **§4.5 `CORPORATE_ACTION` cannot always be placed "24 hours around a multiplier change"**:
+4. **`CORPORATE_ACTION` cannot always be placed "24 hours around a multiplier change"**:
    Backpack rewrote NVDA's multiplier in place with timestamp 0 (no advance notice), Ondo rewrote both
    fields of NVDAon, and NVDAx activated at 01:30 UTC rather than the documented 00:30. The admin
    window cannot anticipate the first two; reading the effective multiplier at every valuation (as
    built) is what protects the value.
-5. **`collateral-tokens.md` §1 is stale for two mints one day later**: NVDAon 1.0017152 → 1.0028332,
+5. **Our token survey of 1 Dec 2026 is stale for two mints one day later**: NVDAon 1.0017152 → 1.0028332,
    Backpack NVDA 1 → 1.0011170 (fixtures of 2026-12-02).
-6. **§4.2 step 3 "179-byte account, 0.00214 SOL"** is the associated token account (with
+6. **The design's escrow "179-byte account, 0.00214 SOL"** is the associated token account (with
    `ImmutableOwner`); the PDA escrow is 175 bytes, 0.00211 SOL.
-7. **Interim withdrawals and Phoenix's $0.50 fee (§4.2 step 6, §8.1)**: `defund` records what
+7. **Interim withdrawals and Phoenix's $0.50 fee **: `defund` records what
    arrives, so after any fee `usdc_defunded < usdc_funded` and the interim rule blocks withdrawals
    until the health engine replaces it.
-8. **§8.1 rent**: the program is now 485,960 B, 3.383 SOL.
+8. **Rent of the decisions of 2 Dec**: the program is now 485,960 B, 3.383 SOL.
 
 ## What is not proven
 
-- Nothing on mainnet: no escrow transaction there (G1), and LiteSVM's Token-2022 is build 11.0.0,
+- Nothing on mainnet: no escrow transaction there, and LiteSVM's Token-2022 is build 11.0.0,
   not necessarily mainnet's.
 - Pause, hook and freeze refusals were exercised by editing the real mint and escrow bytes, not by
   an issuer action. A transfer-fee mint (the `received < amount` path) and a permanent-delegate
   seizure (escrow below the recorded position) were not exercised.
 - The migration ran on a version 1 account forged from a version 2 one, not on an account written
-  by the G0 binary.
+  by the first binary (`docs/g0-local.md`).
 - The exit clock, the weight lookup and the multiplier are pure functions tested on the host; no
   instruction calls them yet, so their on-chain compute cost is unmeasured. Phoenix's price regime
   is not read; `borrowing_paused`, `borrowing_frozen` and the corporate-action window are stored and
   not enforced.
-- The 2027 calendar rests on NYSE's page alone (the spec file's note); dates before 2026-12-01 rest
+- The 2027 calendar rests on NYSE's page alone (the note of the calendar file the design came with); dates before 2026-12-01 rest
   on `vigil_risk.sessions`' rules.
-- No TypeScript client or Vitest vector for the four new seeds (lane B); `tests/collateral_pda_vectors.rs`
+- No TypeScript client or Vitest vector for the four new seeds at the time; `tests/collateral_pda_vectors.rs`
   freezes them on the Rust side only.

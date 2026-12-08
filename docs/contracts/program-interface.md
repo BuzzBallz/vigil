@@ -1,6 +1,6 @@
 # Vigil program interface
 
-State of the program on 2026-12-02 (G0 instructions, then the collateral side: registry, calendar,
+State of the program on 2026-12-02 (the first instructions, `docs/g0-local.md`, then the collateral side: registry, calendar,
 escrow, allowlist; then valuation: Phoenix's price read on chain, guards, two clocks, corporate
 actions, bracketed credit, `view_collateral`; then the lender pool: `lend`, `redeem`, `accrue`,
 rate curve, insurance reserve, caps, two-step admin transfer, debt shares in the margin account;
@@ -254,7 +254,7 @@ See "Scaffolding status" and "Recovery".
 
 ## Collateral side (2026-12-02): registry, calendar, escrow, allowlist
 
-Plan items P02 (registry), P04 (escrow), P06 (exit clock only) and the allowlist of P14. No price is
+The asset registry, the escrow, the exit clock (alone) and the guarded launch's allowlist. No price is
 read and no health is computed here; the seams for the next slice are listed at the end.
 
 ### Units and encodings
@@ -282,7 +282,7 @@ pool, `deposits_paused` also blocks `lend` (6077) and `borrowing_paused` is chec
 | Account | Discriminator | Size (bytes, with discriminator) | Content |
 |---|---|---|---|
 | `Pool` | `f19a6d0411b16dbc` | 472 (322 before the lender pool, 468 before the health slice, 470 before the recovery slice) | as above, then (lender pool, appended) `pending_admin: pubkey, lending: LendingParams, ledger: Ledger` |
-| `MarginAccount` | `85dcadd5b3d32bee` | 543 (version 5); 542 (version 4); 526 (version 3); 510 (version 2); 189 (version 1) | G0 fields, then `layout_version: u8` (5), `positions: [CollateralPosition { mint, amount }; 8]` (empty slot: default mint, 0), then (version 3) `debt_shares: u128`, then (version 4) `hedge_floor_bps: [u16; 8]` (the carry floor of `positions[i]`), then (version 5) `recovery: RecoveryState` (Borsh enum, one byte: 0 `Active`, 1 `Sweeping`, 2 `Swept`) |
+| `MarginAccount` | `85dcadd5b3d32bee` | 543 (version 5); 542 (version 4); 526 (version 3); 510 (version 2); 189 (version 1) | the first layout's fields, then `layout_version: u8` (5), `positions: [CollateralPosition { mint, amount }; 8]` (empty slot: default mint, 0), then (version 3) `debt_shares: u128`, then (version 4) `hedge_floor_bps: [u16; 8]` (the carry floor of `positions[i]`), then (version 5) `recovery: RecoveryState` (Borsh enum, one byte: 0 `Active`, 1 `Sweeping`, 2 `Swept`) |
 | `Asset` | `eab4f1fc8be0a008` | 534 for a new listing (508 before the hedging slice, 478 before the valuation slice) | `pool, mint, token_program, decimals, class, issuer_id: u16, valuation, perp, status, cap_raw, total_escrowed_raw, params_version: u32, weights, event_windows: [TimeWindow; 8], event_window_count: u8, corporate_action: TimeWindow, bump`, then (valuation, appended) `last_multiplier: u64, corporate_action_until: i64, corporate_action_multiplier: u64, deviation_limit_bps: u16, band_margin_bps: u16, corporate_action_threshold_bps: u16`, then (hedging, appended) `hedge: HedgeParams` (26 bytes). Borsh data, not fixed offsets: `valuation` is an enum written at its variant's size (`PhoenixIndex` 5 bytes, `RateTimesIndex` 37), so a `PhoenixIndex` asset's data is 32 bytes shorter than the account and ends in zeros. An asset listed before the hedging slice (508 bytes) therefore still loads, with `hedge` all zero (not hedgeable), and `set_weight_table` writes `hedge` into the same 508 bytes (502 used): no reallocation (`tests/hedge.rs`) |
 | `Calendar` | `9df0ba39d593972e` | 311 | `pool, first_day, last_day, closure_count, early_close_count, closures: [u32; 48], early_closes: [u32; 16], revision: u32, bump` |
 | `Allowed` | `de9ed0cca806d147` | 73 | `pool, owner, bump` |
@@ -457,7 +457,7 @@ another wallet. Event: `CollateralWithdrawn`.
 
 ### `migrate_margin_account()` — anyone
 
-Reallocates a version 1 margin account (the G0 layout, 189 bytes), a version 2 one (collateral
+Reallocates a version 1 margin account (the first layout, 189 bytes), a version 2 one (collateral
 side, 510 bytes, recognised by its length and its layout byte, 2), a version 3 one (lender pool,
 526 bytes, layout byte 3) or a version 4 one (hedging slice, 542 bytes, layout byte 4) to version 5
 (543 bytes, recovery slice): the payer tops up the rent, every existing byte is kept except the
@@ -500,7 +500,7 @@ tiers) over the same rows. The single-weight lookup `Asset::weight_bps` / `weigh
 
 ## Valuation (2026-12-02): Phoenix's price on chain, guards, two clocks, `view_collateral`
 
-Plan items P05 (gate G2) and the two clocks and `CORPORATE_ACTION` of P06. Rules in
+Phoenix's price read on chain, the two clocks and `CORPORATE_ACTION`. Rules in
 `programs/vigil/src/valuation.rs`, decoder in `crates/phoenix-cpi/src/perp_asset_map.rs`; receipt
 `docs/valuation.md`. No new PDA, no new seed.
 
@@ -622,7 +622,7 @@ borrowing and (for `CORPORATE_ACTION`) collateral withdrawal; the interim withdr
 
 ## Lender pool (2026-12-02): lend, redeem, accrue, reserve, caps, admin transfer, debt shares
 
-Plan item P01 (gate G4, "pool invariants"). Rules in `programs/vigil/src/lending.rs` (plain
+The lender pool and its invariants. Rules in `programs/vigil/src/lending.rs` (plain
 functions, unit and property tests in `lending/tests.rs`), instructions in
 `instructions/lender.rs` and `instructions/pool_admin.rs`; receipt `docs/pool.md`. One new PDA:
 the lender position `["lender", pool, owner]` (frozen from now on).
@@ -693,7 +693,7 @@ kink, 72% at 100%), reserve factor 1,000, `max_total_lent` 200 USDC, `max_total_
 `max_debt_per_account` 0 (no borrowing until the admin sets them), `max_utilisation_bps` 5,000,
 `sweep_slippage_bps` 100 (the limit of `sweep`'s closing orders, see "Recovery").
 
-**Borrowing ceiling (spec 4.7).** `borrow` is refused (6088) when the pool's utilisation after it,
+**Borrowing ceiling.** `borrow` is refused (6088) when the pool's utilisation after it,
 `debt / (cash + debt)` rounded up, exceeds `max_utilisation_bps`. The hedge is not bound by it
 (`rebalance_hedge`'s margin and fee).
 
@@ -773,7 +773,7 @@ through these functions on `Pool`
 
 ## Health and borrowing (2026-12-02): `borrow`, `repay`, `withdraw_from_trade`, `view_health`
 
-### Health (spec 4.3; code `programs/vigil/src/health.rs`)
+### Health (code `programs/vigil/src/health.rs`)
 
 **Rule of 3 Dec: three measures.** A hedge the program placed to protect an account gives that
 account no new borrowing power.
@@ -890,7 +890,7 @@ Event `Repaid`.
 **`withdraw_from_trade`.** `amount > 0` (6000); the cash path; no sweep open or done (6104,
 recovery slice); `owner_usdc` is a USDC account of the
 owner (6046); the lists; Phoenix withdraw, Ember, the pool's USDC account, then on to `owner_usdc`
-(the pool's books never hold it); then `C_init + E ≥ D` on the borrowing measure (6089). Spec 4.3: that cash was never
+(the pool's books never hold it); then `C_init + E ≥ D` on the borrowing measure (6089). By the health condition, that cash was never
 counted, so its departure changes no health figure; it is refused only when the account is already
 below the initial level. Event `WithdrawnFromTrade`.
 
@@ -968,7 +968,7 @@ no initial relief), `NOT_LINKED` 13 (header), `SESSION_OVERRIDE` 14 (header).
 
 ## Hedging (2026-12-02): `rebalance_hedge`, `set_hedge_floor`
 
-Plan items P10 and P12 (spec 4.4, "How the three defences are built", points 1 to 5). Rules in
+The hedge and the carry floor: the first five points of how the three defences are built. Rules in
 `programs/vigil/src/hedge.rs` (plain functions, unit and property tests in `hedge/tests.rs`),
 instructions in `instructions/rebalance_hedge.rs`; receipt `docs/hedge.md`. One new PDA: the hedge
 authority's PhUSD account `["hedge_phusd", margin_account]` (frozen, see "Addresses").
@@ -1138,13 +1138,13 @@ accrues five days of interest) used 325,804 CU; its release 333,768. About 33k t
 position (two health evaluations). Mainnet will cost more [I]: Phoenix's market order is about 120k
 more there (164k against 41k on the fixture, `docs/g0-local.md`), a withdrawal about 18k more, the
 larger GTI and ATB about 0.5k per CPI, and Hawkeye's `ViewMargin` (two or three per call) is not
-measured on mainnet: wave 2 measured `view_bbo` at 171k to 251k there. If `ViewMargin` costs as much,
+measured on mainnet: our read-only mainnet measurements of 1 to 2 Dec 2026 put `view_bbo` at 171k to 251k there. If `ViewMargin` costs as much,
 three of them alone add up to 750k and eight positions would not fit the 1.4M transaction maximum:
 the limits above are [I] until a mainnet simulation, which must come before the guarded deploy.
 
 ## Recovery (2026-12-02): `sweep`, `restore_delegate`, `liquidate`
 
-Spec 4.4 ("How the three defences are built", points 6 and 7) and 8.6 ("For the last slice"). The
+The last two points of how the three defences are built: sweep and liquidation. The
 pure rules are `programs/vigil/src/recovery.rs`; the instructions
 `programs/vigil/src/instructions/recovery.rs`. Receipt: `docs/recovery.md`.
 
@@ -1424,7 +1424,7 @@ cost 7,136 bytes more (`docs/unwind.md`).
 
 A single-pool route measured on the public quote service for TSLAx to USDC carries 18 to 20
 distinct accounts including its program, of which the owner, the owner's two token accounts, both
-mints and both token programs are already in the transaction [coordinator, 3 Dec]: about 11 to 13
+mints and both token programs are already in the transaction [measured by us, 3 Dec]: about 11 to 13
 new, which fits the 29 left (and the 24 left by the one-transaction hedged exit) [I]. `repay` from
 the wallet carries the whole `OwnerCash` list although it reads only the vault and the mint (13 of
 the 35). v1 transactions may have a higher lock limit (Agave raises it to 96 then 128 behind two
@@ -1649,7 +1649,7 @@ compute-budget instruction; the figure is Vigil's whole invocation, Phoenix and 
 (`tests/g0_local.rs::g0_scenario`, `tests/predeploy.rs`). [E] = executed here, [I] = inferred.
 
 Mainnet state is larger than the fixture: Phoenix's own market order costs 159k to 164k CU on
-mainnet against 41k here [E, wave 2 and `docs/g0-local.md`], a withdrawal 42k [E, wave 2]; the GTI
+mainnet against 41k here [E, our read-only mainnet measurements of 1 to 2 Dec 2026 and `docs/g0-local.md`], a withdrawal 42k [E, same measurements]; the GTI
 and ATB are 6.6 and 14.5 times the fixture's size, about +0.5k CU per CPI [I]. Each extra arena pair
 (one GTI and one ATB arena) costs 2.3k to 3.0k CU here [E]. The limits below cover that with margin. They are [I] until measured on
 mainnet; the client should set `SetComputeUnitLimit` on every transaction (priority fees are paid on
@@ -1658,7 +1658,7 @@ the limit requested, so do not inflate it further).
 | Instruction | CU measured (z) | CU at opt-level 3 | Recommended limit |
 |---|---|---|---|
 | `init_pool` | 45,900 (46,487 with the collateral fields) | 32,239 | 80,000 |
-| `open_margin_account` | 40,526 (G0); 38,403 for an allowlisted owner in `tests/collateral.rs` | 30,164 | 70,000 |
+| `open_margin_account` | 40,526 (`docs/g0-local.md`); 38,403 for an allowlisted owner in `tests/collateral.rs` | 30,164 | 70,000 |
 | `link_phoenix` | 31,835 | 24,889 | 60,000 |
 | `rebalance_hedge` (replaces `move_to_hedge`, `hedge_order`, `move_from_hedge`): see "Hedging" | | | |
 | `sweep`, `restore_delegate`, `liquidate` (replace `revoke_delegate`): see "Recovery" | | | |
@@ -1732,7 +1732,7 @@ credit, the withdrawable collateral, the focus capture); the short in the hedge 
 from `rebalance_hedge` with a 5% floor), on the fixture exchange's map (3 perps, 1.6 MB like
 mainnet's), with a short open in the hedge account; positions beyond the first are synthetic legacy
 mints listed on the fixture's perps. Mainnet differs in three ways that raise the cost [I]: Hawkeye's
-view on mainnet state (wave 2 measured `view_bbo` at 171k to 251k CU; `ViewMargin` on mainnet is not
+view on mainnet state (our read-only mainnet measurements of 1 to 2 Dec 2026 put `view_bbo` at 171k to 251k CU; `ViewMargin` on mainnet is not
 measured), Phoenix's withdraw (42k on mainnet against about 24k here), and the larger GTI and ATB.
 The recommended limits keep roughly 1.5x to 2x headroom over the fixture and stay under the
 1.4M-CU transaction maximum; revise them once measured on mainnet.

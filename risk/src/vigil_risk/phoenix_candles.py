@@ -14,7 +14,8 @@ fetched at 1m and used: the start of each market's own history is read from its 
 `externalSource`).
 
 Price used downstream: `markClose`, Phoenix's mark (it stays within about 3 bps of the index in open and
-post-market hours, and within 13 bps at night on NVDA [E, wave 2 night run]). Trade prices (`close`) are kept.
+post-market hours, and within 13 bps at night on NVDA [E, our night run of 1 to 2 Dec 2026,
+`evidence/night-20261202`]). Trade prices (`close`) are kept.
 
 Cache: risk/data/raw/phoenix/markets.json and risk/data/raw/phoenix/1m/<SYMBOL>.json.gz, each with the request
 parameters and fetch time. The fetch end is one fixed instant per run (the start of the current UTC minute), so

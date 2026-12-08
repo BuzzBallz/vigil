@@ -181,7 +181,7 @@ class SimConfig:
     keeper_down: tuple[tuple[date, date], ...] = ()   # every boundary missed inside these date ranges (stress)
     # regime P only (module `program`)
     pool_mult: float | None = None     # lenders' deposits = pool_mult x v0 x accounts of the book; None: unlimited [A]
-    pool_ceiling: float = 0.5          # ordinary borrowing stops at this utilisation (spec 4.7, launch value)
+    pool_ceiling: float = 0.5          # ordinary borrowing stops at this utilisation (launch value of the rate curve)
     liquidator_first: bool = False     # in OPEN a liquidator acts before the keeper's hedge (sensitivity)
     shrink_policy: str = "reopen"      # the keeper calls rebalance at reopenings ("reopen") or at every check
     borrow_measure: str = "full"       # "floor": an owner action is judged on the borrowing measure, where a short

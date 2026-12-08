@@ -2,7 +2,7 @@
 
 Definitions
   gap      = (open_t + D_t) / close_{t-1} - 1, where D_t is the cash dividend whose ex-date is t (0 otherwise).
-             This is the total-return gap: the scaled-UI multiplier of the stock tokens (spec 4.3) carries the
+             This is the total-return gap: the scaled-UI multiplier of the stock tokens carries the
              dividend, so a holder of the token does not lose it at the ex-date open.
   gap_px   = open_t / close_{t-1} - 1, price only (kept for comparison).
   The interval (t-1 close -> t open) is classified by sessions.classify_interval.

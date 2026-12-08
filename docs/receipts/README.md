@@ -3,7 +3,8 @@
 One JSON file per transaction sent to a real cluster, committed with the change it records.
 `docs/launch-facts.md` lists the 34 files in order with what each shows. The writers:
 
-- `scripts/g0-mainnet` (gate G0, registering the two Phoenix trader accounts):
+- `scripts/g0-mainnet` (G0, the project's first check, that a program-derived address can own and
+  fund a Phoenix trader account: registering the two Phoenix trader accounts):
   `g0-mainnet-<trade|hedge>-<first 16 characters of the signature>.json`, schema
   `vigil.g0-mainnet.register-receipt/1`, described in `scripts/g0-mainnet/RUNBOOK.md` section 9 and
   `scripts/g0-mainnet/src/receipt.ts`.

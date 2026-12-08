@@ -50,13 +50,15 @@ token amounts there differ from mainnet's; the USDC amounts are the same).
 
 - `DEPLOY.md` is done: `program show` gives the wallet as upgrade authority, the dump's hash
   equals the build's.
-- Gate G0, mainnet half, step 1 is done: the two Phoenix trader accounts of **this wallet as owner**
+- The mainnet half of G0 (the project's first check, that a program-derived address can own and
+  fund a Phoenix trader account), step 1, is done: the two Phoenix trader accounts of **this wallet as owner**
   are registered and activated (`scripts/g0-mainnet/RUNBOOK.md`, its receipts in `docs/receipts/`;
   their rent, 2 × 0.027879040 SOL, is already spent). Without them `link-phoenix` is refused.
   **Whether Phoenix's onboarding activates accounts whose authorities are our PDAs is the open
-  question of gate G0** (spec 12.1); this runbook cannot go past section 5.1 until it is answered
+  question of that check**; this runbook cannot go past section 5.1 until it is answered
   yes.
-- The geography rule of spec 11 applies to the wallet's owner.
+- The geography rule applies to the wallet's owner: the union of the exclusions of Phoenix and of
+  the token issuers.
 
 **What the wallet must hold before section 4, beyond the deploy** [E on LiteSVM for the amounts,
 I for mainnet's frictions]:
@@ -67,7 +69,7 @@ I for mainnet's frictions]:
 | USDC  | **28**        | 25 lent (back at 7.6) + the debt the trading account does not repay (1.057188 on LiteSVM: interest, the hedge's cost, the trade's cost) + 1.00 in case Phoenix charges its 0.50 USDC withdrawal fee on the two withdrawals before `repay all` (unproven, 10)                                                 |
 | TSLAx | **about $25** | `ceil(25 × 10^8 / (mark × multiplier))` raw units: **0.05910026 TSLAx (5,910,026 raw) at the 2026-12-02 mark of $423.01** and multiplier 1 (the fixture's copy of the mainnet mint has 1; the deposit's dry run prints the value, it must read at least 25.000000 USD). Acquiring it is outside this runbook |
 
-That is the whole amount exposed (spec 11). Everything except section 7.9 comes back.
+That is the whole amount exposed (the launch cap). Everything except section 7.9 comes back.
 
 Set the path in every new terminal, at the repository root:
 
@@ -354,7 +356,7 @@ ceiling                           : 26.000000 USDC per command: amounts within i
 ```
 
 Creates the margin account and its trade PhUSD account; the dry run prints the two authority PDAs
-that gate G0 registered. Costs for good: 0.004897120 SOL of rent (margin account 543 B, trade PhUSD
+that were registered on 2 Dec (`scripts/g0-mainnet`). Costs for good: 0.004897120 SOL of rent (margin account 543 B, trade PhUSD
 165 B) and the fee. Receipt `open-account-<sig>.json`.
 
 ### 5.2 Link the two Phoenix accounts
@@ -370,7 +372,7 @@ and makes the wallet position authority of the trading account. Costs for good: 
 `positionAuthority` = the wallet.
 
 Not proven on mainnet: the capability mask was only tested on forged bytes and on the fixture's
-accounts (spec 8.1); a really activated account is the first test of it.
+accounts (decisions of 2 Dec); a really activated account is the first test of it.
 
 ### 5.3 Deposit about $25 of TSLAx
 
@@ -397,7 +399,7 @@ The value line must read at least `25.000000 USD`; if it is lower, the multiplie
 it. Costs for good: 0.001539240 SOL of rent (Token-2022 escrow 175 B) and the fee. Locks the tokens
 until 7.4. Receipt `deposit-<sig>.json`.
 
-Not proven on mainnet: LiteSVM ships Token-2022 11.0.0, mainnet's build may differ (spec 8.2).
+Not proven on mainnet: LiteSVM ships Token-2022 11.0.0, mainnet's build may differ.
 
 ### 5.4 Vigil's address lookup table
 
@@ -514,7 +516,7 @@ raise `--lots` one at a time (the trading account holds 10 USDC). Costs for good
 spread and Phoenix's taker fee (3.5 bps, about 0.0003 USDC). Receipt `trade-<sig>.json`.
 
 Not proven: Phoenix's minimum order size on mainnet; the 330,000 compute-unit limit for a mainnet
-market order is twice what wave 2 measured (164k).
+market order is twice what our read-only mainnet measurements of 1 to 2 Dec 2026 found (164k).
 
 ---
 
@@ -626,10 +628,10 @@ nothing after [E]. Costs for good: the fees and the hedge's trading cost (on mai
 spread twice on 0.015 share and 2 × 3.5 bps on $6.35, about 0.005 USDC, plus the short's profit or
 loss over its life).
 
-Not proven on mainnet: Hawkeye's `ViewMargin` was measured read-only (spec 8.6) but never inside
+Not proven on mainnet: Hawkeye's `ViewMargin` was measured read-only but never inside
 `rebalance_hedge`; the 750,000 limit is inferred; Phoenix's 0.50 USDC withdrawal fee on the margin
-return was not observed on the fixture (spec 8.5); a hedge across a session boundary (the spec's
-boundary hedges, X02 and X03) is not this step; the hedge as a v0 transaction through the lookup
+return was not observed on the fixture; a hedge across a session boundary (the design's
+weekday and weekend boundary hedges) is not this step; the hedge as a v0 transaction through the lookup
 table (5.4) has run only on LiteSVM.
 
 ---
@@ -755,7 +757,7 @@ lamport; mainnet figures at 5,080 lamports per byte]
 | hedge PhUSD     | 165   | 1,488,440      |
 | **Total**       |       | **20,645,120** |
 
-Already spent before this runbook: the two Phoenix trader accounts, 2 × 27,879,040 lamports (G0),
+Already spent before this runbook: the two Phoenix trader accounts, 2 × 27,879,040 lamports (`scripts/g0-mainnet`),
 and the deploy's own costs (`DEPLOY.md`).
 
 **Fees**: 27 transactions, 28 with a top-up, at 5,000 lamports: 0.000135 to 0.000140 SOL (23 of the
@@ -841,16 +843,16 @@ After any failure, `./target/debug/vigil status` is read-only and says where thi
 | Step        | Unproven on mainnet                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 4.1 to 4.5  | every instruction (only LiteSVM); the compute units                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| 4.6, 7.6    | the lender's round trip with real USDC (plan item X05)                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 4.6, 7.6    | the lender's round trip with real USDC                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 5.2         | a really activated Phoenix account accepted by `link_phoenix` (capability mask)                                                                                                                                                                                                                                                                                                                                                                                           |
 | 5.3, 7.4    | mainnet's Token-2022 build on the xStocks mint; the mint's multiplier on the day                                                                                                                                                                                                                                                                                                                                                                                          |
 | 5.5         | `borrow` through Ember and Phoenix on mainnet state; Phoenix's withdrawal fee                                                                                                                                                                                                                                                                                                                                                                                             |
 | 5.4, 7.8    | the `lut` command on any cluster: create and extend (only `CreateLookupTable` was simulated on mainnet, up to the rent transfer), deactivate, close                                                                                                                                                                                                                                                                                                                       |
 | 5.6, 7.1    | the order's compute units; Phoenix's minimum size (2 lots, about $0.85)                                                                                                                                                                                                                                                                                                                                                                                                   |
-| 6           | Hawkeye inside the program, the 750k limit, the margin return's fee; a boundary hedge (X02, X03); the hedge's lots on TSLA (proven only by the program's functions at $423.01, the fills only on the fixture's SOL perp)                                                                                                                                                                                                                                                  |
-| 7.2, 7.3    | Phoenix's 0.50 USDC withdrawal fee: where and when it is charged (spec 8.5)                                                                                                                                                                                                                                                                                                                                                                                               |
+| 6           | Hawkeye inside the program, the 750k limit, the margin return's fee; a boundary hedge (weekday or weekend); the hedge's lots on TSLA (proven only by the program's functions at $423.01, the fills only on the fixture's SOL perp)                                                                                                                                                                                                                                        |
+| 7.2, 7.3    | Phoenix's 0.50 USDC withdrawal fee: where and when it is charged                                                                                                                                                                                                                                                                                                                                                                                                          |
 | 6, 8 (size) | the v0 path end to end: no v0 transaction of this tool has been simulated or sent by a real endpoint. The 1,232-byte limit was enforced by the test harness as an endpoint enforces it [I], and LiteSVM resolved the table with the runtime's rules (`tools/vigil-cli/tests/lookup_table.rs`); `simulateTransaction` and `sendTransaction` with a base64 v0 transaction, and `getTransaction` with `maxSupportedTransactionVersion: 0`, are the documented RPC shapes [I] |
-| 8           | sweep and liquidation (X04)                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 8           | sweep and liquidation                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ---
 
@@ -859,7 +861,7 @@ After any failure, `./target/debug/vigil status` is read-only and says where thi
 `docs/mainnet-state-rehearsal.md` [E, 2026-12-03]: sections 4 to 7 ran through the tool, as the
 wallet's address, on LiteSVM loaded with a read-only snapshot of mainnet taken at slot 477,021,309
 (15:28 UTC, `OPEN`): the real TSLA perp entry, order book and spline collection, the real TSLAx
-Token-2022 mint (multiplier 1), the two trader accounts of G0, Ember, the USDC and PhUSD mints, the
+Token-2022 mint (multiplier 1), the two trader accounts registered on 2 Dec, Ember, the USDC and PhUSD mints, the
 programs mainnet ran then (Phoenix Eternal and Flight are **newer than the pinned 2026-12-01
 dumps**; SPL Token and Token-2022 are mainnet's builds, not LiteSVM's) and mainnet's feature gates.
 Every step was accepted at both sizes it tried (the one above, and 12 USDC lent, $11 of TSLAx, 4

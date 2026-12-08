@@ -4,7 +4,7 @@ Cost of a sale in bps, worst run per cell. Perp: versus the mark, before Phoenix
 (3.5 bps, added by the calibration). Token: Jupiter quote versus multiplier x mark.
 An empty cell was never measured; the calibration then applies the fallback rules of `ExitBook`.
 
-## Listing rule (spec 6.1 criterion 3) and liquidation bonus
+## Listing rule and liquidation bonus
 
 | token | listed | token_100k_open_bps | liq_bonus_bps | reason |
 |---|---|---|---|---|
@@ -164,7 +164,7 @@ An empty cell was never measured; the calibration then applies the fallback rule
 | TSLA | OPEN | -5.20 | 5.20 | 10.50 | 65.30 |
 | TSLA | WEEKEND |  |  |  |  |
 
-Filled fraction of the $1M perp sale where measured in wave 1 (not used: above $100k the calibration
+Filled fraction of the $1M perp sale where measured on 1 Dec 2026 (not used: above $100k the calibration
 uses 10 x the $100k cost, [A] linear in size):
 
 | asset | session | fill_min |

@@ -51,7 +51,7 @@ lookup-table receipts record none. The 24 written by the operator tool also reco
 before and after. Every transaction was signed with the wallet owner's key and started by the
 owner: by hand for all but the liquidation, which the bot signed and sent.
 
-### 2 Dec: the two Phoenix trader accounts (gate G0)
+### 2 Dec: the two Phoenix trader accounts (the first mainnet check)
 
 | UTC | Receipt | What it shows |
 |---|---|---|

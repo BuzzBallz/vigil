@@ -1,4 +1,4 @@
-# Health engine and borrowing (P07, P08): receipt, 2026-12-02
+# Health engine and borrowing: receipt, 2026-12-02
 
 > **Addendum, 2026-12-03: a hedge the program placed gives no borrowing power** [D 3 Dec, E].
 > The backtest found that hedge relief counted in `C_init` whoever placed the hedge: after an
@@ -20,7 +20,7 @@
 > addendum of the same date and `docs/contracts/program-interface.md` ("Health").
 
 What was built: the health engine (`C_init`, `C_maint`, `E`, `D`, the initial and maintenance
-conditions of spec 4.3) as plain functions plus one on-chain assembly, and the real borrowing path
+conditions of the design) as plain functions plus one on-chain assembly, and the real borrowing path
 that replaces the admin scaffolding `fund_trade` / `defund`: `borrow`, `repay` (wallet or trading
 account), `withdraw_from_trade`, the health check of `withdraw_collateral`, the read-only
 `view_health` with a session override, and hedge margin booked as debt by `move_to_hedge` /
@@ -85,7 +85,8 @@ About 16k to 17k CU per extra position (the valuation of each position, as in `v
 
 **Hawkeye `ViewMargin`:** 4,765 CU top level on a trader with no position, 4,870 CU as a CPI inside
 `borrow` on an empty hedge account, 10,224 CU top level with one short [E, fixture]. On mainnet it
-is not measured: wave 2 measured Hawkeye's `view_bbo` at 171k to 251k CU there, so the limits keep
+is not measured: our read-only mainnet measurements of 1 to 2 Dec 2026 put Hawkeye's `view_bbo`
+at 171k to 251k CU there, so the limits keep
 headroom and must be revised after a mainnet simulation.
 
 ## The scenario (`tests/health.rs`)
@@ -156,7 +157,7 @@ substitutions.
 
 Nine of ten caught; the tree was rebuilt and the suite re-run green after the restore.
 
-## Decisions where the spec was silent
+## Decisions where the design was silent
 
 1. **`E` is `effective_collateral`** of `ViewMargin` (cash + *discounted* uPnL + unsettled funding),
    signed: negative equity lowers `C + E` by its size; a missing, foreign, wrong-length,
@@ -177,7 +178,7 @@ Nine of ten caught; the tree was rebuilt and the suite re-run green after the re
    has no PhUSD account), books the debt with `add_debt` (pause and caps apply, the ceiling does
    not), no health check. **`move_from_hedge`** repays up to the debt from what reaches the pool; the
    rest stays in the trading account.
-7. **`withdraw_collateral` with no debt always succeeds** (the brief), corporate-action window
+7. **`withdraw_collateral` with no debt always succeeds** (a rule given for this slice), corporate-action window
    included; with debt the window blocks it (6091) and the initial check runs after the transfer.
 8. **Session override**: codes 0 to 4 (`EVENT` = `NIGHT` plus every asset's `EVENT` row); the forced
    session has no `PRE`; the two clocks are taken to agree at the hypothetical instant (internal iff
@@ -190,24 +191,24 @@ Nine of ten caught; the tree was rebuilt and the suite re-run green after the re
 11. **`usdc_funded` / `usdc_defunded`** kept and maintained as information (sent to Phoenix, returned
     to the pool); they decide nothing.
 
-## Spec defects (section numbers of `spec/00-spec.md`)
+## Decisions that changed during the build
 
-- **4.3, `E`**: "collateral + PnL + funding" — Phoenix's view discounts positive uPnL
+- **The health condition's `E`**: the design wrote "collateral + PnL + funding" — Phoenix's view discounts positive uPnL
   (`effective_collateral`); the undiscounted sum would be above what Phoenix lends against.
-- **4.2 step 6, 4.3, 8.1 ($0.50 withdrawal fee)**: with the withdraw queue header's `withdrawal_fee`
+- **The $0.50 withdrawal fee**: with the withdraw queue header's `withdrawal_fee`
   forged to 500,000 quote lots (pinned against the SDK's decoder), the mainnet binary's
   `WithdrawFunds` paid the full amount and charged nothing. Where and when Phoenix charges the fee is
   not established; the code applies what reaches the pool either way.
-- **4.5 vs the brief**: 4.5 says a corporate action "freezes new borrowing and collateral withdrawal";
-  the brief says a withdrawal with no debt always succeeds. Implemented the brief.
-- **4.4 / 8.1 (hedge margin by `TransferCollateral`)**: on Phoenix's deposit cooldown any deposit
+- **Corporate actions**: the design says a corporate action "freezes new borrowing and collateral
+  withdrawal"; a later rule says a withdrawal with no debt always succeeds. Implemented the later rule.
+- **Hedge margin by `TransferCollateral`**: on Phoenix's deposit cooldown any deposit
   followed by a transfer to another authority is refused; with a non-zero cooldown on mainnet,
   `move_to_hedge` (and a future `top_up_hedge` funded the same way) cannot work in one instruction.
-  Mainnet's cooldown is 0 today [E wave 2].
-- **4.6**: "not granted to new hedges" has no definition the chain can apply (decision 3).
-- **4.7**: the ceiling binds `borrow`; whether a pause or the debt caps bind hedge margin is unsaid
+  Mainnet's cooldown is 0 today [E, our read-only mainnet measurements of 1 to 2 Dec 2026].
+- **Price rules**: "not granted to new hedges" has no definition the chain can apply (decision 3).
+- **Borrowing ceiling**: the ceiling binds `borrow`; whether a pause or the debt caps bind hedge margin is unsaid
   (they do here).
-- **4.3**: the meaning of negative `E` and of two collateral positions on one perp is unsaid
+- **The health condition**: the meaning of negative `E` and of two collateral positions on one perp is unsaid
   (decisions 1, 2).
 
 ## What is not proven

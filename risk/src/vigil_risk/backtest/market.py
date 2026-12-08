@@ -149,7 +149,7 @@ def _hours(a: datetime, b: datetime) -> float:
 
 
 def dark_hours(prev: date, d: date, closed: bool, event: bool) -> np.ndarray:
-    """Hours of the interval close(prev) -> open(d) on each row, on the program's hour clock (spec 4.5)."""
+    """Hours of the interval close(prev) -> open(d) on each row, on the program's hour clock."""
     h = np.zeros(N_ROWS)
     c, o = S.close_dt(prev), S.open_dt(d)
     total = _hours(c, o)

@@ -1,6 +1,8 @@
-# Gate G0, local half: receipt
+# G0, local half: receipt
 
-Run finished 2026-12-02 01:04 CET (00:04 UTC). Plan items X01 (local part), P03, P08, P15.
+G0 was the project's first check: that a program-derived address can own and fund a Phoenix trader
+account. This page is its local half: the margin account and its Phoenix link, borrow and repay in
+their first form, and the pinned Phoenix module. Run finished 2026-12-02 01:04 CET (00:04 UTC).
 
 ## Verdict
 
@@ -9,13 +11,13 @@ Run finished 2026-12-02 01:04 CET (00:04 UTC). Plan items X01 (local part), P03,
 A program of ours, written with Anchor 1.2.2 and compiled to SBF with `cargo build-sbf`, owns two Phoenix
 trader accounts through PDAs and operates them by CPI. It was run on LiteSVM 0.16.0 against the five
 Phoenix programs dumped from mainnet on 2026-12-01 (SHA-256 checked before every run). The scenario of
-the gate, steps a to g, passes with every step asserted, and so do the rejections it asks for.
+the check, steps a to g, passes with every step asserted, and so do the rejections it asks for.
 
 What this does **not** establish is listed in "Still unproven" below. The two items that matter most:
 Phoenix's onboarding of PDA authorities on the gated mainnet exchange was not touched, and the exchange
 state under the mainnet binaries is the SDK's fixture, not mainnet state.
 
-Labels as in the spec: **[E]** executed in this run, **[R]** read on a source, **[I]** inferred.
+Labels: **[E]** executed in this run, **[R]** read on a source, **[I]** inferred.
 
 ## Rebuild and rerun
 
@@ -123,7 +125,7 @@ sum of the five lines below "start"   10,000,000,000
 
 Ember's vault holds exactly `funded − defunded` more USDC than before; the pool and margin-account
 counters read `usdc_funded = 5,000,000,000`, `usdc_defunded = 3,989,300,000`. The 994.65 USDC in the
-hedge account stay there: gate G0 has no instruction that brings hedge collateral back (see open
+hedge account stay there: this first instruction set has no instruction that brings hedge collateral back (see open
 questions).
 
 Other tests in the same file [E]:
@@ -179,7 +181,7 @@ pinning `1.100.0` by number would make rustup download a second copy.
 
 ### Token accounts: who must own what [E, `tests/probes.rs`]
 
-The brief asked whether the token accounts must belong to the authority PDA. Measured on the mainnet
+The open question was whether the token accounts must belong to the authority PDA. Measured on the mainnet
 binaries:
 
 | Program | Rule | Error when broken |
@@ -195,67 +197,68 @@ authority PDA. `defund` is the mirror. Per user this costs one token account (Ph
 authority); the hedge authority needs none, since it is funded by `TransferCollateral`. Both handlers
 check that Ember converted one to one and that the transit accounts end at their starting balance.
 
-## Spec defects and silences
+## Decisions that changed during the build, and silences of the design
 
-Section numbers refer to the project spec (S) and to the wave 2 notes on Phoenix account control (W). Both are working documents kept outside this repository.
+"The design" below is our own working design document for Vigil; "our notes" are our notes on Phoenix account control (read-only tests on mainnet, 1 Dec 2026). Neither is
+in this repository; each item quotes what it needs.
 
-1. **S 4.2 step 4, S 4.2 step 6, W 7** say PDA-owned accounts "work" and describe Pool USDC → Ember →
+1. **The design's funding steps and our notes** say PDA-owned accounts "work" and describe Pool USDC → Ember →
    `PhoenixDeposit`. They are silent on Ember's ownership rule. It forces the transit hop above [E].
-2. **S 4.2 step 2, "`max_positions` in range"**: no range is given. Built: 32 to 128, the bounds of
-   Phoenix's onboarding API as quoted in W 3 [R]. To confirm or change.
-3. **S 4.2 step 2, "capabilities active"**: which ones is not said. Built: market, risk-increase,
+2. **The design's link step, "`max_positions` in range"**: no range is given. Built: 32 to 128, the
+   bounds of Phoenix's onboarding API as quoted in our notes [R]. To confirm or change.
+3. **The design's link step, "capabilities active"**: which ones is not said. Built: market, risk-increase,
    deposit and withdraw (mask `0x3c`); the limit-order bit and the HOT bit are not required. An account
    with mainnet's not-activated flags `0x6` is refused [E, forged bytes].
-4. **S 4.1**: no seeds are given for `MarginAccount` or for any token account. Built as listed above.
-5. **S 4.2 step 2** does not say whether `link_phoenix` can run twice. Built one-shot: after
+4. **The design's accounts**: no seeds are given for `MarginAccount` or for any token account. Built as listed above.
+5. **The design's link step** does not say whether `link_phoenix` can run twice. Built one-shot: after
    `revoke_delegate` the owner cannot delegate to itself again. The real re-delegation rule belongs to
    the health engine.
-6. **S 4.2** gives no authorisation rule for the raw operations. Without a health engine, any caller of
+6. **The design's Phoenix path** gives no authorisation rule for the raw operations. Without a health engine, any caller of
    `fund_trade` could empty the pool, so all five PDA-signing instructions are restricted to the pool
    admin (the signer of `init_pool`). `init_pool` itself is first come, first served for a given USDC
    mint: on mainnet it must run in the deploy runbook before anyone else can call it. To decide.
-7. **S 4.1, S 4.8 "pre-registered accounts with hostile settings"**: confirmed and narrowed. Preference
+7. **The design's risk "pre-registered accounts with hostile settings"**: confirmed and narrowed. Preference
    bits passed to `RegisterTrader` cannot clear the swap protection, Phoenix sets it regardless [E];
    what a stranger can still choose is `max_positions` and the sweep bit [R, SDK builder; not executed
    here].
-8. **W 9.2, RegisterTrader row**: it lists `u32 pref_bits` as free. The SDK builder masks the caller's
+8. **Our notes' instruction table, RegisterTrader row**: it lists `u32 pref_bits` as free. The SDK builder masks the caller's
    value down to bit 0 before encoding (asking for 3 encodes 1) [E, pin test]. `phoenix-cpi` encodes
    what it is given.
-9. **W 9.2**: the table shows one global trader index and one active trader buffer account. The SDK
+9. **Our notes' instruction table**: the table shows one global trader index and one active trader buffer account. The SDK
    takes a list for each (a header plus overflow arenas). Mainnet has one of each today [E]. Vigil's
    instructions hard-wire the two headers; if Phoenix adds an arena, every instruction that touches
    Phoenix needs extra accounts. `phoenix-cpi` already accepts lists; the program does not.
-10. **W 1.2 row 09e, W 7**: the deposit cooldown is described for transfers to another authority. On
+10. **Our notes, cooldown test**: the deposit cooldown is described for transfers to another authority. On
     the fixture it also blocks `WithdrawFunds` in the same window (37123) [E]. Mainnet's value is 0, so
     this only shapes the tests (they warp 151 slots). If Phoenix ever raises it, `sweep` and a hedge
     right after a borrow are blocked for that long [I].
-11. **W 9.2 / `ix_table.txt`**: `w2_ix_table.rs` derives its "usdc_mint" label from
+11. **Our notes' instruction table**: the script that printed it derives its "usdc_mint" label from
     `EPjFWdd5AufqSSqeM2qrxzR8T5gQ1eUGJpQX7oJqkJN`, which is not the USDC mint. Only the label
     `AUTHORITY_PDA_usdc_ata` is affected, no layout.
-12. **W 9.2**: the trader header's `key` field is not described. It equals the account's own address
+12. **Our notes' instruction table**: the trader header's `key` field is not described. It equals the account's own address
     [E]; `link_phoenix` checks it.
-13. **S 4.2 step 6**: the $0.50 withdrawal fee. The fixture charges 0, so the case "less arrives than
+13. **The design's defund step**: the $0.50 withdrawal fee. The fixture charges 0, so the case "less arrives than
     was requested" was not exercised. `defund` unwraps what actually arrives rather than the requested
     amount; whether Phoenix takes the fee from the payout or from the remaining collateral is unknown.
-14. **S 11, funds for G0** ("about $10 of USDC and 0.1 SOL"): the budget omits the program's deploy
+14. **The design's budget for G0** ("about $10 of USDC and 0.1 SOL"): the budget omits the program's deploy
     rent, about 2.755 SOL for this binary [I], recoverable on close.
-15. **S 7, S 8**: "the SBF build is unproven" can be struck: it builds, and no Anchor CLI is needed.
-    Without the CLI no IDL is produced, which plan item F07 depends on.
+15. **The design's list of risks**: "the SBF build is unproven" can be struck: it builds, and no
+    Anchor CLI is needed. Without the CLI no IDL is produced, which the TypeScript client depends on.
 
 ## Still unproven
 
 - **Mainnet gating.** `send-register-ixs` for a PDA authority, and for a second authority with the
   same payer or user, was not called. Nothing here says Phoenix will activate our PDAs.
 - **The fixture exchange is not gated.** A fresh registration shows flags `0x3e` here against `0x6` on
-  mainnet [E here, W 1.3 for mainnet]. The activation step between `RegisterTrader` and `link_phoenix`
+  mainnet [E here; our notes for mainnet]. The activation step between `RegisterTrader` and `link_phoenix`
   does not exist in this run; the capability check was exercised with forged bytes only.
 - **The state is the SDK fixture.** Markets are BTC, ETH and SOL with a deterministic maker; there is
   no equity perp, no internal-pricing regime, no price band, no funding accrual over time, no
   withdrawal fee, and the withdraw throttle and queue were not reached. `defund` refuses a withdrawal
   that Phoenix queues instead of paying (`NothingWithdrawn`); that path was not triggered.
 - **Compute units on mainnet state.** Phoenix's own cost is higher there (a delegated market order
-  was 164k in W 9.2, 41k here). Vigil's overhead is about 10k to 30k CU per instruction, measured
-  against the same Phoenix and Ember instructions sent directly [E here and W 1.2]; part of it is the
+  was 164k in our notes, 41k here). Vigil's overhead is about 10k to 30k CU per instruction, measured
+  against the same Phoenix and Ember instructions sent directly [E here and in our notes]; part of it is the
   CPI charge on account sizes. Read on mainnet on 2026-12-01 (slot 476,359,8xx) [E]: the perp
   asset map (1,622,064 B), withdraw queue (213,136 B), global config (2,560 B) and NVDA orderbook
   (1,185,216 B) have the fixture's sizes; the global trader index is 28,704 B against 4,320, the active
@@ -273,12 +276,12 @@ Section numbers refer to the project spec (S) and to the wave 2 notes on Phoenix
   address constraint fails first (`MarginAccountMismatch`) [E].
 - **No IDL, no audit, no review** by anyone but the author of this run.
 
-## Open questions for the spec
+## Open questions for the design
 
 1. Is the admin restriction acceptable until the health engine exists, and who calls `init_pool` on
    mainnet (defect 6)?
 2. `max_positions` range and required capabilities (defects 2 and 3).
-3. Hedge collateral has no way back in the G0 instruction set. Proposal: `move_from_hedge`
+3. Hedge collateral has no way back in this first instruction set. Proposal: `move_from_hedge`
    (`TransferCollateral` hedge → trade, signed by the hedge PDA), to become part of `sweep`.
 4. Overflow arenas (defect 9): accept them as remaining accounts now, or wait until Phoenix adds one?
 5. Repository layout. This run wrote no `.gitignore` and ran no git command. At 01:06 CET a `vigil/`

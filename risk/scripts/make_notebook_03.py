@@ -10,7 +10,7 @@ from pathlib import Path
 import nbformat as nbf
 
 CELLS: list[tuple[str, str]] = [
-("md", """# 03 Backtest of the risk model (R05)
+("md", """# 03 Backtest of the risk model
 
 Four regimes on the same history and the same borrowers (design: `docs/backtest.md`, sections 0 and 1):
 

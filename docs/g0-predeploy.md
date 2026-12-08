@@ -1,7 +1,10 @@
-# Pre-deploy changes after gate G0 local: receipt
+# Pre-deploy changes after the first local check: receipt
+
+G0 was the project's first check: that a program-derived address can own and fund a Phoenix trader
+account. Its local half is `docs/g0-local.md`.
 
 Run finished 2026-12-02 09:13 CET (08:13 UTC). Builds on `docs/g0-local.md` (the dated receipt of the
-gate, unchanged). Implements the decisions of spec section 8.1 that were not built yet. Nothing was
+check, unchanged). Implements the decisions we took on 2 Dec after that run that were not built yet. Nothing was
 deployed, signed or sent to any cluster.
 
 Labels: **[E]** executed in this run, **[I]** inferred.
@@ -139,7 +142,7 @@ Rent is (bytes + 173) × 6,960 lamports [I: the formula, not queried].
 
 | Variant | Bytes | Rent (SOL) | Result |
 |---|---|---|---|
-| G0 local, opt-level 3 (before this task) | 395,456 | 2.754 | reference |
+| First local run, opt-level 3 (before this task) | 395,456 | 2.754 | reference |
 | Anchor `Program`/`ProgramData` pattern, opt-level 3 | 471,904 | 3.286 | replaced by the manual check |
 | opt-level 3 | 418,080 | 2.911 | |
 | opt-level "s" | 352,368 | 2.454 | |
@@ -191,8 +194,8 @@ At opt-level 3 the headers-only figures are 48,629 / 36,531 / 66,171 / 43,756 / 
 **Profile set: `opt-level = "z"`.** It saves 93,096 bytes against opt-level 3, 0.648 SOL of rent
 locked for as long as the program is deployed (22%), and the saving grows with the program (the full
 program may be about twice this size [I]). It costs 5.2k to 15.2k CU per instruction. On mainnet the
-CU budget of a hedge order is dominated by Phoenix (159k to 164k for the market order alone [E, wave
-2]), so "z" moves `hedge_order` from about 190k to about 198k [I], far from the 1.4M transaction cap,
+CU budget of a hedge order is dominated by Phoenix (159k to 164k for the market order alone [E, our read-only mainnet
+measurements of 1 to 2 Dec 2026]), so "z" moves `hedge_order` from about 190k to about 198k [I], far from the 1.4M transaction cap,
 and every client sets an explicit limit anyway. Priority fees scale with CU, but at a tiny-funds
 guarded deploy they are negligible next to 0.65 SOL. "s" sits in between (2.454 SOL, +2.6k to +7.1k CU against opt-level 3);
 if CU ever binds, it is the first fallback. `lto = "fat"` stays in the profile but is inert (cargo
@@ -205,7 +208,7 @@ does not apply it to a `cdylib` + `lib` crate), which keeps the measured binary 
 - `g0_scenario`, step g: after the hedge closes, `move_from_hedge` returns all its collateral, and
   `defund` withdraws the trading account's whole collateral (trade + hedge). The receipt row
   "left in hedge account" is now 0 (was 994,650,000), pool end 9,983,950,000 (was 8,989,300,000).
-  Decision of 8.1: the hedge collateral must come back. All earlier assertions are kept; one was
+  Decision of 2 Dec: the hedge collateral must come back. All earlier assertions are kept; one was
   added (the trading account's `last_deposit_slot` is unchanged by the transfer).
 - `only_the_pool_admin_can_operate_the_phoenix_accounts`: `move_from_hedge` added to the
   admin-only list; the second `init_pool` is now also attempted by the upgrade authority itself (the
@@ -213,17 +216,17 @@ does not apply it to a `cdylib` + `lib` crate), which keeps the measured binary 
 - `tests/src/client.rs`: builders append the GTI and ATB lists as remaining accounts and pass
   `program` and `program_data` to `init_pool`; `World::direct_market_order` uses the world's lists.
 
-## Spec 8.1: what turned out different
+## Decisions of 2 Dec: what turned out different
 
 - "`cargo build-sbf` warns that the `lib` crate type next to `cdylib` prevents LTO": true, but no LTO
   build is a win. Without `lib`, fat LTO does not link and thin LTO is 55 KB larger; the tests also
   need `lib` to use the program's types. The size win comes from `opt-level`, not LTO.
-- "compute units at z are not measured yet": measured above. The CU figures quoted in 8.1 (24.9k,
-  47.8k, 43.2k, 66k to 69k, 70.2k) are opt-level 3 figures of the G0 binary; with the committed
+- "compute units at z are not measured yet": measured above. The CU figures quoted in the decisions (24.9k,
+  47.8k, 43.2k, 66k to 69k, 70.2k) are opt-level 3 figures of the first local run's binary; with the committed
   profile they are 31.8k, 62.7k, 50.6k, 74.8k to 77.7k, 86.5k.
-- 8.1 gives 310,416 bytes at "z" for the G0 binary; this task's binary is 324,984 at "z" (+14.6 KB
+- The decisions give 310,416 bytes at "z" for that binary; this task's binary is 324,984 at "z" (+14.6 KB
   for `move_from_hedge`, the authority check and the list handling).
-- Nothing in 8.1 proved impossible.
+- Nothing in those decisions proved impossible.
 
 ## Still unproven
 

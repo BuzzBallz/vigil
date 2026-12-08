@@ -1,4 +1,4 @@
-"""The program's hourly exit clock (spec 4.5, `programs/vigil/src/sessions.rs`) in Python, for labelling minutes.
+"""The program's hourly exit clock (`programs/vigil/src/sessions.rs`) in Python, for labelling minutes.
 
 `vigil_risk.sessions` labels whole close-to-open intervals (OVERNIGHT, WEEKEND), which is what a gap is measured
 on, and its behaviour is pinned by the exported session vectors; it is not changed. This module re-states the

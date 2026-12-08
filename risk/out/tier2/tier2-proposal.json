@@ -1,6 +1,6 @@
 {
  "format": "vigil-tier2-proposal/1",
- "status": "PROPOSAL (plan item R07). Not part of risk-params.json; nothing on chain.",
+ "status": "PROPOSAL. Not part of risk-params.json; nothing on chain.",
  "generated_at_utc": "2026-12-03T00:39:50.240305+00:00",
  "command": "cd risk && uv run python scripts/tier2_study.py",
  "code": {

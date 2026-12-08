@@ -34,7 +34,7 @@ weights are lowered, and makes the liquidation a plain 855-byte transaction with
 ## 0. Before you start (5 minutes, nothing is sent)
 
 ```bash
-cd ~/Code/hackathons/2026-12-solana-perps-vigil/vigil && git pull && export PATH="/Users/lemiere/.local/share/solana/install/active_release/bin:/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH" && cargo build -p vigil-cli
+cd <repository root> && git pull && export PATH="$HOME/.local/share/solana/install/active_release/bin:/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH" && cargo build -p vigil-cli
 ```
 
 - **No keeper or bot may run in send mode during the whole session**, and nobody else may call
@@ -61,7 +61,7 @@ seconds and read again (by moments on 4 Dec). Write down the mark.
 SOL: the whole session spends **65,000 lamports** of fees and gives back 7,970,520 (section 5). The
 wallet holds 8,972,514: it never runs dry.
 
-## 1. Release the weekend hedge (X02, X03)
+## 1. Release the weekend hedge
 
 ### 1.1 Floor to zero
 
@@ -96,7 +96,7 @@ since Thursday at Sunday's price; on the day it is whatever TSLA did. Receipt
 
 The same line again must now answer `NothingToRebalance` (6096) in its dry run [E]: nothing to send.
 
-## 2. One liquidation, by the owner's own wallet (X04, K02)
+## 2. One liquidation, by the owner's own wallet
 
 **The program accepts the owner's wallet as the liquidator of its own account** [E: no constraint
 in `Liquidate` ties `liquidator` to the owner; the liquidation was accepted and seized into the
@@ -197,7 +197,7 @@ must answer 6096 [E]: nothing will hedge.
 
 ## 3. The exit: sell to repay, the cash, the collateral, the lender, the table
 
-### 3.1 Sell to repay (P16): 0.001 TSLAx, about $0.42
+### 3.1 Sell to repay: 0.001 TSLAx, about $0.42
 
 The smallest sale that leaves a receipt [D: proposed; `--all` would sell all the TSLAx]. Not
 rehearsable offline (a live Jupiter route): only its Vigil part ran [E, around a stand-in swap: 630
@@ -273,7 +273,7 @@ from the wallet.
 [E] 655 bytes legacy, 59,503 CU of 80,000; +0.02081111 TSLAx (0.02181111 without the sale). Escrow
 empty.
 
-### 3.6 The lender's redemption (X05)
+### 3.6 The lender's redemption
 
 ```bash
 ./target/debug/vigil redeem all

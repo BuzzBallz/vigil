@@ -1,7 +1,7 @@
 # Valuation slice: receipt (2026-12-02)
 
-Plan items P05 (gate G2: Phoenix's price read on chain, values match, compute units measured) and the
-two clocks and `CORPORATE_ACTION` of P06. Run on 2026-12-02 between 09:00 and 09:52 UTC, on macOS
+Phoenix's price read on chain (the values match Phoenix's API, the compute units are measured), the
+two clocks and `CORPORATE_ACTION`. Run on 2026-12-02 between 09:00 and 09:52 UTC, on macOS
 (Apple Silicon), `cargo build-sbf` from the Solana CLI's platform tools, LiteSVM 0.16 with the
 pinned mainnet Phoenix binaries. Nothing was deployed, signed or sent to a cluster. One read-only
 `getAccountInfo` went to the public mainnet RPC and eighteen GETs to Phoenix's public API (the
@@ -87,7 +87,7 @@ Measured: `set_pool_switches` moved onto `AdminAsset` (which adds an `asset` acc
 interface change); the rebuilt binary was 485,960 B again. The new `set_valuation_guards` reuses
 `AdminAsset`.
 
-## Compute units, gate G2 [E]
+## Compute units [E]
 
 LiteSVM 0.16, binary above, the real mainnet map (1.62 MB) installed at its mainnet address and
 recorded by the pool, the real mints, no compute-budget instruction; the figure is Vigil's whole
@@ -101,12 +101,12 @@ invocation (`tests/valuation.rs`).
 | 1 position across sessions (`OPEN` … Christmas, outside the calendar) | 43,512 to 55,984 |
 
 The marginal position costs about 17,550 CU ((170,533 − 100,331) / 4): asset deserialization, mint
-TLV walk, multiplier conversion, the price rules and two bracket credits. Wave 2's 1k to 3k CU
-estimate for the raw read alone is not contradicted, but the read is a small part of a position's
+TLV walk, multiplier conversion, the price rules and two bracket credits. The 1k to 3k CU
+estimate of our read-only mainnet measurements of 1 to 2 Dec 2026 for the raw read alone is not contradicted, but the read is a small part of a position's
 cost; where the rest goes was not profiled. The session spread comes from the exit clock's
 boundary search. Other instructions: `refresh_asset` 18,906 to 19,142; `set_valuation_guards`
 23,775; `list_asset` 29,341 to 35,343 (it now reads the Clock and the multiplier; 27,587 to 29,087
-before). Hawkeye `view_bbo`, the alternative, costs 171k to 251k CU for one market (wave 2).
+before). Hawkeye `view_bbo`, the alternative, costs 171k to 251k CU for one market (our read-only mainnet measurements of 1 to 2 Dec 2026).
 
 ## Decode against Phoenix's API, same moment [E]
 
@@ -127,9 +127,9 @@ mark-price answers came 19 to 41 slots later. Identity and scales are exact on a
 | MU | 44 | 711.90 | 712.00 (39) | −1.40 | 7,117 | 667 |
 | CRCL | 52 | 48.885 | 48.837 (41) | +9.83 | 48,885 | 1,000 |
 
-Tolerance asserted: 13 bps. It is not wave 2's "identical, or 2 to 3 ticks at 18 to 26 slots of
-lag", which AAPL (13 ticks), META (17) and CRCL (48) exceed at 29 to 41 slots of lag. It is the drift
-of the mark over that lag as wave 2's own cadence logs measure it: 18,801 pairs of polls 15 to 45
+Tolerance asserted: 13 bps. It is not the "identical, or 2 to 3 ticks at 18 to 26 slots of
+lag", of our read-only mainnet measurements of 1 to 2 Dec 2026, which AAPL (13 ticks), META (17) and CRCL (48) exceed at 29 to 41 slots of lag. It is the drift
+of the mark over that lag as the cadence logs of the same measurements show it: 18,801 pairs of polls 15 to 45
 slots apart (NVDA, TSLA, SPY; cash, post-market, overnight), p50 0.24, p99 10.3, **p99.9 12.14**,
 max 31.7 bps, rounded up. The exact field-by-field agreement is with the SDK's decoder on the same
 bytes (115 mainnet entries, 3 fixture entries).
@@ -191,7 +191,7 @@ copy) and the suite re-run green.
    one is not counted.
 4. **Stale value**: the lowest non-zero price recorded in the entry (mark, five spot writes of any
    age, last known index), 0 if none; borrowing frozen. The next slice must decide whether a
-   liquidation may use it (spec 4.4 allows liquidation only in `OPEN`).
+   liquidation may use it (the design allows liquidation only in `OPEN`).
 5. **Internal expiry**: expired at `now >= expiry` (Phoenix's own rule is `now > expiry`, one
    second later).
 6. **Deviation in the internal regime** is measured against the fresh oracle median (Phoenix's
@@ -202,7 +202,7 @@ copy) and the suite re-run green.
 8. **Two-clock disagreement**: every session row joins the candidate set (the lowest applies);
    calendar not covering the instant: the same set plus `EVENT` if active, flag
    `CLOCK_UNAVAILABLE` instead of an error, so the view still values for de-risking.
-9. **Reopen** (`asset_flags` bit 1) freezes borrowing (research wave 2 §9).
+9. **Reopen** (`asset_flags` bit 1) freezes borrowing (as proposed after our read-only mainnet measurements of 1 to 2 Dec 2026).
 10. **Corporate action, effect time**: the mint's timestamp only when non-zero, past, less than 24 h
     old and the new multiplier is the one in force; otherwise the first instant the program sees
     the change. A change with no usable timestamp keeps its in-memory window open until
@@ -214,27 +214,27 @@ copy) and the suite re-run green.
 12. **Return data** fixed layout of 56 + 104 bytes per position (with the mint, the multiplier and
     both prices, so a client needs no other read).
 
-## Spec defects and notes
+## Decisions that changed during the build, and notes
 
-1. **§4.1 `PhoenixIndex{asset_id}` and §4.6 "entry at `48 + 1584·i`"**: the asset id is not the
+1. **The design's `PhoenixIndex{asset_id}` and "entry at `48 + 1584·i`"**: the asset id is not the
    entry index on ten mainnet entries; the entry is located by index and proven by its orderbook.
-2. **§4.5 two-clock rule**: "the most conservative row" does not say which rows are candidates when
+2. **The two-clock rule**: "the most conservative row" does not say which rows are candidates when
    the calendar says `WEEKEND` and Phoenix prices externally (decision 8).
-3. **§4.5 overlay list vs the 2 Dec decision**: "`CORPORATE_ACTION` (24 hours **around** a multiplier
+3. **The design's overlay list vs the 2 Dec decision**: "`CORPORATE_ACTION` (24 hours **around** a multiplier
    change)" against "until 24 hours **after** it takes effect"; built: from detection (or from the
    pending observation) to 24 h after the effect.
-4. **§4.6 staleness**: "staleness limit of 50 slots" does not say per write or for the freshest one;
-   research wave 2 §9 proposed "freshest ≤ 50 slots and 3 of 5 within 150 slots"; the brief's rule
-   (3 writes each ≤ 50 slots) is stricter. Per-signer intervals measured in wave 2 reach 70 slots
+4. **Staleness**: "staleness limit of 50 slots" does not say per write or for the freshest one;
+   after our read-only mainnet measurements of 1 to 2 Dec 2026 we proposed "freshest ≤ 50 slots and 3 of 5 within 150 slots"; the rule built
+   (3 writes each ≤ 50 slots) is stricter. Per-signer intervals measured then reach 70 slots
    (p90 27 to 29), so three writes within 50 slots may fail occasionally and freeze borrowing
    spuriously [I]; at the fixture's instant the ages were 0 to 11 slots on every market read.
-5. **§4.6 band saturated**: "the unhedged `WEEKEND` row applies" is not implementable here (no hedge
+5. **Band saturated**: "the unhedged `WEEKEND` row applies" is not implementable here (no hedge
    yet); only the flag is produced.
-6. **§4.4** example: with brackets, $100,000 of stock gets $80,000 of credit at 80/75 (tested), not
+6. **The design's size-tier example**: with brackets, $100,000 of stock gets $80,000 of credit at 80/75 (tested), not
    $75,000.
 7. **LiteSVM fixture exchange**: its map's five spot prices are 0 on BTC, ETH and SOL, so the price
    rules read every fixture market as stale; valuation tests must use the mainnet map, as these do.
-8. **§8.2** "the next slices share account structures across admin instructions": no unshared pair
+8. **The design's note** "the next slices share account structures across admin instructions": no unshared pair
    with identical accounts remains (measured above).
 
 ## Not proven

@@ -1,17 +1,19 @@
 """Exit costs by asset, session and size: the tidy table, how it is built, and the fallback rules for empty cells.
 
-Stage 1 (`build_inputs`, needs the internal research folder) reads the raw measurements and writes small curated
-CSV files under risk/inputs/, which are committed. Stage 2 (the calibration) reads only those CSV files.
+Stage 1 (`build_inputs`, needs our internal folder of raw measurements, not in this repository) reads the raw
+measurements and writes small curated CSV files under risk/inputs/, which are committed. Stage 2 (the
+calibration) reads only those CSV files.
 
 Measurements used (all read-only simulations or quotes; nothing was executed):
-  perp, OPEN       wave 1 `data/exit_20261201T18*.json`: four snapshots 13:31 to 13:49 ET on Tue 2026-12-01,
-                   simulated close of a long ($10k, $100k, $1M) against the visible book, cost vs mark, fees
-                   excluded, with the filled fraction; wave 2 `phoenix-control/depth_table.json`: Hawkeye
-                   `view_order_quote` sells of $1k, $10k, $100k at 15:51 and 15:55 ET (cash session).
-  perp, EXTENDED   wave 2 depth table at 16:25 ET (post-market); wave 2 night run (`night-20261202/analysis.json`)
+  perp, OPEN       our first read-only measurements (`exit_20261201T18*.json`): four snapshots 13:31 to 13:49 ET
+                   on Tue 2026-12-01, simulated close of a long ($10k, $100k, $1M) against the visible book, cost
+                   vs mark, fees excluded, with the filled fraction; our read-only mainnet measurements of 1 to 2
+                   Dec 2026 (`depth_table.json`): Hawkeye `view_order_quote` sells of $1k, $10k, $100k at 15:51
+                   and 15:55 ET (cash session).
+  perp, EXTENDED   the same depth table at 16:25 ET (post-market); the night run of 1 to 2 Dec (`analysis.json`)
                    passes from 16:40 to 19:42 ET. No pre-market pass exists.
-  perp, NIGHT      wave 2 night run, passes from 20:10 to 03:43 ET (one night, Tue to Wed).
-  token            wave 1 `data/collateral/exit_*.json`: Jupiter Metis (AMM only) and Ultra (AMM + RFQ) sale
+  perp, NIGHT      the night run of 1 to 2 Dec, passes from 20:10 to 03:43 ET (one night, Tue to Wed).
+  token            the measurements of 1 Dec (`exit_*.json`): Jupiter Metis (AMM only) and Ultra (AMM + RFQ) sale
                    quotes of $1k, $10k, $100k, $1M, two runs in OPEN and seven between 16:42 and 03:08 ET.
 Each run is labelled with the program's exit clock from its own UTC timestamp (`exit_clock`), not with the label
 the source file carries. A cell's value is the WORST (highest cost) over the runs in that session; `fill_min` is
@@ -184,7 +186,8 @@ def _read_csv_dicts(path: Path) -> list[dict[str, str]]:
 
 
 def collateral_rows(research: Path) -> list[dict[str, str]]:
-    """The 14 mints whose escrow by a PDA was simulated successfully (wave 2), with their mint data."""
+    """The 14 mints whose escrow by a PDA was simulated successfully (our read-only mainnet
+    measurements of 1 to 2 Dec 2026), with their mint data."""
     raw = research / "wave2" / "collateral-tokens" / "raw"
     sim = json.loads((raw / "sim_summary.json").read_text())
     ok = {s["symbol"] for s in sim if s.get("err") is None and s.get("escrow_state") == "initialized"}
@@ -207,7 +210,8 @@ def collateral_rows(research: Path) -> list[dict[str, str]]:
 
 
 def basis_rows(research: Path, quote_names: dict[str, str]) -> list[dict[str, str]]:
-    """Token-to-index basis distribution by regime (wave 1, 91 days of hourly closes), per measured token."""
+    """Token-to-index basis distribution by regime (our first measurements of 1 Dec
+    2026, 91 days of hourly closes), per measured token."""
     d = json.loads((research / "wave1" / "data" / "collateral" / "analysis.json").read_text())
     out: list[dict[str, str]] = []
     for r in d["results"]:

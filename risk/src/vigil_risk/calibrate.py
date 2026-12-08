@@ -1,4 +1,4 @@
-"""Calibration v2 (spec 5 with the decisions of 2 Dec): measured data -> weight tables -> risk-params.json + hash.
+"""Calibration v2 (the risk design with the decisions of 2 Dec): measured data -> weight tables -> risk-params.json + hash.
 
 Haircuts, per collateral token a, row s, size tier k (brackets: below $10k, $10k to $100k, above) and level L
 (maintenance, initial). The weight is 1 - haircut, in basis points, rounded down.
@@ -21,7 +21,7 @@ Hedged slice (one pair per row, size-free because the exit is patient):
   `hedge_margin`); over that move the short's loss U x H hits the hedge account's equity in full while the
   long's gain is credited at w_hedged, so health falls by (1 - w_hedged) U H. Charging it in the weight gives the
   closed form above. A rally beyond U is the (1 - L) tail: no bad debt (the stock gained more than the margin
-  lost, spec 4.4); the slice is unhedged again.
+  lost); the slice is unhedged again.
 
 Components
   R        z-quantile of the reaction-time move (15 min, pooled over the group) times the asset's sigma, with the
@@ -34,7 +34,7 @@ Components
   T        terminal allowance = the liquidation bonus: liq_bonus_bps = min(ceil(token $100k sale in OPEN + 50), 300).
   kappa    model-risk margin, a POLICY parameter (not a measurement): unhedged 500 / 250 bps, hedged 300 / 150 bps
            (initial / maintenance).
-Listing (spec 6.1 criterion 3): a token whose $100k sale in OPEN was not measured or costs more than 250 bps is
+Listing rule: a token whose $100k sale in OPEN was not measured or costs more than 250 bps is
 `listed: false` and gets no table.
 Layers: `model` (no floor, no kappa), `floor` (floor, no kappa), `final` (floor and kappa). Only `final` is
 hashed and validated; the others are published in the unhashed part.
@@ -84,7 +84,7 @@ MICRO = 1_000_000
 BPS = 10_000
 REACTION_MIN = 15
 MIN_TAIL_OBS = 10            # empirical quantile only with at least 10 observations beyond it
-MIN_OWN_INTERVALS = 500      # spec 5: names with fewer gap intervals take the pooled row of their group
+MIN_OWN_INTERVALS = 500      # names with fewer gap intervals take the pooled row of their group
 SIGMA_FALLBACK_Q = 0.90
 SIGMA_MIN_OWN = 5
 BOOT_B = 200

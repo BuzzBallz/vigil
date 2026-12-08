@@ -1,4 +1,4 @@
-# Perp depth and oracles at night, 1 to 2 Dec 2026 (plan item R03)
+# Perp depth and oracles at night, 1 to 2 Dec 2026
 
 Labels: **[E]** executed, **[I]** inferred.
 

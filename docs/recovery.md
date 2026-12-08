@@ -1,4 +1,4 @@
-# Recovery: `sweep`, `restore_delegate`, `liquidate` (P09, P11)
+# Recovery: `sweep`, `restore_delegate`, `liquidate`
 
 **Addendum, 2026-12-03 (afternoon): sizes against the 1,232-byte packet limit** [E, LiteSVM,
 `tools/vigil-cli/tests/recovery.rs`, one position]. `liquidate` with the hedge trim in the same
@@ -92,7 +92,7 @@ are in `programs/vigil/src/instructions/recovery.rs`, and the LiteSVM tests in `
 
 ## Commands and their summary lines [E]
 
-Run from the repository root with the toolchain `PATH` of the brief:
+Run from the repository root with the Solana toolchain's `cargo build-sbf` on `PATH`:
 
 ```
 cargo fmt --all -- --check                                  exit 0 (no output)
@@ -212,7 +212,7 @@ Pinned layouts updated:
 - `collateral.rs` sizes: Pool 472, MarginAccount 543.
 - `harness_guard.rs`: `recovery/tests.rs` added to the out-of-line test modules.
 
-## Decisions where the spec was silent [D]
+## Decisions where the design was silent [D]
 
 1. **The `PRE` window at the close.** The last 15 minutes of `OPEN` (the clock's `PRE` overlay)
    count as `OPEN` for `liquidate`. The overlay only lowers weights, the exit clock still says
@@ -249,9 +249,9 @@ Pinned layouts updated:
 13. **The liquidator's USDC** goes through the legacy SPL Token program (`Program<Token>`), which has
     no transfer fee, so the repayment is booked without measuring the vault.
 
-## Spec defects and observations
+## Decisions that changed during the build, and observations
 
-1. **§4.4 point 6, §8.6 and §5.1: liquidation rarely restores the initial condition.**
+1. **The design's liquidation rule: liquidation rarely restores the initial condition.**
    - Under the sweep condition (98% hedged maintenance weight) and the cap rule (restore the
      initial condition, 95% hedged initial weight, 1.5% bonus), a fully hedged account that is
      unhealthy can never be restored: each dollar repaid gains about 2.5 cents against a 3% gap.
@@ -260,16 +260,17 @@ Pinned layouts updated:
      unhedged share).
    - Elsewhere the cap is the whole position and the write-off follows. The scenario's withdrawal
      amount had to be tuned to land in the band [E].
-   - The backtest's convention B (§5.1) did not have this coupling.
-2. **§4.4 contradicts §8.6 on the hedge.** §4.4's supporting instructions say the matching hedge is
-   reduced in the same step; §8.6 says `liquidate` does not trade. §8.6 (the brief) was followed.
-3. **§4.7 contradicts the brief on fees.** §4.7 says revenue includes a fee on `liquidate`; the
-   brief says no caller fee. None was built.
-4. **§4.1 and §4.4 point 6** give `MarginAccount` no recovery state, and point 6 does not say where
+   - The backtest's convention B did not have this coupling.
+2. **Two rules disagreed on the hedge.** The design's supporting instructions say the matching hedge
+   is reduced in the same step; the later rules for this slice say `liquidate` does not trade. The
+   later rules were followed.
+3. **Two rules disagreed on fees.** The design's revenue includes a fee on `liquidate`; the later
+   rules for this slice say no caller fee. None was built.
+4. **The design's accounts and its liquidation point** give `MarginAccount` no recovery state, and point 6 does not say where
    cash above the debt goes. Both are decided above.
-5. **§4.3 and the sweep condition.** A hypothetical full hedge would draw margin (`E` and `D` rise
+5. **The health condition and the sweep condition.** A hypothetical full hedge would draw margin (`E` and `D` rise
    together). The condition ignores that, which is neutral before trade costs.
-6. **Phoenix facts [E] relevant to §4.4 B and C.**
+6. **Phoenix facts [E] relevant to rules B and C.**
    - A resting order creates a position-map entry at zero base lots and sets the trader's HOT
      capability (GTI/ATB membership).
    - `CancelAll` clears both, and a close removes the entry.

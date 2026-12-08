@@ -1,4 +1,4 @@
-"""Tier 2 study (R07): pure functions of vigil_risk.tier2 and the cost logic of scripts/tier2_study.py.
+"""Tier 2 study: pure functions of vigil_risk.tier2 and the cost logic of scripts/tier2_study.py.
 
 Offline, synthetic inputs only. Every negative claim (something is dropped, refused or not counted) has a positive
 control next to it showing the same code path accepts the case one step away.
