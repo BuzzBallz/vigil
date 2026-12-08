@@ -41,8 +41,8 @@ other nights is not shown here [I].
 
 ## Limits
 
-- **One quiet weekday night.** The weekend, when Phoenix's after-hours band applies, is not covered: it can be
-  measured from Fri 4 Dec 20:00 ET.
+- **One quiet weekday night.** The weekend, when Phoenix's after-hours band applies, is not covered here. It was
+  measured later, from Fri 4 Dec to Mon 7 Dec, with gaps: `evidence/weekend-20261205/`.
 - **Sells only**: the side a short hedge opens with. Buying back to close was not quoted.
 - **$100k at most.**
 - **Quotes simulated, not executed.** No order was placed, so there is no queue, no latency and no fill risk. A

@@ -18,7 +18,9 @@ the derivations Anchor cannot express, compute units. `tests/idl.rs` rebuilds th
 on every `cargo test --workspace` and fails if the committed file differs; it also checks every
 instruction's discriminator and account flags against the Anchor-generated client builders.
 
-- Program id: `BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY` (spike keypair; replaced before a real deploy).
+- Program id: `BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY`. It was first a throwaway keypair; the
+  program was deployed at this id on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`), and the binary on
+  chain is the one this document describes (`docs/launch-facts.md`, section 2).
 - Framework: Anchor 1.2.2. Instruction data = 8-byte discriminator + Borsh arguments.
 - IDL: `docs/contracts/vigil.idl.json` (Anchor IDL spec 0.1.0), usable with `@coral-xyz/anchor`'s
   `Program`. Regenerate: `VIGIL_UPDATE_IDL=1 cargo test -p vigil-tests --test idl`.
@@ -1140,7 +1142,10 @@ more there (164k against 41k on the fixture, `docs/g0-local.md`), a withdrawal a
 larger GTI and ATB about 0.5k per CPI, and Hawkeye's `ViewMargin` (two or three per call) is not
 measured on mainnet: our read-only mainnet measurements of 1 to 2 Dec 2026 put `view_bbo` at 171k to 251k there. If `ViewMargin` costs as much,
 three of them alone add up to 750k and eight positions would not fit the 1.4M transaction maximum:
-the limits above are [I] until a mainnet simulation, which must come before the guarded deploy.
+on 2 Dec the limits above were [I] until a mainnet simulation. **Measured on mainnet since [E]:**
+with one position, `rebalance_hedge` used 405,415 units to open a short (4 Dec,
+`rebalance-hedge-nrLqsmF5…`) and 420,202 to close it (7 Dec, `rebalance-hedge-3BsRvoXL…`), under
+the 750,000 limit; four and eight positions have not been measured on mainnet.
 
 ## Recovery (2026-12-02): `sweep`, `restore_delegate`, `liquidate`
 
@@ -1311,7 +1316,9 @@ step B closes it against two book levels; `liquidate` repays 1,000 USDC.
 position's credit). A `liquidate` and a `rebalance_hedge` in one transaction (the scenario, one
 position) add the rebalance's 323,472 CU: about 680k on the fixture; with eight positions about
 1.0M on the fixture, and mainnet costs more (see "Hedging": Hawkeye's view and Phoenix's order are
-not measured there). Send them in separate transactions when the sum does not fit 1.4M. Either
+not measured there). On mainnet, one `liquidate` with one position and no trim used 288,477 units
+(7 Dec, `liquidate-bot-2FxFC69R…`); a `liquidate` with a trim has not run there. Send them in
+separate transactions when the sum does not fit 1.4M. Either
 way the transaction needs an address lookup table: the pair is 1,422 bytes as legacy, a lone
 `rebalance_hedge` 1,243, both above the 1,232-byte packet limit (see "Recovery", item 2).
 
@@ -1651,8 +1658,9 @@ compute-budget instruction; the figure is Vigil's whole invocation, Phoenix and 
 Mainnet state is larger than the fixture: Phoenix's own market order costs 159k to 164k CU on
 mainnet against 41k here [E, our read-only mainnet measurements of 1 to 2 Dec 2026 and `docs/g0-local.md`], a withdrawal 42k [E, same measurements]; the GTI
 and ATB are 6.6 and 14.5 times the fixture's size, about +0.5k CU per CPI [I]. Each extra arena pair
-(one GTI and one ATB arena) costs 2.3k to 3.0k CU here [E]. The limits below cover that with margin. They are [I] until measured on
-mainnet; the client should set `SetComputeUnitLimit` on every transaction (priority fees are paid on
+(one GTI and one ATB arena) costs 2.3k to 3.0k CU here [E]. The limits below cover that with margin. They were [I] until measured on
+mainnet; since 4 Dec the receipts of the launch give mainnet's figure for each instruction it sent,
+with one position, and none exceeded its limit (`docs/launch-facts.md`, section 3). The client should set `SetComputeUnitLimit` on every transaction (priority fees are paid on
 the limit requested, so do not inflate it further).
 
 | Instruction | CU measured (z) | CU at opt-level 3 | Recommended limit |
@@ -1735,7 +1743,9 @@ mints listed on the fixture's perps. Mainnet differs in three ways that raise th
 view on mainnet state (our read-only mainnet measurements of 1 to 2 Dec 2026 put `view_bbo` at 171k to 251k CU; `ViewMargin` on mainnet is not
 measured), Phoenix's withdraw (42k on mainnet against about 24k here), and the larger GTI and ATB.
 The recommended limits keep roughly 1.5x to 2x headroom over the fixture and stay under the
-1.4M-CU transaction maximum; revise them once measured on mainnet.
+1.4M-CU transaction maximum; revise them once measured on mainnet. Measured on mainnet since, with
+one position [E]: `borrow` 148,924 (4 Dec, `borrow-5PnpVtnH…`), `repay` from the trading account
+110,991 (7 Dec, `repay-3GiTsh7d…`); four and eight positions have not been measured there.
 
 | Instruction | 1 position | 4 positions | 8 positions | Recommended limit (1 / 4 / 8) |
 |---|---|---|---|---|

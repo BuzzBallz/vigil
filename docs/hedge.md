@@ -75,6 +75,15 @@ harness's stale-artifact guard. Labels: **[E]** executed here, **[I]** inferred,
 host and on LiteSVM 0.16 against the five pinned mainnet Phoenix binaries, on the SDK's fixture
 exchange.
 
+**Since then [E].** The program was deployed on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`).
+`rebalance_hedge` has run twice on mainnet, on one position of 0.02619886 TSLAx against the TSLA
+perp: on Fri 4 Dec it opened the short for the 50% floor the owner had set
+(`rebalance-hedge-nrLqsmF5…`, 0.565799 USDC of pool money as margin), and on Mon 7 Dec, with the
+floor back at zero, it closed it and returned 1.279487 USDC to the pool (`rebalance-hedge-3BsRvoXL…`).
+A person sent both transactions by hand; the keeper has never sent one. The hedge the program sizes
+by itself as a close approaches, and its release at the next open, have not run on mainnet; they
+are the LiteSVM tests below. Source: `docs/launch-facts.md`, sections 3, 4 and 6.
+
 Interface: `docs/contracts/program-interface.md` ("Hedging": accounts, steps, event, flags, errors
 6094 to 6101, compute units; "Scaffolding status" for what replaced what). IDL:
 `docs/contracts/vigil.idl.json` (34 instructions, 102 errors, 31 events). Rules:
@@ -159,9 +168,12 @@ about 120k more on mainnet (164k against 41k here), a withdrawal about 18k more,
 ATB about 0.5k per CPI. Hawkeye's `ViewMargin` (two views per call, three on a shrink) is
 **unmeasured on mainnet**; our read-only mainnet measurements of 1 to 2 Dec 2026 put `view_bbo`
 at 171k to 251k there. If `ViewMargin` costs
-the same, three views alone take about 750k and eight positions would not fit in 1.4M. The limits
-are [I] until a mainnet simulation, which must come before the guarded deploy; dropping the middle
-view (the margin after a shrink could be taken from the final evaluation) is the first saving.
+the same, three views alone take about 750k and eight positions would not fit in 1.4M. On 2 Dec the
+limits were [I] until a mainnet simulation; dropping the middle view (the margin after a shrink
+could be taken from the final evaluation) is the first saving. **Measured on mainnet since [E]:**
+with one position, 405,415 units to open the short (4 Dec, `rebalance-hedge-nrLqsmF5…`) and
+420,202 to close it (7 Dec, `rebalance-hedge-3BsRvoXL…`), both under a limit of 750,000. Four and
+eight positions have not been measured on mainnet.
 
 The harness appends `SetComputeUnitLimit(1,400,000)` (after the other instructions, so error
 indices do not move) to any transaction that carries `rebalance_hedge` and no budget instruction:
@@ -341,7 +353,9 @@ and C are its three defences.
 ## Not proven
 
 - Nothing ran on mainnet. Mainnet compute units, in particular Hawkeye's `ViewMargin` (two or
-  three per call), are unmeasured; eight positions may not fit 1.4M (above).
+  three per call), are unmeasured; eight positions may not fit 1.4M (above). **Since 4 and 7 Dec:**
+  one open and one release ran on mainnet with one position, sent by hand (405,415 and 420,202
+  units); four and eight positions are still unmeasured there.
 - The fixture has no equity perp, no real internal regime or band (forged bytes), no funding over
   time, no withdrawal fee (the mainnet binary paid in full with the fee field set, `docs/health.md`)
   and no queued withdrawal: the margin return's "what arrived" equals what was asked in every run,

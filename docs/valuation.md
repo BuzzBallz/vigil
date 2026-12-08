@@ -8,6 +8,12 @@ pinned mainnet Phoenix binaries. Nothing was deployed, signed or sent to a clust
 fixture below); the first attempt of the account read was cut by the network (`IncompleteRead`)
 and was repeated once.
 
+**Since then [E].** The program was deployed on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`) and
+has valued one real position there, 0.02619886 TSLAx against the TSLA perp, in the transactions of
+4 to 7 Dec that check health; on 7 Dec at 14:37 UTC it priced TSLAx at 360.57 (`liquidate-bot-2FxFC69R…`).
+Phoenix's weekend band was read by read-only passes from 4 to 7 Dec (`evidence/weekend-20261205/`).
+Source: `docs/launch-facts.md`, sections 3 to 5.
+
 Labels: **[E]** executed here, **[I]** inferred, **[D]** decision taken in this slice where the
 spec was silent.
 
@@ -239,15 +245,25 @@ copy) and the suite re-run green.
 
 ## Not proven
 
+As written on 2 Dec, with what happened since:
+
 - Nothing ran on mainnet; compute units are LiteSVM's. On mainnet the 1.62 MB map counts toward the
-  transaction's loaded-data limit (64 MiB) [I].
+  transaction's loaded-data limit (64 MiB) [I]. **Since 4 Dec:** the valuation ran on mainnet inside
+  the launch's transactions (above); `view_collateral` alone was not measured there.
 - The internal regime, the band, the reopen bit and expired indexes were forged on real bytes; a
   real internal period (first chance Fri 4 Dec 20:00 ET) has not been read, and the stored radius in
-  ticks has never been seen non-zero.
+  ticks has never been seen non-zero. **Since then:** the weekend of 5 to 7 Dec was read by
+  read-only passes, every weekend pass priced on Phoenix's internal band (`evidence/weekend-20261205/`);
+  no transaction was sent to the program during that band.
 - Oracle cadence overnight and on weekends is unmeasured, so how often the 3-of-5-within-50-slots
-  rule freezes borrowing in those sessions is unknown.
+  rule freezes borrowing in those sessions is unknown. **Since then:** the oracles were read writing
+  about 18 times a minute through the night of 1 to 2 Dec and the weekend of 5 to 7 Dec
+  (`evidence/night-20261202/`, `evidence/weekend-20261205/`); how often the rule freezes borrowing
+  in those sessions is still not measured.
 - The hedged notional is always 0 (no hedge account read yet); hedge relief and its withholding on
-  a saturated band are untested on chain.
+  a saturated band are untested on chain. **Since then:** hedge relief is tested on LiteSVM
+  (`docs/hedge.md`) and a real hedge was held on mainnet from 4 to 7 Dec; its withholding on a
+  saturated band has not been exercised on chain.
 - The eight-position CU figure uses two copies of real mints at new addresses; `RateTimesIndex`
   assets are still refused at listing and not valued.
 - The view was executed as a transaction in LiteSVM, not simulated through an RPC; mainnet

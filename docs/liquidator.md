@@ -6,6 +6,17 @@ fed with the LiteSVM fixture's account bytes (`docs/contracts/fixtures/litesvm-f
 has signed nothing and sent nothing.** Labels: [E] executed here, [R] read on a primary source,
 [I] inferred, [A] assumption, [D] decision.
 
+**Since then [E].** The program was deployed on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`). On
+7 Dec the bot sent one liquidation on mainnet, receipt `docs/receipts/liquidate-bot-2FxFC69R…`:
+1.2 USDC repaid (the configured maximum), 0.00338264 TSLAx seized, one `liquidate` of 857 bytes
+and 22 accounts without a lookup table, 288,477 compute units. It sent no hedge before it
+(`hedgesSentBefore` is empty) and no trim after it (the folder holds no `liquidator-trim-`
+receipt), and sold nothing. That liquidation was staged: the admin had lowered the collateral's
+weights for four and a half minutes so that the account was below maintenance, and one wallet was
+the owner, the lender, the admin and the liquidator (`docs/launch-facts.md`, sections 3 and 6).
+The rest of this page is the record of 3 Dec; "Not proven", at the end, says what the mainnet run
+changed.
+
 Code: `keeper/liquidator/` (part of `@vigil/keeper`, script `liquidator`). Tests:
 `keeper/test/liquidator-*.test.ts` (89 tests). Program side: `liquidate` in
 `docs/contracts/program-interface.md`, section "Recovery"; `docs/recovery.md`.
@@ -257,12 +268,15 @@ signing, the `Liquidated` event of the landed transaction, the transaction (sign
 units, limit, priority, fee, size, size without the table, the table and the accounts looked up,
 accounts, every instruction), the liquidator's USDC, collateral
 and SOL before and after, and an `unproven` list. A receipt that cannot be written is logged as
-JSON so it can be saved by hand. No receipt exists yet: nothing was sent.
+JSON so it can be saved by hand. On 3 Dec no receipt existed: nothing had been sent. Since 7 Dec
+there is one, `docs/receipts/liquidate-bot-2FxFC69R…`.
 
 ## Running it against a real account
 
-Not possible today: the program is not deployed, so a pass reads no pool and logs "no pool at the
-program's address". Once it is, the owner runs these from the repository root, by hand. Type the RPC URL without leaving it in the shell history:
+On 3 Dec this was not possible: the program was not deployed, so a pass read no pool and logged
+"no pool at the program's address". It has been deployed on mainnet since 4 Dec; the run of 7 Dec
+followed `scripts/mainnet/MONDAY.md`, step 2.2. The owner runs these from the repository root, by
+hand. Type the RPC URL without leaving it in the shell history:
 
 ```bash
 export PATH="/opt/homebrew/bin:$PATH"
@@ -404,18 +418,25 @@ applies: that reading was removed.
 
 ## Not proven
 
+As written on 3 Dec, with what the mainnet run of 7 Dec (`liquidate-bot-2FxFC69R…`) changed:
+
 - Nothing ran against an RPC endpoint: `chain.ts` (kit calls, the shape of simulation accounts,
-  `getTransaction`, the confirmation loop) is typechecked, not executed.
+  `getTransaction`, the confirmation loop) is typechecked, not executed. **Since 7 Dec:** its
+  liquidation path ran once against mainnet, from the probe to the receipt; the hedge-first and
+  trim paths did not.
 - The account-coverage figure for another owner (535 bytes) is one measurement on the fixture's
   account with a table cut by hand; other accounts are inferred from it.
 - The probe's readings are tested on logs written by hand in the runtime's format, not on a real
   simulation; the only program bytes used are the fixture's accounts, its recorded `liquidate`
-  and its `Liquidated` event.
+  and its `Liquidated` event. **Since 7 Dec:** the mainnet run read the cap from a real
+  simulation, on one account with one position.
 - Send mode is tested against the fake chain with a generated in-memory key: no transaction was
-  ever signed for a cluster.
+  ever signed for a cluster. **Since 7 Dec:** one `liquidate` was signed and sent on mainnet.
 - The hedge-first and trim paths, and an 8-position `liquidate`, are tested at the real limits
   with a synthetic table built from the fixture's accounts, on the fake chain: no RPC has
-  resolved a table for these transactions, and the owner's real table was not read.
+  resolved a table for these transactions, and the owner's real table was not read. Still true
+  after 7 Dec: the mainnet transaction used no lookup table.
 - Compute units on mainnet; the 40,000 CU for the account creation is the operator tool's budget,
-  not a measurement.
+  not a measurement. **Since 7 Dec:** one measurement, 288,477 units for a one-position
+  `liquidate` whose collateral account already existed.
 - The profit is at the program's valuation; no sale was simulated or made.

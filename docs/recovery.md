@@ -61,6 +61,15 @@ Receipt of 2026-12-02, about 15:30 Paris. Everything here ran on the host, on Li
 the mainnet Phoenix binaries and the SDK's fixture exchange. Nothing was deployed, signed or sent to
 a cluster. Labels: [E] executed here, [D] decision, [I] inferred.
 
+**Since then [E].** The program was deployed on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`). On
+7 Dec one `liquidate` ran there, sent by the liquidator bot (`liquidate-bot-2FxFC69R…`): the
+program capped it (cap 1.243284 USDC), took a repayment of 1.2 and paid a 1.64% bonus in seized
+TSLAx, 288,477 compute units, with no trim in the transaction. It was staged: the account was
+healthy at the market's price, and the admin lowered the collateral's weights for four and a half
+minutes so that the program would allow one liquidation; one wallet was the owner, the admin and
+the liquidator. `sweep`, `restore_delegate` and the write-off have not run on mainnet. Source:
+`docs/launch-facts.md`, sections 3, 4 and 6.
+
 The interface (accounts, steps, refusals, events, compute units) is in
 `docs/contracts/program-interface.md`, section "Recovery". The pure rules are in
 `programs/vigil/src/recovery.rs` (unit and property tests in `recovery/tests.rs`). The instructions
@@ -284,6 +293,9 @@ Pinned layouts updated:
    name the removed `revoke_delegate`.
 
 ## Not proven
+
+As written on 2 Dec. Since then one staged `liquidate` has run on mainnet (above); nothing else in
+this list has.
 
 - Nothing on mainnet:
   - Hawkeye `ViewMargin` and Phoenix order and withdraw costs there.

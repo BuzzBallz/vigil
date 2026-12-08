@@ -3,6 +3,13 @@
 This runbook is for the person who signs. Follow it in order; every command is in its own block.
 Nothing here was run against mainnet while it was written: no deploy, no signature.
 
+**Since then [E].** Section 5 ran: the program was deployed on 4 Dec 2026 at 13:50 UTC, slot
+477,396,866, with the 713,016-byte binary of section 1, and the binary on chain equals the local
+build byte for byte (`docs/receipts/deploy-4fAngP3KaAZ1zh8q.json`). The deploy was resumed with
+`--buffer` over 3 and 4 Dec, as that receipt records. The program has not been upgraded, extended
+or closed since (sections 7 and 8 have not run). The figures of record are in
+`docs/launch-facts.md`, section 2.
+
 Labels: **[E]** executed while this was written (2026-12-02), **[R]** read on a primary source
 (cited), **[I]** inferred, **[D]** decision.
 

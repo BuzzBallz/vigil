@@ -43,6 +43,9 @@ The program id `BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY` is the public key 
 `cargo clean` deletes it, and the next build then generates a new keypair whose public key no longer
 matches `declare_id!` (the tests still pass, because they load the program at `vigil::ID`, not from the
 keypair). The secret key was never read or printed; only `solana-keygen pubkey` was used.
+Since then the id stopped being a throwaway: the program was deployed at
+`BG3xSXxQraXUFYqGxe7vLUonk4s211eGzEokcvuCvTyY` on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`,
+`docs/launch-facts.md` section 2).
 
 ### Summary lines of the final run (own crates cleaned first)
 
@@ -247,6 +250,12 @@ in this repository; each item quotes what it needs.
 
 ## Still unproven
 
+As written on 2 Dec. Since then [E]: two Phoenix trader accounts were registered on mainnet for
+program-derived addresses in the night of 2 to 3 Dec (`g0-mainnet-trade-2wfNdnb2…`,
+`g0-mainnet-hedge-2Qk29Yu6…`); `link_phoenix`, which checks their capability bits, accepted them on
+4 Dec (`link-phoenix-EaQoxn6V…`); both then traded on the TSLA perp; and a later binary (713,016
+bytes) was deployed on mainnet on 4 Dec (`docs/launch-facts.md`, sections 2 and 3).
+
 - **Mainnet gating.** `send-register-ixs` for a PDA authority, and for a second authority with the
   same payer or user, was not called. Nothing here says Phoenix will activate our PDAs.
 - **The fixture exchange is not gated.** A fresh registration shows flags `0x3e` here against `0x6` on
@@ -279,7 +288,9 @@ in this repository; each item quotes what it needs.
 ## Open questions for the design
 
 1. Is the admin restriction acceptable until the health engine exists, and who calls `init_pool` on
-   mainnet (defect 6)?
+   mainnet (defect 6)? Since then: `borrow` and `rebalance_hedge` replaced the admin-only instructions
+   (`docs/health.md`, `docs/hedge.md`),
+   and on mainnet `init_pool` was sent by the launch wallet on 4 Dec (`init-pool-2GZ5Ht31…`).
 2. `max_positions` range and required capabilities (defects 2 and 3).
 3. Hedge collateral has no way back in this first instruction set. Proposal: `move_from_hedge`
    (`TransferCollateral` hedge → trade, signed by the hedge PDA), to become part of `sweep`.

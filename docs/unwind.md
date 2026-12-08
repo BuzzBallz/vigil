@@ -6,6 +6,16 @@ or sent to a cluster, and nothing in this slice is proven on mainnet**: no real 
 through it. Labels: [E] executed here, [R] read on a primary source, [I] inferred, [A] assumption,
 [D] decision.
 
+**Since then [E].** The program was deployed on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`), with
+this slice in it (713,016 bytes). On 7 Dec sell to repay ran once on mainnet, receipt
+`docs/receipts/unwind-5Eg4CcwN…`: 0.001 TSLAx left the escrow, was sold through a live Jupiter
+route (one pool Jupiter labels `Hadron`) and repaid 0.359073 USDC of debt in the same transaction;
+649 bytes, 50 accounts locked, 277,885 compute units. It was a partial sale, not a full exit: the
+rest of the debt was repaid from the Phoenix trading account's cash (`repay-3GiTsh7d…`). The
+complete exit of a hedged account through the sale, and `withdraw_from_hedge`, have not run on
+mainnet; they are tested on LiteSVM only, as below. Source: `docs/launch-facts.md`, sections 3, 4
+and 6.
+
 Interface: `docs/contracts/program-interface.md`, section "Atomic unwind". Code:
 `programs/vigil/src/instructions/collateral.rs` (`begin_unwind`, `end_unwind`),
 `instructions/recovery.rs` (the write-off's top-level check), `instructions/rebalance_hedge.rs`
@@ -82,7 +92,9 @@ What existed before, measured (`before_withdraw_from_hedge_the_cash_came_out_onl
 - **With a debt**, a release returns the cash to the debt. So the owner could get it out by
   borrowing `E` (2,733.766900), `withdraw_from_trade` to the wallet, then a release repaying the
   loan: it worked to the atom. It depends on the pool being able to lend that much (allowlist,
-  borrowing pause, caps, cash): with the launch pool capped at 25 USDC it is not a path.
+  borrowing pause, caps, cash): with the launch pool capped at 25 USDC, as planned on 3 Dec, it is
+  not a path. (The caps set on 4 Dec were lower: 12 USDC lent and 5.5 USDC of debt,
+  `set-lending-5MvQeQmd…`.)
 
 Built: **`withdraw_from_hedge()`**, the owner's.
 - It requires a flat hedge account (6123 otherwise).
@@ -253,7 +265,7 @@ fresh checkout without it, the CPI tests fail with the command in the message
 | `cargo test --workspace` | exit 0, 324 passed, 0 failed (305 before; `unwind` 18 new, `vigil-ix` 1 new; `recovery` unchanged and green) |
 | `cargo clippy --workspace --all-targets` | exit 0, no warning |
 | `pnpm run lint`, `pnpm run format:check` | exit 0 |
-| `pnpm run test` | exit 1 until `packages/client/src/generated.ts` is regenerated from the new IDL |
+| `pnpm run test` | exit 1 on this commit, until `packages/client/src/generated.ts` was regenerated from the new IDL; the next commit, `da643da` (3 Dec), regenerated it |
 
 IDL delta against `HEAD`, **additions only**:
 - instructions `begin_unwind` (`36068a839b2a8a6d`), `end_unwind` (`40bd304c5e6f9756`) and `withdraw_from_hedge` (`38ab0bc2d06e828e`);
@@ -273,10 +285,17 @@ IDL delta against `HEAD`, **additions only**:
 
 ## Not proven
 
+As written on 3 Dec, with what the mainnet run of 7 Dec (`unwind-5Eg4CcwN…`) changed:
+
 - **Nothing on mainnet.** No real swap route has run between the two instructions, and the route's
-  compute is not measured. Sell to repay stays unproven until a receipt is under `docs/receipts`.
+  compute is not measured. **Since 7 Dec:** one sale of 0.001 TSLAx ran on mainnet between the two
+  instructions, through a live Jupiter route, and repaid 0.359073 USDC of debt (277,885 compute
+  units, one position). A full exit through the sale has not run on mainnet.
 - Phoenix's withdrawal fee on `withdraw_from_hedge` (the forged fee was not charged on this path).
-- Mainnet compute: Hawkeye's view and the larger trader index are not measured here.
+  Still true: `withdraw_from_hedge` has not run on mainnet.
+- Mainnet compute: Hawkeye's view and the larger trader index are not measured here. **Since
+  7 Dec:** measured once, in the 277,885 units of the transaction above.
 - One position only for the compute figures.
 - v1 transactions and their lock limit.
-- The TypeScript client is not regenerated.
+- The TypeScript client is not regenerated. **Since 3 Dec:** regenerated in commit `da643da`, the
+  commit after this slice.

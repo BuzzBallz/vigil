@@ -9,6 +9,13 @@ mainnet's state, on a test runtime.** The program binary is the one approved for
 Labels: [E] executed here, [R] read on a primary source, [I] inferred, [A] assumption, [D]
 decision.
 
+**Since then [E].** That binary was deployed on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`, the
+bytes equal to the local build), and the launch ran there at size (b) below: 12 USDC lent,
+0.02619886 TSLAx deposited, 4 USDC borrowed, a 50% floor. On mainnet the hedge was opened on 4 Dec
+and released on 7 Dec, not in the same instant as here, and the exit added a staged liquidation by
+the bot and one sell to repay. Every step has a receipt; the figures of record are in
+`docs/launch-facts.md` (sections 3 and 4), not in the tables of this page.
+
 Code: `tools/vigil-cli/src/snapshot.rs` and `src/bin/vigil_snapshot.rs` (the snapshot),
 `tools/vigil-cli/tests/support/mainnet.rs` (the world and the tool's cluster over it),
 `tools/vigil-cli/tests/mainnet_rehearsal.rs` (6 tests). Snapshot:
@@ -298,6 +305,13 @@ gates [E]. `programs/**` and `crates/**` were not changed.
   the logs. Not changed.
 
 ## What this does not prove
+
+As written on 3 Dec. The launch of 4 to 7 Dec has since run on mainnet itself, with receipts
+(`docs/launch-facts.md`, section 3): transactions were simulated on a real RPC before signing and
+landed, v0 transactions through the lookup table among them, the table was created, deactivated and closed, the
+program was deployed, the owner's key signed, interest accrued over three days, and the hedge was
+held across the weekend while TSLA moved. Not run on mainnet either: the top-up, a trim with work to
+do, `sweep`, the write-off and `restore_delegate`.
 
 - **It is LiteSVM, not a validator.** No real RPC answered: `simulateTransaction`,
   `sendTransaction` and `getTransaction` with a v0 transaction were not exercised; the packet limit

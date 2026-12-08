@@ -27,6 +27,14 @@ account), `withdraw_from_trade`, the health check of `withdraw_collateral`, the 
 `move_from_hedge`. Nothing was deployed, signed or sent to a cluster. Everything below ran on the
 host and on LiteSVM 0.16 against the five pinned mainnet Phoenix binaries.
 
+**Since then [E].** The program was deployed on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`), and
+the health checks ran there on one account with one position of TSLAx: a `borrow` of 4 USDC on
+4 Dec (`borrow-5PnpVtnH…`, 148,924 compute units, no short open), a staged liquidation on 7 Dec on
+lowered weights (`liquidate-bot-2FxFC69R…`), a `repay` from the trading account
+(`repay-3GiTsh7d…`, 110,991 units) and the withdrawals of the exit (`docs/launch-facts.md`,
+section 3). `move_to_hedge` and `move_from_hedge`, named above, were later replaced by
+`rebalance_hedge` (`docs/hedge.md`).
+
 Interface: `docs/contracts/program-interface.md` ("Health and borrowing", the `view_health` layout
 byte by byte, errors 6087 to 6093, events, compute units). IDL: `docs/contracts/vigil.idl.json`.
 
@@ -87,7 +95,10 @@ About 16k to 17k CU per extra position (the valuation of each position, as in `v
 `borrow` on an empty hedge account, 10,224 CU top level with one short [E, fixture]. On mainnet it
 is not measured: our read-only mainnet measurements of 1 to 2 Dec 2026 put Hawkeye's `view_bbo`
 at 171k to 251k CU there, so the limits keep
-headroom and must be revised after a mainnet simulation.
+headroom and must be revised after a mainnet simulation. **Since 4 Dec [E]:** the receipts of the
+launch record what whole instructions used on mainnet with one position, Hawkeye's views included:
+`borrow` 148,924 CU, `repay` from the trading account 110,991, `rebalance_hedge` 405,415 and
+420,202 (`docs/launch-facts.md`, section 3).
 
 ## The scenario (`tests/health.rs`)
 
@@ -214,7 +225,9 @@ Nine of ten caught; the tree was rebuilt and the suite re-run green after the re
 ## What is not proven
 
 - Nothing ran on mainnet. Hawkeye's `ViewMargin` cost, layout and `effective_collateral` on a real
-  hedge account, and every CU figure on mainnet state, are unmeasured.
+  hedge account, and every CU figure on mainnet state, are unmeasured. **Since 4 Dec:** the health
+  checks ran on mainnet on one account with one position and a real hedge account, and the receipts
+  give whole-instruction CU figures (above); four or eight positions are still unmeasured there.
 - The withdrawal-fee path (less arriving than asked) was not exercised: the fixture charged nothing
   even with the fee forged. The code measures arrival; M10 shows the tests cannot tell the two apart.
 - Negative `E` was tested on the pure function only, not produced on LiteSVM.

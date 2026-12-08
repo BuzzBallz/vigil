@@ -6,6 +6,14 @@ in shares, the admin is transferred in two steps. Run on 2026-12-02 between 10:0
 macOS (Apple Silicon), `cargo build-sbf` from the Solana CLI's platform tools, LiteSVM 0.16 with the
 pinned mainnet Phoenix binaries. Nothing was deployed, signed or sent to a cluster; no network call.
 
+**Since then [E].** The program was deployed on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`), and
+this pool ran there with real debt: `init-pool-2GZ5Ht31…` created it, guarded;
+`set-lending-5MvQeQmd…` set the launch caps (12 USDC lent in all, 5.5 USDC of debt in all and per
+account, 50% utilisation, 10% of the interest to the reserve, the rate curve of decision 7); 12 USDC
+were lent on 4 Dec and redeemed on 7 Dec for 12.002261 (`lend-3uHprfXE…`, `redeem-5nHrKYVU…`), and
+0.000251 of interest went to the reserve. The borrowing came from later slices (`docs/health.md`).
+Source: `docs/launch-facts.md`, sections 2 to 4.
+
 Labels: **[E]** executed here, **[I]** inferred, **[D]** decision taken in this slice where the
 design was silent.
 
@@ -308,12 +316,19 @@ Twelve mutations, twelve caught.
 
 - **Interest on real debt on chain**: no instruction issues debt in this slice, so `add_debt`,
   `reduce_debt`, `write_off`, the reserve's growth and the socialised loss ran only in host tests
-  (same source, not the SBF binary). On chain, accrual was exercised with no debt.
+  (same source, not the SBF binary). On chain, accrual was exercised with no debt. **Since 4 to
+  7 Dec:** the deployed binary accrued interest on real debt on mainnet, repaid it and grew the
+  reserve (0.000251 USDC, `docs/launch-facts.md` section 4); `write_off` and a socialised loss have
+  not run there.
 - Ten years of per-second accruals were not run (hourly for ten years and per-second for one day
   were; the per-second bound is the analytic e^10).
 - The compute cost of an accrual with debt (one more 256-bit product for the reserve, which stays on
   the fast path within the bounds [I]).
-- Phoenix's withdrawal fee against the redemption limit (the fixture has none); nothing on mainnet.
+- Phoenix's withdrawal fee against the redemption limit (the fixture has none); nothing on mainnet
+  as of 2 Dec.
 - The TypeScript side: no vector for the `"lender"` seed; `LenderPosition` is not in the IDL, so a
-  client generated from it (the TypeScript client) has no decoder for it.
+  client generated from it (the TypeScript client) has no decoder for it. **Since then:** the
+  client decodes it by hand (`decodeLenderPosition` in `packages/client/src/accounts.ts`) and the
+  app derives the address with `deriveLenderPosition`; the lends the app built on 7 and 8 Dec were
+  accepted on mainnet (`docs/launch-facts.md`, section 9). The seed still has no Rust vector.
 - That the linker drops the unreferenced debt seams from the binary [I].

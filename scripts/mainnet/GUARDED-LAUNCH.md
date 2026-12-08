@@ -15,6 +15,16 @@ of about $6, and everything is wound down. What the owner cannot get back is lis
 about 0.021 SOL of rent, 0.00014 SOL of fees, at most a few hundred USDC atoms of reserve and rounding, and Phoenix's
 trading frictions (cents).
 
+**Since then [E].** The two paragraphs above were written before the launch. It ran on mainnet from
+4 to 7 Dec 2026 at a smaller size than planned: the program capped lending at 12 USDC and debt at
+5.5 USDC (`set-lending-5MvQeQmd…`), 12 USDC was lent, 0.02619886 TSLAx was escrowed, 4 USDC was
+borrowed, and the carry floor was 50%. Both hedge transactions were sent by hand
+(`rebalance-hedge-nrLqsmF5…` on 4 Dec, `rebalance-hedge-3BsRvoXL…` on 7 Dec); no top-up was sent
+(section 6.3 did not run). The exit on 7 Dec had its own runbook, `scripts/mainnet/MONDAY.md`, and
+went beyond section 7: it added one liquidation, staged by lowering the weights for four and a half minutes, and a
+sale of collateral to repay. One wallet played every role. Every receipt is in `docs/receipts/`,
+and the figures of record are in `docs/launch-facts.md`.
+
 Labels: **[E]** executed while this was written, **[I]** inferred, **[D]** decision.
 
 **How the tool protects you.** Every state-changing command prints what it will do (the

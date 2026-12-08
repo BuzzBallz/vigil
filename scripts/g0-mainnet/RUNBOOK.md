@@ -27,6 +27,14 @@ Phoenix's `send-register-ixs`, the wait for confirmation and the receipt of a re
 are covered by unit tests against an in-memory chain only. Your run of section 8 is the first real
 one.
 
+**Since then [E].** The paragraph above describes the state before the first send. Section 8 ran on
+2 Dec 2026 at 23:02 UTC: both trader accounts were registered on mainnet, each transaction
+finalized and debited 27,889,040 lamports of rent and fee (receipts
+`docs/receipts/g0-mainnet-trade-2wfNdnb2KxKjSinz.json` and
+`docs/receipts/g0-mainnet-hedge-2Qk29Yu6e65NiNhZ.json`). On 4 Dec the program was deployed at the
+same id and the two accounts were linked to a margin account (`link-phoenix-EaQoxn6V…`). The
+figures of record are in `docs/launch-facts.md`, section 3.
+
 ---
 
 ## 1. What this step proves, and what it costs

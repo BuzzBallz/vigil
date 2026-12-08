@@ -6,6 +6,13 @@ Nothing was deployed, signed or sent; the only network access was seven read-onl
 calls to `api.mainnet-beta.solana.com` for the mint fixtures. The interface is in
 `docs/contracts/program-interface.md` ("Collateral side"); the IDL is regenerated.
 
+**Since then [E].** The program was deployed on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`). There,
+TSLAx was listed with an escrow cap of 0.03 (`list-asset-2ewuHbxK…`), the calendar was written to
+31 Dec 2027 (`init-calendar-3Loxero7…`), one wallet was allowlisted, 0.02619886 TSLAx was escrowed
+on 4 Dec and 0.02181622 TSLAx withdrawn on 7 Dec (`deposit-473qGb7f…`, `withdraw-2bK8T2qk…`), and
+the allowlist entry was closed (`revoke-2zkKf2qV…`). Source: `docs/launch-facts.md`, sections 2
+and 3.
+
 Labels: [E] executed here, [I] inferred, [D] decision taken here.
 
 ## What was built
@@ -200,8 +207,8 @@ Each removes one check, rebuilds the SBF program, runs the test that should catc
 11. Interim withdrawal rule: `usdc_defunded >= usdc_funded`. The destination must be a token account
     of the mint whose owner field is the margin account's owner (any such account, not only the ATA).
 12. Margin layout: version 2 appended after the first layout's fields (`docs/g0-local.md`); version 1 accounts are reallocated by a
-    permissionless `migrate_margin_account`. Pool fields were appended without migration (no pool
-    exists anywhere).
+    permissionless `migrate_margin_account`. Pool fields were appended without migration (on 2 Dec
+    no pool existed anywhere; the mainnet pool was created on 4 Dec by the deployed binary).
 13. Listing refuses a mint with a transfer-hook program set and the `RateTimesIndex` valuation; a
     hook installed later blocks deposits (6038).
 14. Event windows: starts strictly increasing, overlaps allowed, pruned when `end ≤ now`. One
@@ -237,7 +244,9 @@ Each removes one check, rebuilds the SBF program, runs the test that should catc
 ## What is not proven
 
 - Nothing on mainnet: no escrow transaction there, and LiteSVM's Token-2022 is build 11.0.0,
-  not necessarily mainnet's.
+  not necessarily mainnet's. **Since 4 Dec:** a deposit, a withdrawal and the seizure of a
+  liquidation ran on mainnet's Token-2022 with TSLAx (above, and `liquidate-bot-2FxFC69R…`); other
+  mints have not.
 - Pause, hook and freeze refusals were exercised by editing the real mint and escrow bytes, not by
   an issuer action. A transfer-fee mint (the `received < amount` path) and a permanent-delegate
   seizure (escrow below the recorded position) were not exercised.

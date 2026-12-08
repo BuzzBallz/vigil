@@ -3,6 +3,13 @@
 Labels: **[E]** executed here, **[R]** read on a source, **[I]** inferred, **[A]** assumption, **[D]** decision.
 v2 (below) is the current calibration; v1 is kept further down as history.
 
+**On mainnet since [E].** TSLAx's v2 table was written on mainnet on 4 Dec 2026 as risk-parameters
+version 2, hash `9f3b8e79…7549` (`set-weights-2R5PiXci…`); TSLAx is the only token listed there.
+On 7 Dec the admin lowered TSLAx's weights for four and a half minutes (version 3,
+`set-weights-5kAhqnqg…`) so that one liquidation could be staged, then restored them as version 4
+(`set-weights-2p2YZMTa…`, hash `f83edbee…0d1c`), a file that differs from v2 by its version number
+only. The pool reads version 4. Source: `docs/launch-facts.md`, sections 3 and 8.
+
 # v2, 2 Dec 2026
 
 `risk_params_hash` = **`9f3b8e79419e950255239f6961aa9422011d42bc664b5d721a2f962a67607549`**, `params_version` 2,

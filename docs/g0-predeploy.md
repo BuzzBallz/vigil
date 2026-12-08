@@ -7,6 +7,11 @@ Run finished 2026-12-02 09:13 CET (08:13 UTC). Builds on `docs/g0-local.md` (the
 check, unchanged). Implements the decisions we took on 2 Dec after that run that were not built yet. Nothing was
 deployed, signed or sent to any cluster.
 
+**Since then [E].** A later binary (713,016 bytes) was deployed on mainnet on 4 Dec 2026 with the
+launch wallet as upgrade authority (`deploy-4fAngP3K…`), and that wallet created the pool there the
+same day (`init-pool-2GZ5Ht31…`), through the upgrade-authority check of item 1. Source:
+`docs/launch-facts.md`, sections 2 and 3.
+
 Labels: **[E]** executed in this run, **[I]** inferred.
 
 ## What changed
@@ -236,9 +241,14 @@ does not apply it to a `cdylib` + `lib` crate), which keeps the measured binary 
   an arena is not in the SDK.
 - **Real upgrade authority on mainnet.** The ProgramData layout was taken from LiteSVM's loader and
   read back by Anchor's decoder; a ProgramData written by a real `solana program deploy` was not read.
-  If the program is ever deployed `--final`, no pool can be created afterwards.
+  If the program is ever deployed `--final`, no pool can be created afterwards. **Since 4 Dec:** the
+  check read a real ProgramData on mainnet and accepted the upgrade authority's `init_pool`
+  (`init-pool-2GZ5Ht31…`).
 - **Compute units on mainnet state** and the recommended limits in the interface document: [I].
+  **Since 4 Dec:** the receipts of the launch record mainnet's figures for one position
+  (`docs/launch-facts.md`, section 3).
 - **IDL consumers.** The IDL was built and checked against the Rust types; it was not loaded by
   `@coral-xyz/anchor` in TypeScript.
 - Everything listed under "Still unproven" in `docs/g0-local.md` still is (mainnet gating, fixture
-  state, withdrawal fee, queued withdrawals, deploy).
+  state, withdrawal fee, queued withdrawals, deploy). **Since then:** mainnet gating and the deploy
+  are settled (see the note at the top of that list); the others still stand.

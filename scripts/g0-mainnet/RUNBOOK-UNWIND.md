@@ -11,6 +11,17 @@ against mainnet on 3 Dec 2026, exit code 1 for both [E]). Everything after that 
 in unit tests, against canned answers and an in-memory chain [E]. Your first `--send` will be the
 first real one.
 
+**Since then [E].** The paragraph above was written on 3 Dec, before the deploy. The program was
+deployed on 4 Dec (`deploy-4fAngP3K…`). Four of the five commands below have since run on mainnet,
+each with its receipt in `docs/receipts/`: `lut` created the table on 4 Dec
+(`lookup-table-8f4MYFFq…`, 37 addresses, 6,949,440 lamports of rent); `unwind` sold 0.001 TSLAx and
+repaid 0.359073 of debt in one transaction on 7 Dec (`unwind-5Eg4CcwN…`, 649 bytes, 50 accounts,
+277,885 compute units, a partial sale, not a full exit); `lut --deactivate` and `lut --close` ran the
+same day (`lookup-table-deactivate-ipDkxS7a…`, `lookup-table-close-55iPjzaJ…`), and the table's
+6,949,440 lamports came back. `hedge-cash` has never been run on mainnet: on 7 Dec the rest of the
+debt was repaid from the trading account (`repay-3GiTsh7d…`). The figures of record are in
+`docs/launch-facts.md`, sections 3 and 4.
+
 **Commands that touch real funds.** There are exactly five, and only with `--send`:
 
 1. `pnpm run lut --send --keypair <path>` (section 3): creates Vigil's lookup table.
