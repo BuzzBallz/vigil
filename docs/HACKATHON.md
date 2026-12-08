@@ -49,4 +49,4 @@ cargo test --workspace               # program and tools on LiteSVM, against tho
 pnpm --filter @vigil/app dev            # the app, on http://localhost:3000
 ```
 
-`NEXT_PUBLIC_DEMO_DATA=1` runs the app with fictional data, labelled on screen.
+The app pages open on a demo account: fictional, labelled on screen, nothing signed. The header's Demo / Mainnet switch shows the chain, and `NEXT_PUBLIC_DEMO_DATA=0` makes a build open on mainnet.

@@ -122,7 +122,7 @@ cargo test --workspace               # program and tools on LiteSVM, against tho
 pnpm --filter @vigil/app dev            # the app, on http://localhost:3000
 ```
 
-The app reads mainnet through its own `/api/rpc`, which relays to the server's `RPC_URL` (the public endpoint when unset). Set `NEXT_PUBLIC_DEMO_DATA=1` to run it with fictional data, labelled on screen. The hosted site, https://vigil-demo-six.vercel.app, reads mainnet: it shows an empty protocol and the launch figures.
+The app reads mainnet through its own `/api/rpc`, which relays to the server's `RPC_URL` (the public endpoint when unset). Its pages open on a demo account: the book is fictional and labelled on screen, the weights, the session and the Phoenix mark are read from mainnet, and nothing is signed or sent. The header's Demo / Mainnet switch shows the chain instead, where the pool is empty since the exit of 7 December. Judge mode and the landing page list what the launch moved, with the amounts read from its receipts. A build with `NEXT_PUBLIC_DEMO_DATA=0` opens on mainnet, and the sessions signed from a browser wallet ran on mainnet. The hosted site, https://vigil-demo-six.vercel.app, can lag `main`: a build without the switch shows mainnet only.
 
 ## Layout
 
