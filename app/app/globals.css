@@ -2758,6 +2758,11 @@ select,
   color: var(--fg);
 }
 
+.desk-lev[data-over] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
 .desk-foot {
   margin-top: var(--s2);
 }
@@ -3199,6 +3204,58 @@ tr[data-state="failed"] .desk-why {
   border-color: var(--line);
   font-family: var(--text);
   font-size: 0.75rem;
+}
+
+.desk-leverage {
+  display: grid;
+  gap: var(--s1);
+}
+
+.desk-leverage-max {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.desk-leverage-line {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s2);
+}
+
+.desk-leverage-field {
+  flex: 0 0 6.5rem;
+}
+
+.desk-leverage-field input {
+  width: 100%;
+  font-family: var(--figures);
+}
+
+.desk-presets {
+  display: flex;
+  flex: 1;
+  gap: var(--s1);
+}
+
+.desk-presets button {
+  flex: 1;
+  padding: 0 var(--s1);
+  border-color: var(--line);
+  font-family: var(--figures);
+  font-size: 0.8125rem;
+}
+
+.desk-presets button[aria-pressed="true"] {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.desk-leverage-note {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--muted);
 }
 
 .desk-pick select {

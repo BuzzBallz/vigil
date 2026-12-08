@@ -5,6 +5,7 @@ import { gunzipSync } from "node:zlib";
 
 import { PERP_MAP_ENTRY_LEN, perpEntryOffset } from "@vigil/client";
 
+import { leverageReason, sizingReason, targetReason } from "../lib/desk-gates.ts";
 import {
   accountLeverage,
   decodeLeverageTiers,
@@ -14,8 +15,11 @@ import {
   leverageOf,
   marketMaxLeverage,
   maxLeverageAt,
+  parseLeverage,
+  planOrder,
+  sizeForLeverage,
 } from "../lib/leverage.ts";
-import type { Exposure, LeverageTier } from "../lib/leverage.ts";
+import type { Exposure, LeverageAccount, LeverageTier, OrderMarket } from "../lib/leverage.ts";
 
 /** Phoenix's PerpAssetMap on mainnet at slot 478,313,293 (6 Dec 2026): `tests/fixtures/mainnet-state`. */
 const map = Uint8Array.from(
@@ -39,6 +43,7 @@ const TIERS: readonly LeverageTier[] = [
 ];
 /** 0.001 TSLA at $366.80, as on the page on 8 Dec 2026. */
 const PER_LOT = 366_800n;
+const tsla: OrderMarket = { assetId: TSLA, perLot: PER_LOT, tiers: TIERS };
 const held = (lots: bigint, assetId = TSLA, perLot = PER_LOT): Exposure => ({
   assetId,
   lots,
@@ -130,5 +135,157 @@ void describe("leverage as a figure", () => {
       (10n * PER_LOT * 100n) / 800_000n,
     );
     assert.equal(accountLeverage({ equity: -1n, positions: [held(-10n)] }).leverage, null);
+  });
+});
+
+void describe("an order sized by leverage", () => {
+  void it("reads a target as typed: a point or a comma, an x or none", () => {
+    assert.equal(parseLeverage("5"), 500n);
+    assert.equal(parseLeverage(" 5x "), 500n);
+    assert.equal(parseLeverage("2,5"), 250n);
+    assert.equal(parseLeverage("2.55X"), 255n);
+    assert.equal(parseLeverage("2.555"), null);
+    assert.equal(parseLeverage("0"), null);
+    assert.equal(parseLeverage("1,000.5"), null);
+    assert.equal(parseLeverage("five"), null);
+  });
+
+  const account = (equity: bigint, positions: readonly Exposure[] = []): LeverageAccount => ({
+    equity,
+    positions,
+  });
+
+  void it("with no position: target x equity / mark, rounded down to the lot", () => {
+    // 5x of $0.40 is $2.00: five lots of $0.3668 ($1.834), not six ($2.2008).
+    assert.deepEqual(sizeForLeverage(account(400_000n), tsla, "buy", 500n), {
+      lots: 5n,
+      gap: null,
+    });
+    assert.deepEqual(sizeForLeverage(account(400_000n), tsla, "sell", 500n), {
+      lots: 5n,
+      gap: null,
+    });
+  });
+
+  void it("counts from the position held, and through zero to the other side", () => {
+    const long = account(400_000n, [held(2n)]);
+    assert.deepEqual(sizeForLeverage(long, tsla, "buy", 500n), { lots: 3n, gap: null });
+    // A sale at 5x closes the long of 2 and opens a short of 5.
+    const flip = sizeForLeverage(long, tsla, "sell", 500n);
+    assert.deepEqual(flip, { lots: 7n, gap: null });
+    const after = planOrder(long, tsla, "sell", flip.lots, false);
+    assert.equal(after.lotsAfter, -5n);
+    assert.equal(after.leverageAfter, 458n);
+  });
+
+  void it("leaves room for the positions on other markets", () => {
+    const other = account(400_000n, [held(-2n, 7, 500_000n)]);
+    // $2.00 at 5x, $1.00 already on the other market: two lots here.
+    assert.deepEqual(sizeForLeverage(other, tsla, "buy", 500n), { lots: 2n, gap: null });
+  });
+
+  void it("says why no order follows: no equity, already there, less than a lot", () => {
+    assert.deepEqual(sizeForLeverage(account(0n), tsla, "buy", 500n), {
+      lots: 0n,
+      gap: "no-equity",
+    });
+    assert.deepEqual(sizeForLeverage(account(-3n, [held(1n)]), tsla, "buy", 500n).gap, "no-equity");
+    assert.deepEqual(sizeForLeverage(account(400_000n, [held(6n)]), tsla, "buy", 500n), {
+      lots: 0n,
+      gap: "already-there",
+    });
+    assert.deepEqual(sizeForLeverage(account(400_000n), tsla, "buy", 50n), {
+      lots: 0n,
+      gap: "under-one-lot",
+    });
+    assert.equal(
+      sizeForLeverage(account(400_000n), { ...tsla, perLot: 0n }, "buy", 500n).gap,
+      "no-mark",
+    );
+  });
+});
+
+void describe("an order against Phoenix's limit", () => {
+  void it("reads the margin and the leverage an order leaves, with no position before", () => {
+    const plan = planOrder({ equity: 399_871n, positions: [] }, tsla, "buy", 1n, false);
+    assert.equal(plan.notional, PER_LOT);
+    assert.equal(plan.marginNeeded, 18_340n);
+    assert.equal(plan.initialMarginAfter, 18_340n);
+    assert.equal(plan.leverageBefore, 0n);
+    assert.equal(plan.leverageAfter, 91n);
+    assert.equal(plan.maxLeverage, 20n);
+    assert.equal(plan.overLimit, false);
+    assert.equal(plan.nearLimit, false);
+  });
+
+  void it("is over the limit past 20x, at it on the boundary, and near it just under", () => {
+    // $1.00 of equity: 54 lots ask $0.99 of margin, 55 ask $1.0087.
+    const equity = { equity: 1_000_000n, positions: [] };
+    const at = planOrder(equity, tsla, "buy", 54n, false);
+    assert.equal(at.overLimit, false);
+    assert.equal(at.nearLimit, true);
+    assert.equal(planOrder(equity, tsla, "buy", 51n, false).nearLimit, false);
+    const over = planOrder(equity, tsla, "sell", 55n, false);
+    assert.equal(over.overLimit, true);
+    assert.equal(over.initialMarginAfter, 1_008_700n);
+    assert.equal(
+      leverageReason(over, 1_000_000n, "TSLA"),
+      "Above the limit, 20.17x: the account would need $1.0087 of initial margin and its equity is $1.00. Phoenix allows 20x on TSLA.",
+    );
+    assert.equal(leverageReason(at, 1_000_000n, "TSLA"), null);
+  });
+
+  void it("lets an order that lowers the margin through, even under water", () => {
+    const under = { equity: -10n, positions: [held(10n)] };
+    const sale = planOrder(under, tsla, "sell", 4n, false);
+    assert.equal(sale.overLimit, false);
+    assert.equal(sale.marginNeeded, 0n);
+    assert.equal(sale.leverageAfter, null);
+    assert.equal(planOrder(under, tsla, "buy", 1n, false).overLimit, true);
+  });
+
+  void it("stops a reduce-only order at the position, and fills nothing on the wrong side", () => {
+    const long = { equity: 1_000_000n, positions: [held(3n)] };
+    const capped = planOrder(long, tsla, "sell", 10n, true);
+    assert.equal(capped.lots, 3n);
+    assert.equal(capped.lotsAfter, 0n);
+    assert.equal(capped.leverageAfter, 0n);
+    assert.equal(capped.marginNeeded, 0n);
+    const wrong = planOrder(long, tsla, "buy", 2n, true);
+    assert.equal(wrong.lots, 0n);
+    assert.equal(wrong.lotsAfter, 3n);
+  });
+
+  void it("flips a short into a long and prices both sides at the mark", () => {
+    const short = { equity: 1_000_000n, positions: [held(-4n)] };
+    const plan = planOrder(short, tsla, "buy", 10n, false);
+    assert.equal(plan.lotsAfter, 6n);
+    assert.equal(plan.leverageBefore, 146n);
+    assert.equal(plan.leverageAfter, 220n);
+    assert.equal(plan.marginNeeded, 110_040n - 73_360n);
+  });
+
+  void it("shows no limit when the market's tiers were not read: Phoenix decides", () => {
+    const plan = planOrder(
+      { equity: 1_000_000n, positions: [] },
+      { ...tsla, tiers: null },
+      "buy",
+      500n,
+      false,
+    );
+    assert.equal(plan.maxLeverage, null);
+    assert.equal(plan.initialMarginAfter, null);
+    assert.equal(plan.overLimit, false);
+  });
+
+  void it("says the target and the gaps in words", () => {
+    assert.equal(targetReason(2_100n, 20n, "TSLA"), "Phoenix allows up to 20x on TSLA.");
+    assert.equal(targetReason(2_000n, 20n, "TSLA"), null);
+    assert.equal(targetReason(5_000n, null, "TSLA"), null);
+    assert.equal(
+      sizingReason("under-one-lot", 50n, "buy", "TSLA", "0.001 TSLA"),
+      "At 0.5x the account can hold less than one lot of TSLA (0.001 TSLA).",
+    );
+    assert.match(sizingReason("already-there", 500n, "sell", "TSLA", "0.001 TSLA"), /short/);
   });
 });

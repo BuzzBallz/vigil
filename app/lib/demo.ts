@@ -10,7 +10,9 @@ import type { RowName, Session, SessionState } from "@vigil/client";
 import { readAmount } from "./amount.ts";
 import type { AccountClock } from "./chain.ts";
 import type { ClockAsset } from "./clock.ts";
-import { formatUsd } from "./format.ts";
+import { formatUsd, formatUsdExact } from "./format.ts";
+import { initialMarginOf, marketMaxLeverage } from "./leverage.ts";
+import type { LeverageTier } from "./leverage.ts";
 import { formatLots } from "./phoenix-trader.ts";
 
 export const DEMO = process.env["NEXT_PUBLIC_DEMO_DATA"] === "1";
@@ -25,6 +27,8 @@ export interface DemoPerp {
   readonly baseLots: bigint;
   /** Micro-USD received minus paid for `baseLots`. */
   readonly virtualQuote: bigint;
+  /** Micro-USD of trading cash the position holds as initial margin, priced at its last fill. */
+  readonly margin: bigint;
 }
 
 /** Micro-USD everywhere. Collateral is held as a value: the demo has no price feed for it. */
@@ -97,6 +101,8 @@ export interface DemoMarket {
   readonly markTicks: bigint;
   readonly tickSize: bigint;
   readonly baseLotDecimals: number;
+  /** The market's leverage tiers as read from chain. Null: not read, and the demo stays at 1x. */
+  readonly leverageTiers: readonly LeverageTier[] | null;
 }
 
 export interface DemoOrder {
@@ -123,13 +129,16 @@ const refuse = (message: string): DemoResult => ({ ok: false, message });
 
 const magnitude = (value: bigint): bigint => (value < 0n ? -value : value);
 
-/** What the open positions cost: the trading cash that carries them cannot leave. */
+/** What the open positions hold as margin: that trading cash cannot leave. */
 const carried = (book: DemoBook): bigint =>
-  Object.values(book.perps).reduce((sum, perp) => sum + magnitude(perp.virtualQuote), 0n);
+  Object.values(book.perps).reduce((sum, perp) => sum + perp.margin, 0n);
 
 /**
- * A market order filled whole at the mark: the demo has no order book and replays none of
- * Phoenix's margin rules, so it lets a position cost at most the trading cash (one times).
+ * A market order filled whole at the mark: the demo has no order book. It replays Phoenix's
+ * initial-margin rule with the market's leverage tiers read from chain: an order that adds margin
+ * is refused when the account's margin would pass its equity. Positions on other markets count at
+ * the margin of their last fill and at no profit, as the demo has only this market's mark. Without
+ * tiers it lets a position cost at most the trading cash (one times).
  */
 function fillOrder(book: DemoBook, order: DemoOrder): DemoResult {
   const { market } = order;
@@ -138,7 +147,10 @@ function fillOrder(book: DemoBook, order: DemoOrder): DemoResult {
     return refuse(`The size has at most ${String(market.baseLotDecimals)} decimals.`);
   }
   const perLot = market.markTicks * market.tickSize;
-  const held = book.perps[market.index] ?? { baseLots: 0n, virtualQuote: 0n };
+  const held = book.perps[market.index] ?? { baseLots: 0n, virtualQuote: 0n, margin: 0n };
+  const tiers = market.leverageTiers;
+  const marginAt = (baseLots: bigint, virtualQuote: bigint): bigint =>
+    tiers === null ? magnitude(virtualQuote) : initialMarginOf(baseLots, perLot, tiers);
   const change = order.side === "buy" ? lots : -lots;
   const reduces = held.baseLots !== 0n && held.baseLots > 0n !== change > 0n;
   if (order.reduceOnly && (!reduces || lots > magnitude(held.baseLots))) {
@@ -148,24 +160,25 @@ function fillOrder(book: DemoBook, order: DemoOrder): DemoResult {
         : "Refused: reduce only, and there is no position on the other side to reduce.",
     );
   }
-  let next: DemoPerp;
+  let baseLots: bigint;
+  let virtualQuote: bigint;
   let realised = 0n;
   if (!reduces) {
-    next = {
-      baseLots: held.baseLots + change,
-      virtualQuote: held.virtualQuote - change * perLot,
-    };
+    baseLots = held.baseLots + change;
+    virtualQuote = held.virtualQuote - change * perLot;
   } else if (lots <= magnitude(held.baseLots)) {
     // The share of the cost that leaves with the lots closed; what the fill pays beyond it is profit.
     const part = (held.virtualQuote * lots) / magnitude(held.baseLots);
     realised = part - change * perLot;
-    next = { baseLots: held.baseLots + change, virtualQuote: held.virtualQuote - part };
+    baseLots = held.baseLots + change;
+    virtualQuote = held.virtualQuote - part;
   } else {
     // Through zero: the whole position closes at the mark and the rest opens there.
     realised = held.virtualQuote + held.baseLots * perLot;
-    const rest = held.baseLots + change;
-    next = { baseLots: rest, virtualQuote: -rest * perLot };
+    baseLots = held.baseLots + change;
+    virtualQuote = -baseLots * perLot;
   }
+  const next: DemoPerp = { baseLots, virtualQuote, margin: marginAt(baseLots, virtualQuote) };
   const tradeCash = book.tradeCash + realised;
   const perps: Record<number, DemoPerp> = { ...book.perps, [market.index]: next };
   if (next.baseLots === 0n) {
@@ -177,10 +190,24 @@ function fillOrder(book: DemoBook, order: DemoOrder): DemoResult {
   if (tradeCash < 0n) {
     return refuse("Refused: the loss is larger than the trading cash.");
   }
-  if (magnitude(next.baseLots) > magnitude(held.baseLots) && carried(after) > tradeCash) {
-    return refuse(
-      `Refused: the demo lets a position cost up to the trading cash (${formatUsd(book.tradeCash)}). Borrow into the trading account first.`,
-    );
+  if (tiers === null) {
+    if (magnitude(next.baseLots) > magnitude(held.baseLots) && carried(after) > tradeCash) {
+      return refuse(
+        `Refused: the demo lets a position cost up to the trading cash (${formatUsd(book.tradeCash)}). Borrow into the trading account first.`,
+      );
+    }
+  } else {
+    const others = carried(book) - held.margin;
+    const before = others + marginAt(held.baseLots, held.virtualQuote);
+    const needed = others + next.margin;
+    // Filled at the mark, the profit on this market is what the position is worth there.
+    const equity = tradeCash + next.virtualQuote + next.baseLots * perLot;
+    if (needed > before && needed > equity) {
+      const max = marketMaxLeverage(tiers);
+      return refuse(
+        `Refused by Phoenix's margin rule: the account would need ${formatUsdExact(needed)} of initial margin and its equity is ${formatUsdExact(equity)}${max === null ? "" : ` (${max.toString()}x at most on ${market.symbol})`}.`,
+      );
+    }
   }
   const price = formatUsd(perLot * 10n ** BigInt(market.baseLotDecimals));
   return {
@@ -257,7 +284,7 @@ export function applyDemo(
       }
       if (amount > free) {
         return refuse(
-          `Refused: ${formatUsd(carried(book))} of the trading cash carries your open position.`,
+          `Refused: ${formatUsdExact(carried(book))} of the trading cash is the initial margin of your open position.`,
         );
       }
       if (action.kind === "withdrawTrade") {

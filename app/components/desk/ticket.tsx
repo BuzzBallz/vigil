@@ -1,15 +1,24 @@
 "use client";
 
 import { limitTicks, microUsdPerShare, parseTokenAmount } from "@vigil/client";
-import type { PerpMarket } from "@vigil/client";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { MIXED_SEPARATORS, amountProblem, decimalText, readAmount } from "../../lib/amount.ts";
 import { TOLERANCE_BPS } from "../../lib/borrow-actions.ts";
 import type { CashAction, OrderRequest } from "../../lib/borrow-actions.ts";
+import { BAD_LEVERAGE, leverageReason, sizingReason, targetReason } from "../../lib/desk-gates.ts";
 import type { TicketReasons } from "../../lib/desk-gates.ts";
 import { formatPercentSigned, formatTokens, formatUsd, formatUsdExact } from "../../lib/format.ts";
+import {
+  formatLeverage,
+  formatLeverageShort,
+  marketMaxLeverage,
+  parseLeverage,
+  planOrder,
+  sizeForLeverage,
+} from "../../lib/leverage.ts";
+import type { DeskMarket, LeverageAccount, OrderMarket } from "../../lib/leverage.ts";
 import { formatLots } from "../../lib/phoenix-trader.ts";
 import { Amount, Reason, Row, Segments, plainAmount } from "./fields.tsx";
 
@@ -30,7 +39,7 @@ export interface TicketMarket {
   readonly index: number;
   readonly token: string;
   /** Undefined: not read yet. Null: the slot is not a live perp. */
-  readonly market: PerpMarket | null | undefined;
+  readonly market: DeskMarket | null | undefined;
   /** The trading account's position on it, in base lots: negative is short. */
   readonly baseLots: bigint;
 }
@@ -70,6 +79,9 @@ type CashKind = "borrow" | "repay" | "withdraw";
 
 const usd = (value: bigint | null): string => (value === null ? "—" : formatUsdExact(value));
 
+/** Quick targets, in whole x: those above the market's maximum are not offered. */
+const PRESETS = [1n, 2n, 5n, 10n] as const;
+
 /**
  * The order and cash ticket: one tab per step of a borrower's flow. What a submit sends is built
  * by the caller; the ticket only reads the amounts and says why a step is off.
@@ -83,6 +95,7 @@ export function Ticket({
   marketIndex,
   onMarket,
   figures,
+  trading,
   reasons,
   actions,
   demo,
@@ -98,6 +111,8 @@ export function Ticket({
   readonly marketIndex: number | null;
   readonly onMarket: (index: number) => void;
   readonly figures: TicketFigures;
+  /** The trading account's equity and positions at the marks. Null: there is none, or not read. */
+  readonly trading: LeverageAccount | null;
   readonly reasons: TicketReasons;
   readonly actions: TicketActions;
   readonly demo: boolean;
@@ -110,6 +125,9 @@ export function Ticket({
   const [cash, setCash] = useState("");
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [size, setSize] = useState("");
+  /** A target leverage, as typed: the size follows from it while `sizing` is "leverage". */
+  const [leverage, setLeverage] = useState("");
+  const [sizing, setSizing] = useState<"size" | "leverage">("size");
   const [reduceOnly, setReduceOnly] = useState(false);
   const [sellMint, setSellMint] = useState("");
   const [sell, setSell] = useState("");
@@ -185,28 +203,76 @@ export function Ticket({
   // Trade
   const chosen = markets.find((candidate) => candidate.index === marketIndex) ?? markets[0];
   const market = chosen?.market ?? null;
-  const sizePlain = decimalText(size);
+  const symbol = market?.symbol ?? "perp";
+  const limit = market === null ? null : limitTicks(market.markTicks, side, TOLERANCE_BPS);
+  const held = chosen?.baseLots ?? 0n;
+  const reduces = held !== 0n && held > 0n !== (side === "buy");
+  const maxLeverage = marketMaxLeverage(market?.leverageTiers ?? null);
+  const orderMarket: OrderMarket | null =
+    chosen === undefined || market === null
+      ? null
+      : {
+          assetId: chosen.index,
+          perLot: market.markTicks * market.tickSize,
+          tiers: market.leverageTiers,
+        };
+  // A leverage sizes the order only while it is chosen, and never a reduce-only order.
+  const leverageOn = trading !== null && orderMarket !== null && !reduceOnly;
+  const byLeverage = leverageOn && sizing === "leverage";
+  const target = leverage === "" ? null : parseLeverage(leverage);
+  const overTarget = target === null ? null : targetReason(target, maxLeverage, symbol);
+  const sized =
+    byLeverage && target !== null && overTarget === null
+      ? sizeForLeverage(trading, orderMarket, side, target)
+      : null;
+  const sizeText = !byLeverage
+    ? size
+    : sized === null || sized.lots === 0n || market === null
+      ? ""
+      : formatLots(sized.lots, market.baseLotDecimals);
+  const sizePlain = decimalText(sizeText);
   const lots =
     market === null || sizePlain === null
       ? null
       : parseTokenAmount(sizePlain, market.baseLotDecimals);
-  const limit = market === null ? null : limitTicks(market.markTicks, side, TOLERANCE_BPS);
-  const held = chosen?.baseLots ?? 0n;
-  const reduces = held !== 0n && held > 0n !== (side === "buy");
+  const plan =
+    trading === null || orderMarket === null || lots === null || lots === 0n
+      ? null
+      : planOrder(trading, orderMarket, side, lots, reduceOnly);
+  const now =
+    trading === null || orderMarket === null
+      ? null
+      : planOrder(trading, orderMarket, side, 0n, false).leverageBefore;
   const tradeReason = first(
     blocked,
     reasons.trade,
     chosen === undefined ? "No listed collateral has a Phoenix market." : null,
     chosen?.market === null ? "This market could not be read on Phoenix." : null,
-    sizePlain === null ? MIXED_SEPARATORS : null,
-    size !== "" && lots === null && market !== null
+    !byLeverage && sizePlain === null ? MIXED_SEPARATORS : null,
+    sizeText !== "" && lots === null && market !== null && sizePlain !== null
       ? `The size has at most ${String(market.baseLotDecimals)} decimals.`
+      : null,
+    byLeverage && leverage !== "" && target === null ? BAD_LEVERAGE : null,
+    byLeverage ? overTarget : null,
+    byLeverage && sized?.gap != null && target !== null && market !== null
+      ? sizingReason(
+          sized.gap,
+          target,
+          side,
+          symbol,
+          `${formatLots(1n, market.baseLotDecimals)} ${symbol}`,
+        )
       : null,
     reduceOnly && !reduces
       ? `Reduce only: there is no ${side === "buy" ? "short" : "long"} position to reduce.`
       : null,
+    plan === null || trading === null ? null : leverageReason(plan, trading.equity, symbol),
     waiting,
   );
+  const presets = [
+    ...PRESETS.filter((preset) => maxLeverage === null || preset < maxLeverage),
+    ...(maxLeverage === null ? [] : [maxLeverage]),
+  ];
 
   // Sell to repay
   const sellable = collaterals.filter((candidate) => (candidate.held ?? 0n) > 0n);
@@ -440,7 +506,11 @@ export function Ticket({
                 void actions
                   .order(chosen.index, { side, size: sizePlain, reduceOnly })
                   .then((done) => {
-                    if (done) setSize("");
+                    if (done) {
+                      setSize("");
+                      setLeverage("");
+                      setSizing("size");
+                    }
                   });
               }}
             >
@@ -470,16 +540,73 @@ export function Ticket({
                   </select>
                 </label>
               )}
+              <div className="desk-leverage">
+                <span className="desk-amount-label" id="ticket-leverage">
+                  Leverage
+                  {maxLeverage !== null && (
+                    <span className="desk-leverage-max">
+                      {" "}
+                      up to {maxLeverage.toString()}x on {symbol}
+                    </span>
+                  )}
+                </span>
+                <span className="desk-leverage-line">
+                  <span className="desk-amount-field desk-leverage-field">
+                    <input
+                      aria-labelledby="ticket-leverage"
+                      value={byLeverage ? leverage : ""}
+                      inputMode="decimal"
+                      placeholder={now === null ? "0" : formatLeverage(now).replace(/x$/, "")}
+                      autoComplete="off"
+                      disabled={blocked !== null || !leverageOn}
+                      onChange={(event) => {
+                        setLeverage(event.target.value);
+                        setSizing("leverage");
+                      }}
+                    />
+                    <span className="desk-unit">x</span>
+                  </span>
+                  <span className="desk-presets" role="group" aria-label="Leverage presets">
+                    {presets.map((preset) => (
+                      <button
+                        key={preset.toString()}
+                        type="button"
+                        aria-pressed={byLeverage && target === preset * 100n}
+                        disabled={blocked !== null || !leverageOn}
+                        onClick={() => {
+                          setLeverage(preset.toString());
+                          setSizing("leverage");
+                        }}
+                      >
+                        {preset.toString()}x
+                      </button>
+                    ))}
+                  </span>
+                </span>
+                <span className="desk-leverage-note">
+                  {reduceOnly
+                    ? "Reduce only: the position bounds the size, so no leverage sets it."
+                    : market !== null && maxLeverage === null
+                      ? "Phoenix sets the limit: this market's leverage tiers could not be read, so none is shown and Phoenix refuses what is over it."
+                      : byLeverage
+                        ? `The size below leaves the account at ${target === null ? "the leverage typed" : formatLeverageShort(target)} or just under, on the ${side === "buy" ? "long" : "short"} side.`
+                        : "Pick a leverage to size the order, or type a size."}
+                </span>
+              </div>
               <Amount
                 label="Size"
                 unit={market === null ? "shares" : market.symbol}
-                value={size}
-                onChange={setSize}
+                value={sizeText}
+                onChange={(value) => {
+                  setSize(value);
+                  setSizing("size");
+                }}
                 disabled={blocked !== null}
                 onMax={
                   reduces && market !== null
                     ? () => {
                         setSize(formatLots(held < 0n ? -held : held, market.baseLotDecimals));
+                        setSizing("size");
                       }
                     : undefined
                 }
@@ -490,6 +617,10 @@ export function Ticket({
                   checked={reduceOnly}
                   disabled={blocked !== null}
                   onChange={(event) => {
+                    if (event.target.checked && byLeverage) {
+                      setSize(sizeText);
+                      setSizing("size");
+                    }
                     setReduceOnly(event.target.checked);
                   }}
                 />
@@ -529,6 +660,49 @@ export function Ticket({
                   }
                 />
                 <Row
+                  label="Initial margin it adds"
+                  value={
+                    plan?.marginNeeded == null || plan.initialMarginAfter === null ? (
+                      "—"
+                    ) : (
+                      <>
+                        {formatUsdExact(plan.marginNeeded)}{" "}
+                        <span className="muted">
+                          {formatUsdExact(plan.initialMarginAfter)} in all, of{" "}
+                          {formatUsdExact(trading?.equity ?? 0n)} equity
+                        </span>
+                      </>
+                    )
+                  }
+                />
+                <Row
+                  label="Leverage after this order"
+                  value={
+                    plan === null ? (
+                      now === null ? (
+                        "—"
+                      ) : (
+                        <>
+                          {formatLeverage(now)} <span className="muted">now</span>
+                        </>
+                      )
+                    ) : plan.leverageAfter === null ? (
+                      "no equity"
+                    ) : (
+                      <>
+                        <strong className="desk-lev" data-over={plan.overLimit || undefined}>
+                          {formatLeverage(plan.leverageAfter)}
+                        </strong>{" "}
+                        <span className="muted">
+                          from{" "}
+                          {plan.leverageBefore === null ? "—" : formatLeverage(plan.leverageBefore)}
+                          {plan.maxLeverage === null ? "" : `, max ${plan.maxLeverage.toString()}x`}
+                        </span>
+                      </>
+                    )
+                  }
+                />
+                <Row
                   label="Your position"
                   value={
                     market === null || held === 0n
@@ -543,6 +717,8 @@ export function Ticket({
                 {demo
                   ? "The demo fills at that mark: it has no order book."
                   : "Your wallet trades the account directly; Vigil does not sit in the path."}
+                {plan?.nearLimit === true &&
+                  " Close to the limit: Phoenix also takes its taker fee and checks the fill price, so this order can still be refused."}
               </p>
               <button
                 type="submit"
@@ -550,7 +726,7 @@ export function Ticket({
                 data-side={side}
                 disabled={off(tradeReason, lots)}
               >
-                {side === "buy" ? "Buy" : "Sell"} {size === "" ? "" : `${size} `}
+                {side === "buy" ? "Buy" : "Sell"} {sizeText === "" ? "" : `${sizeText} `}
                 {market?.symbol ?? "perp"}
                 {reduceOnly ? ", reduce only" : ""}
               </button>

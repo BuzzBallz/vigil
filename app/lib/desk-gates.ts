@@ -8,6 +8,9 @@ import type { SessionState } from "@vigil/client";
 
 import type { DemoBook } from "./demo.ts";
 import type { DeskAccount } from "./desk.ts";
+import { formatUsdExact } from "./format.ts";
+import { formatLeverage, formatLeverageShort } from "./leverage.ts";
+import type { OrderPlan, SizingGap } from "./leverage.ts";
 
 /** One reason per step of the ticket. Null: the step can run. */
 export interface TicketReasons {
@@ -135,4 +138,50 @@ export function demoGates(
         : null,
     sell: DEMO_NO_SALE,
   };
+}
+
+export const BAD_LEVERAGE =
+  "A leverage is a number above zero with at most two decimals, like 5 or 2.5.";
+
+/** A target leverage above what the market allows. Null: within it, or no maximum was read. */
+export function targetReason(target: bigint, max: bigint | null, symbol: string): string | null {
+  return max !== null && target > max * 100n
+    ? `Phoenix allows up to ${max.toString()}x on ${symbol}.`
+    : null;
+}
+
+/** Why a target leverage gives no order. */
+export function sizingReason(
+  gap: SizingGap,
+  target: bigint,
+  side: "buy" | "sell",
+  symbol: string,
+  lot: string,
+): string {
+  const at = formatLeverageShort(target);
+  switch (gap) {
+    case "no-equity":
+      return "The trading account has no equity: there is nothing to size an order on.";
+    case "no-mark":
+      return "This market has no mark: no size follows from a leverage.";
+    case "already-there":
+      return `Your ${side === "buy" ? "long" : "short"} already takes the account to ${at} or more: there is nothing to ${side} to reach it.`;
+    case "under-one-lot":
+      return `At ${at} the account can hold less than one lot of ${symbol} (${lot}).`;
+  }
+}
+
+/**
+ * Phoenix's margin check, read before the wallet is asked: an order that adds initial margin past
+ * the equity is refused on chain, so its button is off. Null: Phoenix would let it through, as far
+ * as the figures on screen tell.
+ */
+export function leverageReason(plan: OrderPlan, equity: bigint, symbol: string): string | null {
+  if (!plan.overLimit || plan.initialMarginAfter === null) return null;
+  const after = plan.leverageAfter === null ? "" : `, ${formatLeverage(plan.leverageAfter)}`;
+  const max =
+    plan.maxLeverage === null
+      ? ""
+      : ` Phoenix allows ${plan.maxLeverage.toString()}x on ${symbol}.`;
+  return `Above the limit${after}: the account would need ${formatUsdExact(plan.initialMarginAfter)} of initial margin and its equity is ${formatUsdExact(equity)}.${max}`;
 }

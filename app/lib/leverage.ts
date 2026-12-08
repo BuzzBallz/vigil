@@ -9,8 +9,11 @@
  * margin is refused when the account's initial margin would exceed its effective collateral.
  */
 
+import { parseTokenAmount } from "@vigil/client";
 import type { PerpMarket } from "@vigil/client";
 import type { ReadonlyUint8Array } from "@solana/kit";
+
+import { decimalText } from "./amount.ts";
 
 /**
  * `RiskParams.leverage_tiers` inside one 1,584-byte entry of the map: four tiers of 24 bytes
@@ -177,4 +180,114 @@ export function accountLeverage(account: LeverageAccount): AccountLeverage {
             value !== null && low !== null && value < low ? value : low,
           ),
   };
+}
+
+/** "5", "5x", "2.5", "2,5x" as hundredths. Null: not a number above zero with two decimals at most. */
+export function parseLeverage(text: string): bigint | null {
+  const plain = decimalText(text.trim().replace(/x$/i, ""));
+  const value = plain === null ? null : parseTokenAmount(plain, 2);
+  return value === null || value === 0n ? null : value;
+}
+
+/** The market an order goes to. */
+export interface OrderMarket {
+  readonly assetId: number;
+  readonly perLot: bigint;
+  readonly tiers: readonly LeverageTier[] | null;
+}
+
+export interface OrderPlan {
+  /** Base lots the order fills: a reduce-only order stops at the position. */
+  readonly lots: bigint;
+  /** Signed lots held on the market after it. */
+  readonly lotsAfter: bigint;
+  /** Micro-USD of the order at the mark. */
+  readonly notional: bigint;
+  readonly leverageBefore: bigint | null;
+  /** The account's leverage once it filled at the mark. Null: no equity. */
+  readonly leverageAfter: bigint | null;
+  readonly initialMarginBefore: bigint | null;
+  readonly initialMarginAfter: bigint | null;
+  /** What the order adds to the account's initial margin; zero when it lowers it. */
+  readonly marginNeeded: bigint | null;
+  /** The market's maximum at the size after the order. Null: the tiers were not read. */
+  readonly maxLeverage: bigint | null;
+  /** It adds initial margin beyond the equity: Phoenix refuses it. */
+  readonly overLimit: boolean;
+  /** Within 5% of the limit: the taker fee or the fill price can still tip it over. */
+  readonly nearLimit: boolean;
+}
+
+/** What an order of `lots` does to the account, filled at the mark. */
+export function planOrder(
+  account: LeverageAccount,
+  market: OrderMarket,
+  side: "buy" | "sell",
+  lots: bigint,
+  reduceOnly: boolean,
+): OrderPlan {
+  const held = account.positions.find((position) => position.assetId === market.assetId);
+  const heldLots = held?.lots ?? 0n;
+  const reduces = heldLots !== 0n && heldLots > 0n !== (side === "buy");
+  const filled = !reduceOnly ? lots : !reduces ? 0n : lots < abs(heldLots) ? lots : abs(heldLots);
+  const lotsAfter = heldLots + (side === "buy" ? filled : -filled);
+  const after = [
+    ...account.positions.filter((position) => position.assetId !== market.assetId),
+    { assetId: market.assetId, lots: lotsAfter, perLot: market.perLot, tiers: market.tiers },
+  ];
+  const before = account.positions.map((position) =>
+    position.assetId === market.assetId ? { ...position, perLot: market.perLot } : position,
+  );
+  const marginBefore = marginOf(before);
+  const marginAfter = marginOf(after);
+  const adds = marginBefore !== null && marginAfter !== null && marginAfter > marginBefore;
+  const overLimit = adds && marginAfter > account.equity;
+  return {
+    lots: filled,
+    lotsAfter,
+    notional: filled * market.perLot,
+    leverageBefore: exposureLeverage(notionalOf(before), account.equity),
+    leverageAfter: exposureLeverage(notionalOf(after), account.equity),
+    initialMarginBefore: marginBefore,
+    initialMarginAfter: marginAfter,
+    marginNeeded:
+      marginBefore === null || marginAfter === null ? null : adds ? marginAfter - marginBefore : 0n,
+    maxLeverage: market.tiers === null ? null : maxLeverageAt(market.tiers, lotsAfter),
+    overLimit,
+    nearLimit: adds && !overLimit && marginAfter * 100n > account.equity * 95n,
+  };
+}
+
+export type SizingGap = "no-equity" | "no-mark" | "already-there" | "under-one-lot";
+
+export interface Sizing {
+  /** Base lots to send, rounded down to whole lots. Zero: see `gap`. */
+  readonly lots: bigint;
+  readonly gap: SizingGap | null;
+}
+
+/**
+ * The order that leaves the account at `target` (hundredths) with its position on `side`:
+ * size = target x equity / mark, less what the other markets already hold, rounded down to the
+ * lot, counted from the position held. A buy on a short closes it and opens the long.
+ */
+export function sizeForLeverage(
+  account: LeverageAccount,
+  market: OrderMarket,
+  side: "buy" | "sell",
+  target: bigint,
+): Sizing {
+  if (account.equity <= 0n) return { lots: 0n, gap: "no-equity" };
+  if (market.perLot <= 0n) return { lots: 0n, gap: "no-mark" };
+  const others = notionalOf(
+    account.positions.filter((position) => position.assetId !== market.assetId),
+  );
+  const room = (target * account.equity) / 100n - others;
+  const wanted = room <= 0n ? 0n : room / market.perLot;
+  const held =
+    account.positions.find((position) => position.assetId === market.assetId)?.lots ?? 0n;
+  const lots = side === "buy" ? wanted - held : held + wanted;
+  if (lots > 0n) return { lots, gap: null };
+  const sameSide = side === "buy" ? held > 0n : held < 0n;
+  return { lots: 0n, gap: wanted === 0n && !sameSide ? "under-one-lot" : "already-there" };
 }

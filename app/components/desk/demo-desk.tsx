@@ -10,7 +10,7 @@ import type { ClockSource } from "../../lib/clock.ts";
 import { applyDemo, startingBook } from "../../lib/demo.ts";
 import type { DemoAction } from "../../lib/demo.ts";
 import { demoGates } from "../../lib/desk-gates.ts";
-import { accountEquity, demoDesk, tokenWeights } from "../../lib/desk-view.ts";
+import { accountEquity, demoDesk, exposures, tokenWeights } from "../../lib/desk-view.ts";
 import { fetchMarkets } from "../../lib/desk.ts";
 import type { DeskListing } from "../../lib/desk.ts";
 import { marketMaxLeverage } from "../../lib/leverage.ts";
@@ -147,6 +147,7 @@ export function DemoDesk({
             markTicks: market.markTicks,
             tickSize: market.tickSize,
             baseLotDecimals: market.baseLotDecimals,
+            leverageTiers: market.leverageTiers,
           },
           side: order.side,
           size: order.size,
@@ -283,6 +284,7 @@ export function DemoDesk({
             debt: book.debt,
             available: view?.strip.available ?? null,
           }}
+          trading={{ equity: tradingEquity, positions: exposures(perps, "trading") }}
           reasons={demoGates(book, state, listed.length > 0)}
           actions={actions}
           demo

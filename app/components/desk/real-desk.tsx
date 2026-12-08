@@ -26,6 +26,7 @@ import {
   accountEquity,
   accountStrip,
   collateralRows,
+  exposures,
   perpRows,
   tokenWeights,
 } from "../../lib/desk-view.ts";
@@ -161,6 +162,10 @@ export function RealDesk({
         : accountEquity(mine.trade.cash, perps, "trading", desk?.tradeMargin ?? null),
     hedge: mine?.hedge == null ? null : accountEquity(mine.hedge.cash, perps, "hedge", null),
   };
+  const trading =
+    equity.trading === null
+      ? null
+      : { equity: equity.trading, positions: exposures(perps, "trading") };
 
   const phase: StripPhase =
     owner === null
@@ -458,6 +463,7 @@ export function RealDesk({
             debt: strip?.debt ?? null,
             available: strip?.available ?? null,
           }}
+          trading={trading}
           reasons={
             gates?.ticket ?? {
               deposit: null,
