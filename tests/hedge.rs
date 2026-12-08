@@ -118,7 +118,8 @@ fn cost(lots: u64) -> u64 {
 
 #[test]
 fn scenario_weekend_hedge_top_up_and_release_reconcile_to_the_atom() {
-    // 1. Collateral deposited, a loan near the weekday limit.
+    // 1. Collateral deposited, a loan near the weekday limit. `tsla` is the
+    // collateral mint; its hedge trades the fixture's SOL perp (module doc).
     let (mut d, tsla) = desk(100_000 * USDC, 100);
     let value = 15_000 * USDC;
     let vault0 = vault(&d);
