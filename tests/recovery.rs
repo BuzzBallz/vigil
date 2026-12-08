@@ -1,4 +1,4 @@
-//! `sweep`, `restore_delegate` and `liquidate` (P09, P11) on LiteSVM against
+//! `sweep`, `restore_delegate` and `liquidate` on LiteSVM against
 //! the mainnet Phoenix binaries, on the fixture exchange of
 //! `vigil_tests::desk`: TSLAx (Token-2022, multiplier 1.0, 8 decimals)
 //! listed on the fixture's SOL perp (a lot is 0.01 SOL; one tick of 10 quote

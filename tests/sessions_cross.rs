@@ -6,8 +6,8 @@
 //! pinned by `risk/tests/test_session_vectors.py`). Python labels an instant
 //! with the **close-to-open interval** around it (`OPEN`, `OVERNIGHT`,
 //! `WEEKEND`) and, separately, an extended-hours phase (`pre`, `regular`,
-//! `post`, `closed`). The program labels it with the four sessions of spec
-//! 4.5 (`OPEN`, `EXTENDED`, `NIGHT`, `WEEKEND`). The comparison maps one onto
+//! `post`, `closed`). The program labels it with the four sessions of its
+//! exit clock (`OPEN`, `EXTENDED`, `NIGHT`, `WEEKEND`). The comparison maps one onto
 //! the other and **classifies every disagreement**; a disagreement outside the
 //! named classes fails the test. Nothing is aligned silently: the classes and
 //! their counts are printed and pinned.
@@ -65,7 +65,7 @@ enum Disagreement {
     /// program `EXTENDED`: post-market, 16:00 to 20:00, before a closed day.
     PostMarketBeforeClosure,
     /// Python `WEEKEND`, the program `NIGHT`: from 20:00 on the eve of the
-    /// reopening day to 04:00 (spec 4.5: `WEEKEND` ends Sunday 20:00).
+    /// reopening day to 04:00 (the exit clock's `WEEKEND` ends Sunday 20:00).
     NightBeforeReopen,
     /// Python `WEEKEND`, the program `EXTENDED`: pre-market, 04:00 to 09:30,
     /// of the reopening day.

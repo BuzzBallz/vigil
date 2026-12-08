@@ -3,7 +3,7 @@
 //! $100, then `liquidate` at the program's cap with the hedge trim in the
 //! same transaction. A second desk runs the same steps with the tests'
 //! builders; the two end in the same state, and the cap matches the figure
-//! the existing scenario published (8,645.65 USDC, spec 8.7).
+//! the existing scenario published (8,645.65 USDC, `docs/operator.md`).
 //!
 //! `liquidate` with the trim is 1,422 bytes as a legacy transaction, above
 //! the 1,232-byte packet limit the harness enforces: the keeper's tool is
@@ -263,7 +263,7 @@ fn sweep_loops_to_swept_and_liquidate_finds_the_cap_and_trims_like_the_builders(
         names.contains(&"Liquidated") && names.contains(&"HedgeRebalanced"),
         "{names:?}"
     );
-    // The existing scenario's published cap: 8,645.65 USDC (spec 8.7).
+    // The existing scenario's published cap: 8,645.65 USDC.
     assert!(cap.abs_diff(8_645_650_000) < 10_000, "cap {cap}");
     // Rule of 3 Dec: the restoring measure is met (the cap), but the trimmed
     // short is beyond the 25% floor, so the borrowing measure is not (was:

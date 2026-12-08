@@ -1050,8 +1050,8 @@ fn a_version_1_margin_account_is_migrated_and_keeps_its_fields() {
     );
     let keys = MarginKeys::derive(&d.pool.pool, &other);
 
-    // Cut the account back to the G0 layout, with counters set, as the G0
-    // program would have left it.
+    // Cut the account back to the first layout (`g0_local.rs`), with counters
+    // set, as the first program would have left it.
     d.rewrite::<MarginAccount>(&keys.margin_account, |m| {
         m.usdc_funded = 7;
         m.usdc_defunded = 7;
@@ -1615,7 +1615,7 @@ fn account_sizes_are_the_ones_the_interface_documents() {
     assert_eq!(
         sizes,
         [
-            // 322 and 510 before the lender pool (P01): `Pool` gained
+            // 322 and 510 before the lender pool: `Pool` gained
             // `pending_admin`, `lending` and `ledger`; `MarginAccount` gained
             // `debt_shares` (layout version 3). tests/pool.rs pins the rest.
             // 468 before the health slice: `LendingParams` gained

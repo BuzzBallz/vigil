@@ -18,13 +18,12 @@ use vigil_tests::pam::{load_mainnet_pam, PamFixture, MARKETS};
 ///
 /// The API's mark-price answers came 19 to 41 slots after the account read
 /// (`api_mark_price[*].markPrice.slot` against `slot`), so the two differ by
-/// whatever the mark moved in between. Wave 2's cadence logs (research/wave2,
-/// `night-20261202/cadence_*.jsonl` and `onchain-prices/cadence_*.jsonl`,
+/// whatever the mark moved in between. The cadence logs of our read-only mainnet
+/// measurements of 1 to 2 Dec 2026 (the night run and the on-chain price run,
 /// 18,801 pairs of polls 15 to 45 slots apart on NVDA, TSLA and SPY in cash,
 /// post-market and overnight sessions) measure that move: p50 0.24 bps, p99
 /// 10.3 bps, p99.9 12.14 bps, max 31.7 bps. The tolerance is the p99.9
-/// rounded up. Wave 2's own decode-versus-API comparison (onchain-prices.md
-/// §1.2) found identical marks, or 2 to 3 ticks apart at 18 to 26 slots of lag.
+/// rounded up. Those measurements' own decode-versus-API comparison found identical marks, or 2 to 3 ticks apart at 18 to 26 slots of lag.
 const MARK_TOLERANCE_BPS: f64 = 13.0;
 
 /// Every field the decoder returns, against the SDK's decode of the same entry.
@@ -269,7 +268,7 @@ fn mainnet_decode_matches_phoenix_api_at_fetch_time() {
         assert_eq!(entry.spot_stale_threshold, 50, "{symbol}");
         assert!(entry.after_hours_radius_bps > 0, "{symbol}");
     }
-    // Bands of research wave 2 §3.1: 500 bps on 20x names, 667 MU, 1,000 CRCL.
+    // Bands read in our mainnet measurements of 1 to 2 Dec 2026: 500 bps on 20x names, 667 MU, 1,000 CRCL.
     for (symbol, bps) in [("NVDA", 500), ("SPY", 500), ("MU", 667), ("CRCL", 1_000)] {
         let entry = decode_perp_entry(&pam.data, pam.asset_id(symbol)).unwrap();
         assert_eq!(entry.after_hours_radius_bps, bps, "{symbol}");

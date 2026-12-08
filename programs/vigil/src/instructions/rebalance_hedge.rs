@@ -1,5 +1,5 @@
-//! `rebalance_hedge` (P10, permissionless) and `set_hedge_floor` (P12, the
-//! owner). The rules are the plain functions of `crate::hedge`; this module
+//! `rebalance_hedge` (permissionless) and `set_hedge_floor` (the carry floor,
+//! the owner). The rules are the plain functions of `crate::hedge`; this module
 //! reads the accounts, calls them and moves the money.
 //!
 //! `rebalance_hedge`, for the position of `asset` in one margin account:
@@ -719,7 +719,7 @@ pub fn handle_rebalance_hedge<'info>(ctx: Context<'info, RebalanceHedge<'info>>)
 }
 
 // ---------------------------------------------------------------------------
-// set_hedge_floor (P12)
+// set_hedge_floor
 // ---------------------------------------------------------------------------
 
 #[derive(Accounts)]

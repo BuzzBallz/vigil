@@ -1,8 +1,8 @@
 //! Amounts in human units: USDC (6 decimals), tokens (their own decimals),
 //! SOL (9 decimals), and the rent of an account.
 
-/// The spec's rent rate (3,480 lamports per byte-year × 2 years), used by
-/// `docs/g0-predeploy.md` and spec 8.1: `(bytes + 128) × 6,960`.
+/// Our first rent rate (3,480 lamports per byte-year × 2 years), used by
+/// `docs/g0-predeploy.md` and the decisions of 2 Dec: `(bytes + 128) × 6,960`.
 pub const RENT_LAMPORTS_PER_BYTE: u64 = 6_960;
 /// The rate mainnet-beta answered on 2026-12-02 (`getMinimumBalanceForRentExemption`:
 /// 650,240 for 0 bytes, 27,879,040 for 5,360 bytes, 3,533,592,120 for
@@ -120,8 +120,8 @@ mod tests {
     fn rent_follows_the_formula() {
         // The 695,416-byte program's ProgramData (45 bytes of metadata).
         assert_eq!(rent_exempt_lamports(695_416 + 45), 4_841_299_440);
-        // A Phoenix trader account (5,360 bytes): the spec's rate, and the
-        // rate mainnet answered (the G0 runbook's 27,879,040).
+        // A Phoenix trader account (5,360 bytes): our first rate, and the
+        // rate mainnet answered (`scripts/g0-mainnet/RUNBOOK.md`'s 27,879,040).
         assert_eq!(rent_exempt_lamports(5_360), 38_196_480);
         assert_eq!(
             rent_exempt_lamports_at(5_360, MAINNET_RENT_LAMPORTS_PER_BYTE_2026_12_02),

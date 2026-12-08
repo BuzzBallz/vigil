@@ -1,4 +1,4 @@
-//! Gate G2 on LiteSVM: `view_collateral` and `refresh_asset` against the
+//! Valuation on LiteSVM: `view_collateral` and `refresh_asset` against the
 //! real mainnet `PerpAssetMap` (fetched at slot 476,510,927, 2026-12-02
 //! 09:02:33 UTC, `tests/fixtures/perp-asset-map`) and the real mainnet mints
 //! (`tests/fixtures/mints`), with the NYSE calendar loaded.
@@ -561,7 +561,7 @@ fn every_session_through_warped_clocks() {
 /// Forge the internal regime on NVDA's real entry: flag bit 2, last known
 /// index, its expiry, and the mark; the five spot writes take the mark's
 /// value (in internal periods the oracles publish Phoenix's internal price,
-/// research wave 2 §2.3), keeping their real slots. The band (500 bps) is the
+/// as our read-only mainnet measurements of 1 to 2 Dec 2026 saw), keeping their real slots. The band (500 bps) is the
 /// entry's own.
 fn forge_internal(d: &mut Desk, lki: u64, mark: u64, expiry: i64) {
     d.forge_entry("NVDA", |e| {

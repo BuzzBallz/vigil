@@ -4,7 +4,7 @@ Writes into the directory given as the only argument:
   - mainnet.bin.gz  gzip (mtime 0) of the raw account data, byte for byte;
   - mainnet.json    slot, owner, lamports, length and SHA-256 of the raw data, fetch time, and for each
                     market the API answers of /v1/market/{s}/mark-price and /v1/view/exchange/market/{s}
-                    (the endpoints of research/wave2/onchain-prices/pam_decode.py).
+                    (the endpoints our read-only mainnet measurements of 1 to 2 Dec 2026 used).
 
 Nothing is signed or sent: one getAccountInfo on the public RPC, then GETs on Phoenix's public API.
 Stdlib only. Run with `python3 -I tests/tools/fetch_perp_asset_map.py tests/fixtures/perp-asset-map`.

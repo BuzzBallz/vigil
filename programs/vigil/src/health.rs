@@ -1,5 +1,5 @@
-//! Health engine (P07): `C`, `D`, `E`, the initial and the maintenance
-//! condition (spec 4.3), as plain functions, and [`evaluate`], the on-chain
+//! Health engine: `C`, `D`, `E`, the initial and the maintenance
+//! condition, as plain functions, and [`evaluate`], the on-chain
 //! assembly every health-checked instruction and `view_health` call.
 //!
 //! ```text
@@ -20,7 +20,7 @@
 //! Phoenix's *discounted* unrealized PnL plus unsettled funding, so a profit
 //! counts at most at Phoenix's haircut. Negative equity counts as negative:
 //! it lowers `C + E` by exactly its size (an underwater short is the cost
-//! of the collateral's own gain, spec 4.4). Never above zero when Phoenix
+//! of the collateral's own gain). Never above zero when Phoenix
 //! says it is not; never invented when it is missing: an answer that is
 //! absent, from another program, of another length, magic or version
 //! fails the instruction (`HedgeEquityUnavailable`). An account that is not
@@ -34,7 +34,7 @@
 //! to the same perp: the whole short goes to the first in slot order and
 //! the later ones get none (never counted twice).
 //!
-//! **Band saturated (spec 4.6), "new" hedge relief.** Vigil keeps no record
+//! **Band saturated (the price rules), "new" hedge relief.** Vigil keeps no record
 //! of when a short was opened, so it cannot tell a short placed before the
 //! band saturated from one placed inside it. With the data available, "new"
 //! relief is relief used to take new risk: while the asset's band is
@@ -46,7 +46,7 @@
 //! account), and withholding it would trigger de-risking against a hedge
 //! that is working.
 //!
-//! **Frozen collateral (spec 4.3 rules of 2 Dec).** A position whose
+//! **Frozen collateral (health rules of 2 Dec).** A position whose
 //! `BORROWING_FROZEN` flag is set (stale price, deviation, two-clock
 //! disagreement or no calendar, corporate action, reopen, the asset's
 //! `borrowing_frozen` or `delisted`) and every position while the pool's

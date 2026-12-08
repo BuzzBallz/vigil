@@ -1,8 +1,9 @@
-//! Gate G0, local half: the Vigil program, compiled to SBF, owns two Phoenix
-//! trader accounts through PDAs and operates them by CPI, on LiteSVM against
+//! G0, local half. G0 was the project's first check, that a program-derived
+//! address can own and fund a Phoenix trader account. Here the Vigil program,
+//! compiled to SBF, owns two Phoenix trader accounts through PDAs and operates them by CPI, on LiteSVM against
 //! the mainnet Phoenix binaries.
 //!
-//! `g0_scenario` walks steps a to g of the gate in order and asserts each one.
+//! `g0_scenario` walks steps a to g of the check in order and asserts each one.
 //! The other tests isolate the negative cases of `link_phoenix` and the admin
 //! restriction, each next to a positive control.
 //!
@@ -13,9 +14,10 @@
 //!
 //! Vigil is loaded as mainnet deploys it (upgradeable loader); the admin of
 //! these tests is written into its ProgramData as upgrade authority, since
-//! only the upgrade authority may call `init_pool` (decision of 2 Dec, spec 8.1).
+//! only the upgrade authority may call `init_pool` (decision of 2 Dec,
+//! `docs/g0-predeploy.md`).
 //!
-//! Since the health slice (P07, P08) the pool's USDC is lent, not minted
+//! Since the health slice the pool's USDC is lent, not minted
 //! into its account, the owner borrows (`borrow`, against 100 TSLAx listed on
 //! the fixture's SOL perp) instead of the admin funding (`fund_trade`), and
 //! the cash comes back by `repay` from the trading account instead of
@@ -310,7 +312,7 @@ fn get_u32(account: &Account, offset: usize) -> u32 {
 }
 
 // ---------------------------------------------------------------------------
-// The gate scenario
+// The G0 scenario
 // ---------------------------------------------------------------------------
 
 #[test]

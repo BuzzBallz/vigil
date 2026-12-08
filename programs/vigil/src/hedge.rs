@@ -1,5 +1,5 @@
-//! Hedging (P10, P12): the pure rules of `rebalance_hedge` (spec 4.4, "How
-//! the three defences are built", points 1 to 5). No account access, no
+//! Hedging: the pure rules of `rebalance_hedge` (the hedge part of the
+//! three defences, see `docs/hedge.md`). No account access, no
 //! floating point; the instruction (`instructions::rebalance_hedge`) reads
 //! the accounts, calls these functions and moves the money.
 //!
@@ -271,7 +271,7 @@ pub enum SizeAction {
     Shrink(u64),
 }
 
-/// The permission rules (spec 4.4 point 1): growing only when the account is
+/// The permission rules: growing only when the account is
 /// unhealthy at maintenance or below the owner's floor, never on an
 /// unreliable price (stale or saturated band); shrinking down to the
 /// target; within one lot of the target nothing moves (except a close to 0).
@@ -328,7 +328,7 @@ pub fn release_all(equity: i64, withdrawable: u64) -> MarginMove {
     }
 }
 
-/// Margin of a hedge of `lots` lots (spec 4.4 point 2): below the
+/// Margin of a hedge of `lots` lots: below the
 /// maintenance margin it is brought to the initial margin; above the initial
 /// margin by more than the band (`max(initial − maintenance, MIN_MARGIN_RETURN)`)
 /// the excess goes back, at most what Phoenix lets go; a flat position

@@ -1,4 +1,4 @@
-//! The atomic unwind (P15) on LiteSVM: an owner with a debt and no USDC
+//! The atomic unwind on LiteSVM: an owner with a debt and no USDC
 //! sells escrowed shares and repays with the proceeds in **one**
 //! transaction: `begin_unwind(amount)` (the shares leave the escrow, no
 //! health check), the swap, `repay(amount, Wallet)`, `end_unwind()` (the

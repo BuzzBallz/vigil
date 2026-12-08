@@ -3,7 +3,7 @@
 //! built from a snapshot of mainnet's state (`support::mainnet`): the real
 //! TSLA perp entry, order book and spline collection, the real TSLAx
 //! Token-2022 mint, the two Phoenix trader accounts registered for the owner
-//! at gate G0, Ember's state and vault, the USDC and PhUSD mints, the
+//! on 2 Dec (the first mainnet check, `scripts/g0-mainnet`), Ember's state and vault, the USDC and PhUSD mints, the
 //! programs mainnet ran at the snapshot and its feature gates.
 //!
 //! As the owner's address, "signed" without a key (the world does not verify

@@ -53,7 +53,7 @@ pub enum VigilError {
     TransitBalanceNotRestored,
     #[msg("Order needs base lots, a limit price, and a minimum fill no larger than its size")]
     InvalidOrder,
-    // Added after gate G0 local (2026-12-02). Append only.
+    // Added after the first local run (`tests/g0_local.rs`, 2026-12-02). Append only.
     #[msg("Signer is not the upgrade authority of the Vigil program")]
     NotUpgradeAuthority,
     #[msg("Account is not the ProgramData account of the Vigil program")]
@@ -156,7 +156,7 @@ pub enum VigilError {
     ValuationAccountsMismatch,
     #[msg("A valuation guard is above 10,000 bps")]
     InvalidValuationGuard,
-    // Added with the lender pool (P01), 2026-12-02. Append only.
+    // Added with the lender pool, 2026-12-02. Append only.
     #[msg("Rate curve: kink must be 1 to 9,999 bps and the rate at full utilisation at most 10,000 bps")]
     InvalidRateCurve,
     #[msg("Reserve factor is above 10,000 bps")]
@@ -183,7 +183,7 @@ pub enum VigilError {
     TotalDebtCapExceeded,
     #[msg("Signer is not the proposed pool admin")]
     NotPendingAdmin,
-    // Added with the health engine and borrowing (P07, P08), 2026-12-02. Append only.
+    // Added with the health engine and borrowing, 2026-12-02. Append only.
     #[msg("Borrowing ceiling is above 10,000 bps")]
     UtilisationCeilingAboveOne,
     #[msg("Borrowing would take the pool's utilisation above its ceiling")]
@@ -200,7 +200,7 @@ pub enum VigilError {
     InvalidSessionOverride,
     #[msg("The margin account owes nothing")]
     NoDebt,
-    // Added with the hedging slice (P10, P12), 2026-12-02. Append only.
+    // Added with the hedging slice, 2026-12-02. Append only.
     #[msg("Hedge parameters out of bounds")]
     InvalidHedgeParams,
     #[msg("The asset has no hedge margin configured")]
@@ -217,7 +217,7 @@ pub enum VigilError {
     HedgeShrinkUnsafe,
     #[msg("Hedge floor must be at most 10,000 bps, on a position the account holds")]
     InvalidHedgeFloor,
-    // Added with the recovery slice (P09, P11), 2026-12-02. Append only.
+    // Added with the recovery slice, 2026-12-02. Append only.
     #[msg("Sweep slippage cap above its maximum")]
     InvalidSweepSlippage,
     #[msg("Sweep refused: healthy at maintenance if fully hedged")]
@@ -254,7 +254,7 @@ pub enum VigilError {
     LiquidationAboveCap,
     #[msg("Liquidation would lower health")]
     LiquidationLowersHealth,
-    // Added with the atomic unwind (P15), 2026-12-03. Append only.
+    // Added with the atomic unwind, 2026-12-03. Append only.
     #[msg("begin_unwind must be a top-level instruction")]
     UnwindNotTopLevel,
     #[msg("begin_unwind needs the instructions sysvar and a later end_unwind for this account")]

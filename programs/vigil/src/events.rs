@@ -161,7 +161,7 @@ pub struct MultiplierRefreshed {
 }
 
 // ---------------------------------------------------------------------------
-// Lender pool (P01), 2026-12-02. Amounts in USDC atoms unless stated.
+// Lender pool, 2026-12-02. Amounts in USDC atoms unless stated.
 // ---------------------------------------------------------------------------
 
 #[event]
@@ -218,7 +218,7 @@ pub struct LendingParamsSet {
 }
 
 // ---------------------------------------------------------------------------
-// Borrowing (P08), 2026-12-02. USDC atoms.
+// Borrowing, 2026-12-02. USDC atoms.
 // ---------------------------------------------------------------------------
 
 #[event]
@@ -254,7 +254,7 @@ pub struct WithdrawnFromTrade {
     pub received: u64,
 }
 
-// Hedging (P10, P12), 2026-12-02.
+// Hedging, 2026-12-02.
 
 /// `rebalance_hedge`: one position's hedge and the hedge account's margin,
 /// before and after. Figures after the trade are what Phoenix reports (the
@@ -307,7 +307,7 @@ pub struct HedgeFloorSet {
     pub floor_bps: u16,
 }
 
-// Recovery (P09, P11), 2026-12-02.
+// Recovery, 2026-12-02.
 
 /// Bits of `SweepProgress::step`.
 pub mod sweep_step {

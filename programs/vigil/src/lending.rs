@@ -1,4 +1,4 @@
-//! Lender pool and debt accounting (P01, gate G4): plain functions on the
+//! Lender pool and debt accounting: plain functions on the
 //! pool's books, called by the instructions and, for debt, by the next slice.
 //!
 //! **The books** (`state::Ledger`). `cash` is what the books hold in the
@@ -218,7 +218,7 @@ impl Ledger {
     }
 
     /// True when the utilisation (rounded up) is at most `ceiling_bps`: the
-    /// borrowing ceiling of spec 4.7, checked by `borrow` after its debt is booked.
+    /// borrowing ceiling, checked by `borrow` after its debt is booked.
     pub fn within_utilisation(&self, ceiling_bps: u16) -> PoolResult<bool> {
         Ok(self.utilisation()? <= mul(u128::from(ceiling_bps), WAD / BPS)?)
     }

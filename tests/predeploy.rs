@@ -1,4 +1,5 @@
-//! The decisions taken after gate G0 local (spec 8.1, 2 Dec), tested on
+//! The decisions taken after the first local run (`tests/g0_local.rs`, 2 Dec;
+//! `docs/g0-predeploy.md`), tested on
 //! LiteSVM against the mainnet Phoenix binaries:
 //!
 //! - `init_pool` is reserved to the program's upgrade authority, read from

@@ -1,4 +1,4 @@
-//! Recovery (P09, P11): `sweep` and `liquidate`, permissionless, and
+//! Recovery: `sweep` and `liquidate`, permissionless, and
 //! `restore_delegate`, the owner's. The rules are the plain functions of
 //! `crate::recovery`; this module reads the accounts, calls them and moves
 //! the money.
@@ -147,7 +147,7 @@ fn to_i64(value: i128) -> i64 {
 }
 
 // ---------------------------------------------------------------------------
-// sweep (P09)
+// sweep
 // ---------------------------------------------------------------------------
 
 #[derive(Accounts)]
@@ -516,7 +516,7 @@ fn write_off<'info>(
 }
 
 // ---------------------------------------------------------------------------
-// restore_delegate (P09)
+// restore_delegate
 // ---------------------------------------------------------------------------
 
 /// The owner gets the delegation back: the account is being swept or was
@@ -566,7 +566,7 @@ pub fn handle_restore_delegate<'info>(ctx: Context<'info, OwnerCash<'info>>) -> 
 }
 
 // ---------------------------------------------------------------------------
-// liquidate (P11)
+// liquidate
 // ---------------------------------------------------------------------------
 
 #[derive(Accounts)]

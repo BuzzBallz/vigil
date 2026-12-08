@@ -1,6 +1,6 @@
 //! Pins every layout of `phoenix-cpi` against the Phoenix SDK builders
-//! (rise-public 930d600, Rust v0.14.0) and against the hex strings wave 2
-//! printed in `research/wave2/phoenix-control/ix_table.txt`.
+//! (rise-public 930d600, Rust v0.14.0) and against the hex strings our
+//! read-only control tests on mainnet printed (1 Dec 2026).
 //!
 //! Each test compares the full instruction (program id, every account meta in
 //! order, every data byte) and carries a positive control: a deliberately

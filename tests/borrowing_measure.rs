@@ -47,7 +47,7 @@ const W_EVENT: u64 = 4_000;
 const COST_BPS: u64 = 110;
 
 /// Initial credit of `VALUE` with `hedged` micro-USD earning the hedged
-/// weight and the rest `w` (tier 0), each part floored (spec 4.3).
+/// weight and the rest `w` (tier 0), each part floored (the health condition).
 fn credit(hedged: u64, w: u64) -> u64 {
     let h = hedged.min(VALUE);
     h * W_HEDGED / 10_000 + (VALUE - h) * w / 10_000

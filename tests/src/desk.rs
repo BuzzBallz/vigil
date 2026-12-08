@@ -1,5 +1,5 @@
 //! A borrower's world on the fixture exchange, for the health and borrowing
-//! scenarios (and the G0, pre-deploy and pool tests that moved to `borrow`):
+//! scenarios (and the `g0_local`, pre-deploy and pool tests that moved to `borrow`):
 //! the exchange set up on Wednesday 2 Dec 2026 15:00 UTC (10:00 ET, `OPEN`),
 //! the pool created by the upgrade authority, a lender's USDC lent into it,
 //! debt caps opened, the NYSE calendar loaded, the owner's margin account
@@ -321,7 +321,7 @@ impl Desk {
     }
 
     /// As [`Desk::new_at`]; with `link` false the two Phoenix accounts are
-    /// neither registered nor linked (the G0 tests do it step by step).
+    /// neither registered nor linked (the `g0_local` tests do it step by step).
     pub fn build(start: i64, lent: u64, link: bool) -> Self {
         let mut world = World::with_vigil_at(start);
         let admin = world.add_signer(SEEDS.admin, 100_000_000_000);

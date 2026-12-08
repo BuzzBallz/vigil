@@ -1,4 +1,4 @@
-//! Unit and property tests of `crate::lending` (gate G4, "pool invariants").
+//! Unit and property tests of `crate::lending` (the pool invariants).
 //!
 //! Floating point appears only here, as an independent reference for the
 //! closed forms; the program never uses it.

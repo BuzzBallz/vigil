@@ -478,7 +478,7 @@ pub fn set_lending_params(
 }
 
 // ---------------------------------------------------------------------------
-// Atomic unwind (P15).
+// Atomic unwind.
 // ---------------------------------------------------------------------------
 
 pub use vigil_ix::{UnwindPlan, INSTRUCTIONS_SYSVAR_ID};

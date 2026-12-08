@@ -51,7 +51,7 @@ pub struct Pool {
     pub risk_params_version: u32,
     /// Hash of that `risk-params.json`, set with the weight tables.
     pub risk_params_hash: [u8; 32],
-    // Lender pool (P01), appended 2026-12-02 (nothing deployed held the old layout).
+    // Lender pool, appended 2026-12-02 (nothing deployed held the old layout).
     /// Admin proposed by `propose_admin`, waiting for `accept_admin`. Default = none.
     pub pending_admin: Pubkey,
     /// Rate curve, reserve factor and caps (admin, `set_lending_params`).
@@ -60,7 +60,7 @@ pub struct Pool {
     pub ledger: Ledger,
 }
 
-/// Kinked borrow-rate curve, in basis points per year (spec 4.7).
+/// Kinked borrow-rate curve, in basis points per year (`docs/pool.md`).
 ///
 /// `rate(U) = base + slope_below · min(U, kink) / kink
 ///          + slope_above · max(U − kink, 0) / (1 − kink)`,
@@ -93,7 +93,7 @@ pub struct LendingParams {
     /// New debt is refused when the margin account's debt would exceed this.
     pub max_debt_per_account: u64,
     /// `borrow` is refused when the pool's utilisation after it (rounded up)
-    /// would exceed this, bps (spec 4.7 borrowing ceiling). Appended with the
+    /// would exceed this, bps (the borrowing ceiling). Appended with the
     /// health slice, 2026-12-02 (nothing deployed held the old layout).
     pub max_utilisation_bps: u16,
     /// `sweep`'s closing orders are limit-priced at the reference price moved
@@ -176,7 +176,7 @@ pub struct MarginAccount {
     pub debt_shares: u128,
     // Layout version 4 (2026-12-02, hedging slice): everything below. A
     // version 3 account ends here (`MARGIN_ACCOUNT_V3_LEN`).
-    /// The owner's carry floor per position (P12): the minimum hedged share
+    /// The owner's carry floor per position: the minimum hedged share
     /// of that position's value, bps, `hedge_floor_bps[i]` for `positions[i]`.
     /// Set by `set_hedge_floor`; reset to 0 when the slot is freed or reused.
     pub hedge_floor_bps: [u16; MAX_COLLATERAL_POSITIONS],
@@ -188,8 +188,8 @@ pub struct MarginAccount {
     pub recovery: RecoveryState,
 }
 
-/// The recovery state machine of a margin account (spec 4.4, "How the three
-/// defences are built", point 6). `sweep` moves it forward, `restore_delegate`
+/// The recovery state machine of a margin account, described in
+/// `docs/recovery.md`. `sweep` moves it forward, `restore_delegate`
 /// back to `Active`.
 #[derive(
     AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
@@ -215,7 +215,7 @@ pub struct CollateralPosition {
     pub amount: u64,
 }
 
-/// What kind of collateral an asset is (spec 6.1).
+/// What kind of collateral an asset is.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum AssetClass {
     Stock,
@@ -226,7 +226,7 @@ pub enum AssetClass {
     TBill,
 }
 
-/// Where the valuation price of an asset comes from (spec 4.1, 4.6).
+/// Where the valuation price of an asset comes from (`docs/valuation.md`).
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum ValuationKind {
     /// Phoenix's index of perp `perp_asset_index` in `PerpAssetMap` (tier 1).
@@ -313,7 +313,7 @@ pub struct WeightTable {
     pub rows: [WeightRow; 5],
 }
 
-/// One collateral mint accepted by a pool (spec 4.1). Created and updated by the pool admin.
+/// One collateral mint accepted by a pool. Created and updated by the pool admin.
 #[account]
 #[derive(InitSpace)]
 pub struct Asset {
@@ -339,7 +339,7 @@ pub struct Asset {
     /// `event_window_count` entries are set.
     pub event_windows: [TimeWindow; MAX_EVENT_WINDOWS],
     pub event_window_count: u8,
-    /// No new borrowing inside it (spec 4.5 `CORPORATE_ACTION`). `{0, 0}` = none.
+    /// No new borrowing inside it (the `CORPORATE_ACTION` flag). `{0, 0}` = none.
     /// Admin-set, for actions announced in advance; the detected window is below.
     pub corporate_action: TimeWindow,
     pub bump: u8,
@@ -364,7 +364,7 @@ pub struct Asset {
     /// is a corporate action (default 100 = 1%); smaller changes only update
     /// `last_multiplier`.
     pub corporate_action_threshold_bps: u16,
-    // Hedging slice (P10), appended 2026-12-02. An asset listed before it
+    // Hedging slice, appended 2026-12-02. An asset listed before it
     // (508 bytes) needs no reallocation: `valuation` is a Borsh enum sized for
     // its largest variant, and every listed asset is `PhoenixIndex` (32 bytes
     // shorter), so its data ends 32 zero bytes before the account does; these

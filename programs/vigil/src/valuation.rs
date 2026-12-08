@@ -1,4 +1,4 @@
-//! Valuation (P05, and the two clocks and `CORPORATE_ACTION` of P06): from an
+//! Valuation (with the two clocks and `CORPORATE_ACTION`): from an
 //! escrowed position to a value and a credit value.
 //!
 //! Pure functions, no account access, no floating point. Inputs: the `Asset`,
@@ -15,7 +15,7 @@
 //! Comparisons that decide a guard round toward the conservative side
 //! (stated at each one).
 //!
-//! ## Price (spec 4.6)
+//! ## Price
 //!
 //! - External regime (`asset_flags` bit 2 clear): the index is the median of
 //!   the oracle spot writes at most [`ORACLE_STALE_SLOTS`] old; with an even
@@ -25,7 +25,7 @@
 //! - Internal regime (bit 2 set): `P_init = P_maint = min(mark, last known
 //!   index)`. Stale when the last known index is 0 or its expiry has passed
 //!   (`now >= expiry`: one second earlier than Phoenix's own `now > expiry`).
-//! - **Stale value** (decision; the spec is silent): `P_init = P_maint =` the
+//! - **Stale value** (decision; our design was silent): `P_init = P_maint =` the
 //!   lowest non-zero price recorded in the entry: the mark, the five spot
 //!   writes whatever their age, and the last known index; 0 when there is
 //!   none. Never above any recent observation; borrowing is frozen.
@@ -37,9 +37,9 @@
 //!   10_000)`; also set when the last known index or the mark is 0. A flag
 //!   only (the next slice withholds hedge relief on it).
 //! - Reopen (`asset_flags` bit 1, seconds after an internal period): borrowing
-//!   frozen (decision; research wave 2 §9).
+//!   frozen (decision; from our read-only mainnet measurements of 1 to 2 Dec 2026).
 //!
-//! ## Two clocks (spec 4.5, 4.8)
+//! ## Two clocks
 //!
 //! The calendar's internal-pricing hours are exactly the `WEEKEND` session.
 //! The clocks agree when `internal == (session == WEEKEND)` and, while
@@ -49,7 +49,7 @@
 //! them applies, and borrowing is frozen. When the calendar does not cover
 //! the instant, the same full set applies with its own freeze reason.
 //!
-//! ## Corporate actions (spec 4.5, decision of 2 Dec)
+//! ## Corporate actions (decision of 2 Dec)
 //!
 //! See [`assess_multiplier`].
 
@@ -146,7 +146,7 @@ fn mul_div_ceil(a: u64, b: u64, d: u64) -> u64 {
     u64::try_from(n.div_ceil(d)).unwrap_or(u64::MAX)
 }
 
-/// The price rules of spec 4.6 on one entry at (`slot`, `now`).
+/// The price rules on one entry at (`slot`, `now`).
 pub fn price_state(
     entry: &PerpPriceEntry,
     slot: u64,
@@ -336,7 +336,7 @@ fn open_window(record: &mut MultiplierRecord, until: i64, floor: u64, now: i64) 
     }
 }
 
-/// The `CORPORATE_ACTION` rule of spec 4.5 (decision of 2 Dec).
+/// The `CORPORATE_ACTION` rule (decision of 2 Dec).
 ///
 /// 1. First observation (`record.last == 0`): the effective multiplier
 ///    becomes the baseline, no window.
@@ -559,7 +559,7 @@ pub struct Assessed {
 }
 
 impl Assessed {
-    /// Spec 4.3 with `hedged_init` and `hedged_maint` micro-USD of hedge
+    /// The health condition's credit with `hedged_init` and `hedged_maint` micro-USD of hedge
     /// (the hedged notional at `P_init` and at `P_maint`).
     pub fn with_hedge(&self, asset: &Asset, hedged_init: u64, hedged_maint: u64) -> PositionValue {
         PositionValue {
@@ -588,7 +588,7 @@ impl Assessed {
     }
 }
 
-/// Price, value, rows and flags of one position (spec 4.3 to 4.6):
+/// Price, value, rows and flags of one position:
 /// `V = (q / 10^d) * m * P` at `P_init` and at `P_maint`.
 ///
 /// Errors (the instruction fails): perp link mismatch, a mint that does not
@@ -667,7 +667,7 @@ pub fn assess_position(
     })
 }
 
-/// Value one position (spec 4.3): `V = (q / 10^d) * m * P`,
+/// Value one position: `V = (q / 10^d) * m * P`,
 /// `C = w_hedged * min(V, H) + brackets(max(V - H, 0))`, at `P_init` with
 /// initial weights and at `P_maint` with maintenance weights, with the same
 /// `hedged_usd` at both levels ([`assess_position`] then

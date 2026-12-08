@@ -1,13 +1,13 @@
 //! Vigil: stock tokens as margin on Phoenix perps.
 //!
-//! Gate G0 proved that a program of ours, compiled to SBF, can own Phoenix
+//! Our first check (2 Dec 2026) proved that a program of ours, compiled to SBF, can own Phoenix
 //! trader accounts through PDAs and operate them by CPI. Borrowing is the
-//! owner's, gated by the health engine (P07, P08: `health`, `borrow`,
+//! owner's, gated by the health engine (`health`, `borrow`,
 //! `repay`, `withdraw_from_trade`, `view_health`). The hedge is
 //! `rebalance_hedge`, permissionless, with the owner's carry floor
-//! (`set_hedge_floor`) (P10, P12: `hedge`). The two recovery paths after the
+//! (`set_hedge_floor`) (module `hedge`). The two recovery paths after the
 //! hedge are `sweep` (with the owner's `restore_delegate`) and `liquidate`
-//! (P09, P11: `recovery`).
+//! (module `recovery`).
 //!
 //! PDAs:
 //! - pool            `["pool", usdc_mint]`
@@ -17,25 +17,25 @@
 //! - hedge authority `["hedge", pool, owner]`: authority of the user's hedge
 //!   Phoenix account; never delegated.
 //!
-//! Collateral side (registry, calendar, escrow, allowlist; plan items P02,
-//! P04, P06 exit clock, P14 allowlist):
+//! Collateral side (registry, exit-clock calendar, escrow, allowlist of the
+//! guarded launch):
 //! - asset           `["asset", pool, mint]`
 //! - calendar        `["calendar", pool]`
 //! - escrow          `["escrow", margin_account, mint]`: token account whose
 //!   authority is the margin account PDA.
 //! - allowed         `["allowed", pool, owner]`
 //!
-//! Valuation (P05; P06 two clocks and `CORPORATE_ACTION`): Phoenix's own
+//! Valuation (with the two clocks and `CORPORATE_ACTION`): Phoenix's own
 //! price read from its `PerpAssetMap`, the guards, the bracketed credit;
 //! `refresh_asset` and the read-only `view_collateral`. No new seed.
 //!
-//! Lender pool (P01, gate G4): `lend`, `redeem`, `accrue`, the rate curve,
+//! Lender pool: `lend`, `redeem`, `accrue`, the rate curve,
 //! the insurance reserve, the caps, the two-step admin transfer, debt shares
 //! in the margin account (`lending` holds the rules and the seams of the
 //! borrowing slice):
 //! - lender position `["lender", pool, owner]`
 //!
-//! Hedging (P10, P12):
+//! Hedging:
 //! - hedge PhUSD      `["hedge_phusd", margin_account]`: token account of the
 //!   hedge authority, for the hedge account's direct deposit.
 
@@ -223,7 +223,7 @@ pub mod vigil {
         instructions::collateral::handle_withdraw_collateral(ctx, amount)
     }
 
-    // -- Atomic unwind (P15) ------------------------------------------------------
+    // -- Atomic unwind ------------------------------------------------------------
 
     /// Owner: `withdraw_collateral` with its health check deferred to an
     /// `end_unwind` for the same margin account later in the same
@@ -315,7 +315,7 @@ pub mod vigil {
         instructions::pool_admin::handle_set_lending_params(ctx, params)
     }
 
-    // -- Health and borrowing (P07, P08) ---------------------------------------
+    // -- Health and borrowing --------------------------------------------------
 
     /// Owner: borrow `amount` USDC into the trading account; the initial
     /// condition must hold after. Remaining accounts: `(asset, mint)` pairs of
@@ -355,7 +355,7 @@ pub mod vigil {
         instructions::view_health::handle_view_health(ctx, session_override)
     }
 
-    // -- Hedging (P10, P12) ------------------------------------------------------
+    // -- Hedging -----------------------------------------------------------------
 
     /// Anyone: bring the hedge of the position of `asset` to its target (the
     /// smallest short that restores the initial condition, or the owner's
@@ -380,7 +380,7 @@ pub mod vigil {
         instructions::rebalance_hedge::handle_withdraw_from_hedge(ctx)
     }
 
-    // -- Recovery (P09, P11) ------------------------------------------------------
+    // -- Recovery -----------------------------------------------------------------
 
     /// Anyone, called until done: A (healthy at maintenance even fully
     /// hedged refused) revokes the delegate; B with `market` cancels and

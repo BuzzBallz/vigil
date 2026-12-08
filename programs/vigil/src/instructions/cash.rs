@@ -5,7 +5,7 @@
 //! instructions cost one copy of the code.
 //!
 //! **In** ([`fund_phoenix`]), three CPIs, because of who must own which
-//! token account (spec 8.1, fact 1):
+//! token account (the first fact of the decisions of 2 Dec, `docs/g0-predeploy.md`):
 //! 1. Ember deposit signed by the pool PDA, the pool's USDC account into the
 //!    pool's PhUSD transit account (Ember refuses token accounts its signer
 //!    does not own, errors 6024 and 6025).

@@ -1,4 +1,4 @@
-//! Borrowing (P08): `borrow`, `repay`, `withdraw_from_trade`, one account
+//! Borrowing: `borrow`, `repay`, `withdraw_from_trade`, one account
 //! struct for the three (`OwnerCash`), signed by the margin account's owner.
 //!
 //! - `borrow(amount)`: allowlist while guarded; accrue and book the debt
@@ -14,7 +14,7 @@
 //! - `withdraw_from_trade(amount)`: cash from the trading account to the
 //!   owner's USDC account (Phoenix withdraw, Ember, pool's USDC account, then
 //!   to the owner), allowed when the initial condition holds afterwards
-//!   (spec 4.3: that cash was never counted).
+//!   (the health condition never counted that cash).
 //! - `borrow` and `withdraw_from_trade` are refused while a sweep is open or
 //!   done (`AccountInRecovery`); `repay` never is.
 //!

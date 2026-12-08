@@ -1,4 +1,4 @@
-//! The pool's exit-clock calendar (P06): NYSE full closures and 13:00 early
+//! The pool's exit-clock calendar: NYSE full closures and 13:00 early
 //! closes, admin-written. Dates are day numbers (days since 1970-01-01) of
 //! ET calendar days; weekdays in `[first_day, last_day]` that are not listed
 //! are trading days. Validation: `registry::validate_calendar`.

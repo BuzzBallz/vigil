@@ -1,4 +1,4 @@
-//! The lender pool on LiteSVM (gate G4): `lend`, `redeem`, `accrue`, the
+//! The lender pool on LiteSVM (the pool invariants): `lend`, `redeem`, `accrue`, the
 //! caps, the pause and guarded switches, the first-depositor attack, the
 //! redemption limit while USDC sits on Phoenix, the two-step admin transfer
 //! and the margin-account migration to layout version 3.
@@ -171,7 +171,7 @@ fn init_pool_writes_the_launch_parameters_and_empty_books() {
     assert_eq!(
         pool.lending.max_total_lent,
         200 * USDC,
-        "spec 11: $100 to $200"
+        "launch cap: $100 to $200"
     );
     assert_eq!(
         (
@@ -183,7 +183,7 @@ fn init_pool_writes_the_launch_parameters_and_empty_books() {
     );
     assert_eq!(
         pool.lending.max_utilisation_bps, 5_000,
-        "spec 4.7: borrowing ceiling at 50% by default"
+        "borrowing ceiling at 50% by default"
     );
     assert_eq!(pool.ledger, vigil::state::Ledger::new(b.t0));
     assert_eq!(pool.ledger.borrow_index, WAD);

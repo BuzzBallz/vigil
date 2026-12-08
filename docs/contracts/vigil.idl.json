@@ -6351,7 +6351,7 @@
     {
       "name": "Asset",
       "docs": [
-        "One collateral mint accepted by a pool (spec 4.1). Created and updated by the pool admin."
+        "One collateral mint accepted by a pool. Created and updated by the pool admin."
       ],
       "type": {
         "kind": "struct",
@@ -6467,7 +6467,7 @@
           {
             "name": "corporate_action",
             "docs": [
-              "No new borrowing inside it (spec 4.5 `CORPORATE_ACTION`). `{0, 0}` = none.",
+              "No new borrowing inside it (the `CORPORATE_ACTION` flag). `{0, 0}` = none.",
               "Admin-set, for actions announced in advance; the detected window is below."
             ],
             "type": {
@@ -6547,7 +6547,7 @@
     {
       "name": "AssetClass",
       "docs": [
-        "What kind of collateral an asset is (spec 6.1)."
+        "What kind of collateral an asset is."
       ],
       "type": {
         "kind": "enum",
@@ -7350,7 +7350,7 @@
             "name": "max_utilisation_bps",
             "docs": [
               "`borrow` is refused when the pool's utilisation after it (rounded up)",
-              "would exceed this, bps (spec 4.7 borrowing ceiling). Appended with the",
+              "would exceed this, bps (the borrowing ceiling). Appended with the",
               "health slice, 2026-12-02 (nothing deployed held the old layout)."
             ],
             "type": "u16"
@@ -7680,7 +7680,7 @@
           {
             "name": "hedge_floor_bps",
             "docs": [
-              "The owner's carry floor per position (P12): the minimum hedged share",
+              "The owner's carry floor per position: the minimum hedged share",
               "of that position's value, bps, `hedge_floor_bps[i]` for `positions[i]`.",
               "Set by `set_hedge_floor`; reset to 0 when the slot is freed or reused."
             ],
@@ -8109,7 +8109,7 @@
     {
       "name": "RateCurve",
       "docs": [
-        "Kinked borrow-rate curve, in basis points per year (spec 4.7).",
+        "Kinked borrow-rate curve, in basis points per year (`docs/pool.md`).",
         "",
         "`rate(U) = base + slope_below · min(U, kink) / kink",
         "+ slope_above · max(U − kink, 0) / (1 − kink)`,",
@@ -8149,8 +8149,8 @@
     {
       "name": "RecoveryState",
       "docs": [
-        "The recovery state machine of a margin account (spec 4.4, \"How the three",
-        "defences are built\", point 6). `sweep` moves it forward, `restore_delegate`",
+        "The recovery state machine of a margin account, described in",
+        "`docs/recovery.md`. `sweep` moves it forward, `restore_delegate`",
         "back to `Active`."
       ],
       "type": {
@@ -8436,7 +8436,7 @@
     {
       "name": "ValuationKind",
       "docs": [
-        "Where the valuation price of an asset comes from (spec 4.1, 4.6)."
+        "Where the valuation price of an asset comes from (`docs/valuation.md`)."
       ],
       "type": {
         "kind": "enum",

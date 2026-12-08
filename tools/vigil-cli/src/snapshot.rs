@@ -37,7 +37,7 @@ use crate::rpc::JsonRpcCluster;
 pub const SCHEMA: &str = "vigil.mainnet-state-snapshot/1";
 /// Solana's public mainnet-beta endpoint (no key in the URL).
 pub const PUBLIC_MAINNET_RPC: &str = "https://api.mainnet-beta.solana.com";
-/// The launch's owner (GUARDED-LAUNCH.md; the G0 receipts).
+/// The launch's owner (GUARDED-LAUNCH.md; the `g0-mainnet-*` receipts).
 pub const LAUNCH_OWNER: Pubkey =
     solana_pubkey::pubkey!("XvBAnki3iAte8gjqRaYrLvokC65NFNTjZQweUEfMKSM");
 /// `SysvarC1ock11111111111111111111111111111111`.

@@ -1,4 +1,4 @@
-//! Health engine and borrowing (P07, P08) on LiteSVM against the mainnet
+//! Health engine and borrowing on LiteSVM against the mainnet
 //! Phoenix binaries: `borrow`, `repay`, `withdraw_from_trade`, the health
 //! check of `withdraw_collateral`, `view_health` and its session override,
 //! and hedge margin booked as debt (since the hedging slice the short and

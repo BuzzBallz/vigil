@@ -41,7 +41,7 @@ pub const REQUIRED_TRADER_CAPABILITIES: u32 = CAPABILITY_CAN_PLACE_MARKET
 /// Registration is permissionless, so a stranger can pre-create our PDA's
 /// account with a capacity of its choosing. The bounds are the ones Phoenix's
 /// own onboarding API enforces (`docs.phoenix.trade`, sdk/register: "between
-/// 32 and 128"); the spec says "in range" without giving the range.
+/// 32 and 128"); our design said "in range" without giving the range.
 pub const MIN_TRADER_MAX_POSITIONS: u32 = 32;
 pub const MAX_TRADER_MAX_POSITIONS: u32 = 128;
 
@@ -69,8 +69,8 @@ pub const MAX_CALENDAR_CLOSURES: usize = 48;
 /// Early-close days (13:00 ET) a calendar can hold.
 pub const MAX_CALENDAR_EARLY_CLOSES: usize = 16;
 
-/// Layout of `MarginAccount` written by this program. Version 1 is the G0
-/// layout without collateral positions, version 2 adds the positions,
+/// Layout of `MarginAccount` written by this program. Version 1 is the first
+/// layout (`docs/g0-local.md`), without collateral positions, version 2 adds the positions,
 /// version 3 (lender pool) adds `debt_shares`, version 4 (hedging slice)
 /// adds `hedge_floor_bps`, version 5 (recovery slice) adds `recovery`;
 /// `migrate_margin_account` reallocates a version 1, 2, 3 or 4 account to
@@ -93,15 +93,15 @@ pub const BPS: u16 = 10_000;
 /// integer is `floor(multiplier * 10^12)`.
 pub const MULTIPLIER_SCALE: u64 = 1_000_000_000_000;
 /// The `PRE` overlay: this many seconds before a session boundary, the lower
-/// of the current and the next session's weights applies (spec 4.4, 4.5).
+/// of the current and the next session's weights applies (the exit clock's sessions).
 pub const PRE_WINDOW_SECONDS: i64 = 15 * 60;
 
 // ---------------------------------------------------------------------------
-// Valuation (P05, P06 two clocks and CORPORATE_ACTION), added 2026-12-02.
+// Valuation (with the two clocks and CORPORATE_ACTION), added 2026-12-02.
 // ---------------------------------------------------------------------------
 
 /// An oracle spot write older than this many slots is not counted (Phoenix's
-/// own `stale_threshold` on every equity perp, research wave 2).
+/// own `stale_threshold` on every equity perp, measured read-only on mainnet, 1 to 2 Dec 2026).
 pub const ORACLE_STALE_SLOTS: u64 = 50;
 /// Fresh oracle writes the index needs; fewer and the price is stale.
 pub const MIN_FRESH_ORACLES: usize = 3;
@@ -115,7 +115,7 @@ pub const DEFAULT_BAND_MARGIN_BPS: u16 = 50;
 pub const DEFAULT_CORPORATE_ACTION_THRESHOLD_BPS: u16 = 100;
 
 // ---------------------------------------------------------------------------
-// Lender pool (P01, gate G4), added 2026-12-02. The seed is frozen like the
+// Lender pool, added 2026-12-02. The seed is frozen like the
 // ones above. Rules and bounds: `crate::lending`, docs/pool.md.
 // ---------------------------------------------------------------------------
 
@@ -136,7 +136,7 @@ pub const CAP_LIMIT: u64 = 10_000_000_000_000;
 pub const VIRTUAL_SHARES: u128 = 1_000;
 pub const VIRTUAL_ASSETS: u128 = 1;
 
-/// Parameters `init_pool` writes (the guarded launch, spec 11).
+/// Parameters `init_pool` writes (the guarded launch).
 pub const LAUNCH_MAX_TOTAL_LENT: u64 = 200_000_000;
 /// No borrowing until the admin sets the two debt caps.
 pub const LAUNCH_MAX_TOTAL_DEBT: u64 = 0;
@@ -146,7 +146,7 @@ pub const LAUNCH_SLOPE_BELOW_BPS: u16 = 1_000;
 pub const LAUNCH_KINK_BPS: u16 = 8_000;
 pub const LAUNCH_SLOPE_ABOVE_BPS: u16 = 6_000;
 pub const LAUNCH_RESERVE_FACTOR_BPS: u16 = 1_000;
-/// Borrowing ceiling (spec 4.7): `borrow` is refused when it would take the
+/// Borrowing ceiling: `borrow` is refused when it would take the
 /// pool's utilisation above this, so that hedges keep pool liquidity for
 /// their margin; the hedge instructions are not bound by it.
 pub const LAUNCH_MAX_UTILISATION_BPS: u16 = 5_000;
@@ -155,7 +155,7 @@ pub const LAUNCH_MAX_UTILISATION_BPS: u16 = 5_000;
 pub const LAUNCH_SWEEP_SLIPPAGE_BPS: u16 = 100;
 
 // ---------------------------------------------------------------------------
-// Hedging (P10, P12), added 2026-12-02. The seed is frozen like the ones
+// Hedging, added 2026-12-02. The seed is frozen like the ones
 // above. Rules: `crate::hedge`, docs/hedge.md.
 // ---------------------------------------------------------------------------
 
@@ -173,7 +173,7 @@ pub const MAX_REBALANCE_FEE_BPS: u16 = 100;
 /// Highest liquidation bonus, bps.
 pub const MAX_LIQ_BONUS_BPS: u16 = 2_000;
 /// Allowance for Phoenix's taker fee in the cost of a hedge trade, bps of
-/// the notional (mainnet charges 3.5 bps on equity perps, research wave 2).
+/// the notional (mainnet charges 3.5 bps on equity perps, measured read-only, 1 to 2 Dec 2026).
 pub const TAKER_FEE_ALLOWANCE_BPS: u32 = 10;
 /// Smallest margin return, USDC atoms: two of Phoenix's $0.50 withdrawal
 /// fees, so that returning margin never costs the borrower more than it frees.
@@ -184,7 +184,7 @@ pub const TAKER_FEE_ALLOWANCE_BPS: u32 = 10;
 pub const MIN_MARGIN_RETURN: u64 = 1_000_000;
 
 // ---------------------------------------------------------------------------
-// Atomic unwind (P15), added 2026-12-03. Rules: `instructions::collateral`,
+// Atomic unwind, added 2026-12-03. Rules: `instructions::collateral`,
 // docs/unwind.md.
 // ---------------------------------------------------------------------------
 

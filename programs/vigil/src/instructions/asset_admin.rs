@@ -1,4 +1,4 @@
-//! Registry (P02): list an asset, set its status and cap, its weight table,
+//! Registry: list an asset, set its status and cap, its weight table,
 //! its event and corporate-action windows. All admin only, except pruning
 //! expired event windows, which anyone may do.
 

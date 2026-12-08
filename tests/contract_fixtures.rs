@@ -14,7 +14,7 @@
 //!    trading account, then SOL gaps to $100: `sweep` step A (revoke),
 //!    step B on SOL (close the long), step C (cash to the debt), then
 //!    `liquidate` in `OPEN`.
-//! 3. **Unwind** (P15): TSLAx falls to $145; one transaction sells 20
+//! 3. **Unwind**: TSLAx falls to $145; one transaction sells 20
 //!    TSLAx to a market stand-in and repays: `begin_unwind`, two token
 //!    transfers, `repay`, `end_unwind`.
 //! 4. **Hedge cash**: a keeper's hedge, a one-shot unwind, the orphaned
@@ -606,7 +606,7 @@ fn recovery(rec: &mut Recorder) {
     rec.snapshot(flow, "after liquidate", &d, &core_accounts(&d, &tsla));
 }
 
-/// 3. **Unwind** (P15): at the limit, TSLAx falls to $145 (below initial,
+/// 3. **Unwind**: at the limit, TSLAx falls to $145 (below initial,
 ///    above maintenance); one transaction sells 20 TSLAx to a market
 ///    stand-in (two plain token transfers) and repays the proceeds:
 ///    budget, `begin_unwind`, the transfers, `repay`, `end_unwind`.

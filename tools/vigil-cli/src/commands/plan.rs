@@ -24,7 +24,7 @@ pub mod size {
     pub const ALLOWED: u64 = 73;
     pub const LENDER: u64 = 89;
     pub const MARGIN: u64 = 543;
-    /// A Phoenix trader account (G0 runbook).
+    /// A Phoenix trader account (`scripts/g0-mainnet/RUNBOOK.md`).
     pub const TRADER: u64 = 5_360;
     /// Vigil's address lookup table for one owner and one position: 56
     /// bytes of header and 37 addresses (`scripts/g0-mainnet`, `lut`).

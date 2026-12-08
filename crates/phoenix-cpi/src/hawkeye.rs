@@ -3,7 +3,7 @@
 //! Hawkeye is Phoenix's read-only view program. `ViewMargin` computes
 //! Phoenix's own margin state of one trader account and returns it with
 //! `set_return_data`; Vigil reads the hedge account's equity from it
-//! (spec 4.3: `E` is never recomputed by Vigil). Layout pinned against the
+//! (the health condition: `E` is never recomputed by Vigil). Layout pinned against the
 //! SDK's `ViewMarginReturn` (`#[repr(C)]`, rise-public 930d600,
 //! `rust/ix/src/hawkeye.rs`) in `tests/pin_against_sdk.rs`.
 //!

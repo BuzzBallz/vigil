@@ -1,5 +1,5 @@
 //! Read-only measurement of Phoenix equity perps outside market hours
-//! (plan items R02 and R03): depth both ways, the after-hours band, funding
+//! (the night and weekend measurements): depth both ways, the after-hours band, funding
 //! and the oracles' cadence.
 //!
 //! Every Phoenix call is a `simulateTransaction` with `sigVerify` off, or a

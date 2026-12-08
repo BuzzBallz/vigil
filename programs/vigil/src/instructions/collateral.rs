@@ -1,4 +1,4 @@
-//! Escrow (P04): `deposit_collateral` and `withdraw_collateral`, for legacy
+//! Escrow: `deposit_collateral` and `withdraw_collateral`, for legacy
 //! SPL Token and Token-2022 mints alike.
 //!
 //! The escrow of one mint for one margin account is a token account at the
@@ -11,7 +11,7 @@
 //! `InitializeAccount3` = 18, `GetAccountDataSize` = 21): the instruction
 //! layouts are the same in both programs and no token crate is linked for them.
 //!
-//! Atomic unwind (P15): `begin_unwind(amount)` and `end_unwind()`, so that an
+//! Atomic unwind: `begin_unwind(amount)` and `end_unwind()`, so that an
 //! owner with a debt and no USDC can sell escrowed shares and repay with the
 //! proceeds in one transaction. `begin_unwind` is `withdraw_collateral`
 //! (same accounts, same guards, same code) without the health check, with
@@ -475,7 +475,7 @@ fn require_initial<'info>(
     Ok(())
 }
 
-/// Collateral leaves the escrow under the initial check (spec 4.3, rules of
+/// Collateral leaves the escrow under the initial check (health rules of
 /// 2 Dec): with debt owed, the asset must be outside any corporate-action
 /// window and `C_init + E ≥ D` must hold **after** the withdrawal. With no
 /// debt it always succeeds. Never paused; works after revocation and

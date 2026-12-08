@@ -1,11 +1,11 @@
-//! The exit clock of spec 4.5: unix time to New York local time, to the
+//! The exit clock: unix time to New York local time, to the
 //! session in which the collateral token can be sold, to the next boundary.
 //!
 //! Pure functions with no account access and no floating point. The only
 //! input besides the timestamp is a [`CalendarView`] (the `Calendar`
 //! account's dates), so the same code runs on chain and in host tests.
 //!
-//! Sessions (spec 4.5, ET):
+//! Sessions (ET):
 //!
 //! | Session    | When |
 //! |------------|------|
@@ -55,7 +55,7 @@ const EDT_OFFSET: i64 = -4 * HOUR;
 /// needs more than this is refused rather than searched forever.
 const MAX_LOOKAHEAD_DAYS: i64 = 14;
 
-/// Exit session of spec 4.5.
+/// Exit session of the exit clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Session {
     Open,

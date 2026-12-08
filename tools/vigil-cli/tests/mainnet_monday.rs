@@ -1,4 +1,4 @@
-//! Monday 7 Dec 2026 (spec 8.15, "left for Monday's open"), rehearsed on a
+//! Monday 7 Dec 2026 (what the launch left for Monday's open), rehearsed on a
 //! snapshot of the live launch taken on Sunday 6 Dec at 20:16 UTC
 //! (`tests/fixtures/mainnet-state/20261206T201655Z`, session `WEEKEND`):
 //! the release of the weekend hedge, a liquidation of the owner's account by

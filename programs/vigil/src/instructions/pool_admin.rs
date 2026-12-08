@@ -1,5 +1,5 @@
-//! Guarded launch (P14): pool switches and the owner allowlist. Admin only.
-//! Since the lender pool (P01), `SetPoolSwitches` is also the account context
+//! Guarded launch: pool switches and the owner allowlist. Admin only.
+//! Since the lender pool, `SetPoolSwitches` is also the account context
 //! of `propose_admin` and `set_lending_params`.
 //!
 //! While `pool.guarded` is set, `open_margin_account` and `deposit_collateral`

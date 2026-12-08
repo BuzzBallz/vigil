@@ -1,4 +1,4 @@
-//! Lender pool (P01): `lend` and `redeem` (one shared account context),
+//! Lender pool: `lend` and `redeem` (one shared account context),
 //! `accrue` and `accept_admin` (another). The rules are in `crate::lending`;
 //! these handlers move the tokens and keep the accounts.
 //!

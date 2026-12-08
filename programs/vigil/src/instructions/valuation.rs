@@ -1,4 +1,4 @@
-//! Valuation instructions (P05, P06): `refresh_asset` (anyone: records a
+//! Valuation instructions: `refresh_asset` (anyone: records a
 //! multiplier change and opens the `CORPORATE_ACTION` window) and
 //! `view_collateral` (read-only: values every position of a margin account
 //! and returns the result with `set_return_data`; emits nothing).

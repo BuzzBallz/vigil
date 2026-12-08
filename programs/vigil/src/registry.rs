@@ -5,7 +5,7 @@
 //! on the data they are about to write, and valuation (`crate::valuation`)
 //! calls [`credit_for_rows`] / [`hedged_weight_for_rows`] on data it has read.
 //!
-//! ## Bracketed size tiers (spec 4.4, decision of 2 Dec)
+//! ## Bracketed size tiers (decision of 2 Dec)
 //!
 //! Each slice of a position's unhedged value takes the weight of its own
 //! tier, as in a tax schedule: `[0, t0)` at tier 0, `[t0, t1)` at tier 1,
@@ -21,7 +21,7 @@
 //! The applicable rows form a [`RowSet`]. [`exit_clock_rows`] fills it from
 //! the exit clock alone: the current session's row, the next session's row
 //! inside the `PRE` window, and `EVENT` while an event window is open.
-//! `valuation::combine_clocks` adds Phoenix's price regime (spec 4.5).
+//! `valuation::combine_clocks` adds Phoenix's price regime.
 
 use crate::constants::{BPS, MAX_CALENDAR_CLOSURES, MAX_CALENDAR_EARLY_CLOSES, MAX_EVENT_WINDOWS};
 use crate::error::VigilError;

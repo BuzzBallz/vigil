@@ -1,5 +1,5 @@
-//! `migrate_margin_account`: bring a version 1 `MarginAccount` (the G0
-//! layout, `MARGIN_ACCOUNT_V1_LEN` bytes), a version 2 one (collateral
+//! `migrate_margin_account`: bring a version 1 `MarginAccount` (the first
+//! layout, `docs/g0-local.md`, `MARGIN_ACCOUNT_V1_LEN` bytes), a version 2 one (collateral
 //! side, `MARGIN_ACCOUNT_V2_LEN` bytes), a version 3 one (lender pool,
 //! `MARGIN_ACCOUNT_V3_LEN` bytes) or a version 4 one (hedging slice,
 //! `MARGIN_ACCOUNT_V4_LEN` bytes) to the current layout (version 5, recovery
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn the_v1_length_is_the_g0_layout_and_v1_v2_are_recognised() {
-        // The fields up to `trade_phusd_bump`, as the G0 program wrote them.
+        // The fields up to `trade_phusd_bump`, as the first program wrote them.
         #[derive(AnchorSerialize)]
         struct V1 {
             pool: Pubkey,

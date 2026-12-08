@@ -263,7 +263,7 @@ fn committed_idl_matches_the_program() {
             client::view_collateral(&world, &user, &[mint]),
             2,
         ),
-        // Lender pool (P01).
+        // Lender pool.
         (
             "lend",
             vigil::instruction::Lend::DISCRIMINATOR,
@@ -300,7 +300,7 @@ fn committed_idl_matches_the_program() {
             client::set_lending_params(&world, &admin, vigil::LendingParams::launch()),
             0,
         ),
-        // Health and borrowing (P07, P08). Remaining: one (asset, mint) pair
+        // Health and borrowing. Remaining: one (asset, mint) pair
         // per position, then the GTI and ATB lists.
         (
             "borrow",
@@ -326,7 +326,7 @@ fn committed_idl_matches_the_program() {
             client::view_health(&world, &user, &[mint], Some(3)),
             4,
         ),
-        // Hedging (P10, P12). Remaining as `borrow`.
+        // Hedging. Remaining as `borrow`.
         (
             "rebalance_hedge",
             vigil::instruction::RebalanceHedge::DISCRIMINATOR,
@@ -351,7 +351,7 @@ fn committed_idl_matches_the_program() {
             client::set_hedge_floor(&world, &user, &mint, 1),
             0,
         ),
-        // Recovery (P09, P11), replacing `revoke_delegate`. Remaining as
+        // Recovery, replacing `revoke_delegate`. Remaining as
         // `borrow`; `sweep` with its two optional market accounts given.
         (
             "sweep",

@@ -24,7 +24,8 @@ phoenix-cpi = { path = "crates/phoenix-cpi" }
 solana-instruction = { version = "3", default-features = false, features = ["std"] }
 solana-pubkey = { version = "3", default-features = false, features = ["curve25519"] }
 
-# Host-only: the Phoenix SDK, pinned to the commit wave 2 ran against
+# Host-only: the Phoenix SDK, pinned to the commit our read-only
+# measurements of 1 Dec 2026 ran against
 # (rise-public 930d600, Rust v0.14.0). Never a dependency of on-chain code.
 phoenix-rise-accounts = { git = "https://github.com/Ellipsis-Labs/rise-public", rev = "930d600" }
 phoenix-rise-ix = { git = "https://github.com/Ellipsis-Labs/rise-public", rev = "930d600" }

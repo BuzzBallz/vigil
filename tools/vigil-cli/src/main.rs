@@ -53,7 +53,7 @@ enum Command {
         owner: String,
         #[arg(long, default_value = "TSLAx")]
         token: String,
-        /// Rent rate in lamports per byte (mainnet answered 5080 on 2026-12-02; the spec's formula uses 6960).
+        /// Rent rate in lamports per byte (mainnet answered 5080 on 2026-12-02; our first formula used 6960).
         #[arg(long, default_value_t = MAINNET_RENT_LAMPORTS_PER_BYTE_2026_12_02)]
         rent_per_byte: u64,
     },

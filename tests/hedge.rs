@@ -1,4 +1,4 @@
-//! `rebalance_hedge` and `set_hedge_floor` (P10, P12) on LiteSVM against the
+//! `rebalance_hedge` and `set_hedge_floor` on LiteSVM against the
 //! mainnet Phoenix binaries, on the fixture exchange of `vigil_tests::desk`:
 //! 100 TSLAx (Token-2022, multiplier 1.0) listed on the fixture's SOL perp
 //! at $150 (150,000 ticks of 10 quote lots, 2 base-lot decimals: a lot is

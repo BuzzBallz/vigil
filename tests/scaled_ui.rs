@@ -1,7 +1,7 @@
 //! The effective ScaledUiAmount multiplier read from real mainnet mint bytes
 //! (`tests/fixtures/mints`, fetched read-only at slots 476,500,173 to
 //! 476,500,192 on 2026-12-02 around 08:25 UTC), against the values of
-//! `research/wave2/collateral-tokens.md` §1 (read at slot 476,303,396,
+//! our earlier read-only mainnet read of the collateral tokens (slot 476,303,396,
 //! 2026-12-01 20:40 UTC).
 //!
 //! The fixed-point value is `floor(m * 10^12)` of the f64 stored on chain;

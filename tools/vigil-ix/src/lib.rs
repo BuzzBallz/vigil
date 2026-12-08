@@ -341,7 +341,7 @@ pub fn compute_unit_limit(units: u32) -> Instruction {
 }
 
 // ---------------------------------------------------------------------------
-// G0 instructions.
+// The first instructions (`tests/g0_local.rs`).
 // ---------------------------------------------------------------------------
 
 pub fn init_pool(net: &Network, admin: &Pubkey) -> Instruction {
@@ -1012,7 +1012,7 @@ pub fn withdraw_collateral_with_health(
 }
 
 // ---------------------------------------------------------------------------
-// Atomic unwind (P15): sell escrowed shares and repay in one transaction.
+// Atomic unwind: sell escrowed shares and repay in one transaction.
 // ---------------------------------------------------------------------------
 
 /// The instructions sysvar: remaining account 0 of `begin_unwind`.

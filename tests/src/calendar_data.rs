@@ -56,7 +56,7 @@ pub fn nyse_calendar() -> CalendarArgs {
 
     let (spec_closures, spec_early) = (days(&spec, "full_closures"), days(&spec, "early_closes"));
     let (py_closures, py_early) = (days(&python, "closures"), days(&python, "early_closes"));
-    // The two sources agree on the spec's window.
+    // The two sources agree on the window of `spec` (the fixture calendar).
     let window = |list: &[u32]| -> Vec<u32> {
         list.iter()
             .copied()

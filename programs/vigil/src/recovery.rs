@@ -1,6 +1,6 @@
-//! Recovery (P09, P11): the pure rules of `sweep`, `restore_delegate` and
-//! `liquidate` (spec 4.4, "How the three defences are built", points 6 and
-//! 7; spec 8.6, "For the last slice"). No account access, no floating point;
+//! Recovery: the pure rules of `sweep`, `restore_delegate` and
+//! `liquidate` (the last two of the three defences; see `docs/recovery.md`).
+//! No account access, no floating point;
 //! the instructions (`instructions::recovery`) read the accounts, call these
 //! functions and move the money.
 //!
