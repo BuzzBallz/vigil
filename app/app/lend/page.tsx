@@ -5,16 +5,16 @@ import { DemoLend } from "../../components/demo/demo-lend.tsx";
 import { LendDesk } from "../../components/lend/lend-desk.tsx";
 import { fetchPool } from "../../lib/chain.ts";
 import { loadClock } from "../../lib/clock.ts";
-import { DEMO } from "../../lib/demo.ts";
 import { shortAddress } from "../../lib/format.ts";
 import { poolFigures } from "../../lib/lend-desk.ts";
+import { currentView } from "../../lib/view-server.ts";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Lend" };
 
 export default async function Lend(): Promise<ReactNode> {
   const { account: pool, address } = await fetchPool();
-  const clock = DEMO ? await loadClock() : null;
+  const clock = (await currentView()) === "demo" ? await loadClock() : null;
   const firstMint = clock?.status === "ok" ? clock.assets[0]?.mint : undefined;
   const before = (
     <section>

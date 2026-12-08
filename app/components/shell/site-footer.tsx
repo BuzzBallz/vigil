@@ -5,17 +5,19 @@ import type { Calendar } from "@vigil/client";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { DEMO } from "../../lib/demo.ts";
 import { formatNewYork } from "../../lib/format.ts";
+import type { View } from "../../lib/view.ts";
 import { useNow } from "../use-now.ts";
 
 /** The legal line on every page; on the app pages also the session, New York time and cluster. */
 export function SiteFooter({
   calendar,
   serverNow,
+  view,
 }: {
   readonly calendar: Calendar | null;
   readonly serverNow: number;
+  readonly view: View;
 }): ReactNode {
   const now = useNow(serverNow);
   const path = usePathname();
@@ -27,7 +29,8 @@ export function SiteFooter({
           {path !== "/" && (
             <span className="status figures">
               <span className="dot" data-session={session ?? "NONE"} aria-hidden="true" />
-              {session ?? "No session"} · {formatNewYork(now)} · {DEMO ? "Demo data" : "Mainnet"}
+              {session ?? "No session"} · {formatNewYork(now)} ·{" "}
+              {view === "demo" ? "Demo data" : "Mainnet"}
               {" · "}
             </span>
           )}

@@ -12,6 +12,15 @@ import type { Figure } from "../clock/figures.tsx";
 
 const EXAMPLE: Readonly<Record<string, string>> = { AAPLx: "5000", SPYx: "3000", TSLAx: "2000" };
 
+/** The example's dollars by mint, for the tokens of it that are listed. */
+const exampleInputs = (assets: readonly ClockAsset[]): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    assets.flatMap((asset) => {
+      const value = EXAMPLE[asset.token];
+      return value === undefined ? [] : [[asset.mint, value]];
+    }),
+  );
+
 /** Prices a typed portfolio under the weight tables. Nothing is read or signed. */
 export function Simulator({
   assets,
@@ -21,7 +30,10 @@ export function Simulator({
   /** The session of the coming night; null when the calendar does not cover it. */
   readonly night: Session | null;
 }): ReactNode {
-  const [inputs, setInputs] = useState<Readonly<Record<string, string>>>({});
+  // The page opens on the example, so the four figures say something before anything is typed.
+  const [inputs, setInputs] = useState<Readonly<Record<string, string>>>(() =>
+    exampleInputs(assets),
+  );
   const holdings = assets.flatMap((asset) => {
     const value = parseUsdc(inputs[asset.mint] ?? "");
     return value === null || value === 0n ? [] : [{ asset, value }];
@@ -48,21 +60,14 @@ export function Simulator({
     <>
       <p className="chip">Simulation, not an account</p>
       <p>
-        Type what you hold, in dollars. The four figures are what you could borrow against it,
-        unhedged and before any debt.
+        Type what you hold, in dollars; an example portfolio is loaded to start. The four figures
+        are what you could borrow against it, unhedged and before any debt.
       </p>
       <p className="row">
         <button
           type="button"
           onClick={() => {
-            setInputs(
-              Object.fromEntries(
-                assets.flatMap((asset) => {
-                  const value = EXAMPLE[asset.token];
-                  return value === undefined ? [] : [[asset.mint, value]];
-                }),
-              ),
-            );
+            setInputs(exampleInputs(assets));
           }}
         >
           Load the example portfolio

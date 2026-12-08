@@ -3450,3 +3450,17 @@ tr[data-state="failed"] .desk-why {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* The Demo / Mainnet switch of the header: the same control as the page switches, at the header's size. */
+.view-switch {
+  padding: 2px;
+  border-width: 1px;
+  border-color: var(--line);
+}
+
+.view-switch button {
+  padding: 2px var(--s2);
+  background: transparent;
+  color: var(--fg);
+  font-size: 0.8125rem;
+}

@@ -10,11 +10,11 @@ import { DemoLookup } from "../../components/demo/demo-lookup.tsx";
 import { Simulator } from "../../components/judge/simulator.tsx";
 import { fetchAccountClock, fetchPool } from "../../lib/chain.ts";
 import { loadClock } from "../../lib/clock.ts";
-import { DEMO } from "../../lib/demo.ts";
 import { formatNewYork, formatUsd, shortAddress } from "../../lib/format.ts";
 import { LAUNCH_OWNER } from "../../lib/launch.ts";
 import { readMainnetTransactions } from "../../lib/mainnet-receipts.ts";
 import { tokenOf } from "../../lib/tokens.ts";
+import { currentView } from "../../lib/view-server.ts";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Judge mode" };
@@ -97,6 +97,7 @@ async function Transactions(): Promise<ReactNode> {
           <thead>
             <tr>
               <th>Step</th>
+              <th>Amount</th>
               <th>Transaction</th>
               <th>Receipt</th>
             </tr>
@@ -105,6 +106,7 @@ async function Transactions(): Promise<ReactNode> {
             {transactions.map((entry) => (
               <tr key={entry.signature}>
                 <th scope="row">{entry.label}</th>
+                <td className="figures">{entry.amount ?? ""}</td>
                 <td>
                   <a href={`https://solscan.io/tx/${entry.signature}`}>
                     {shortAddress(entry.signature)}
@@ -132,9 +134,10 @@ export default async function Judge({
   const raw = (await searchParams)["owner"];
   const text = typeof raw === "string" ? raw.trim() : "";
   const owner = parseOwner(text === "" ? LAUNCH_OWNER : text);
-  const [{ account: pool, address: poolAddress }, clock] = await Promise.all([
+  const [{ account: pool, address: poolAddress }, clock, view] = await Promise.all([
     fetchPool(),
     loadClock(),
+    currentView(),
   ]);
   const night =
     clock.status === "ok" ? nightSession(clock.calendar, Math.floor(Date.now() / 1000)) : null;
@@ -143,6 +146,8 @@ export default async function Judge({
     <>
       <h1>Judge mode</h1>
       <p>No wallet needed. This page reads the chain and simulates: nothing here signs.</p>
+
+      {pool !== null && <Transactions />}
 
       <section>
         <h2>Live pool</h2>
@@ -167,6 +172,13 @@ export default async function Judge({
             <dd>{pool.borrowingPaused ? "paused" : "open"}</dd>
           </dl>
         )}
+        {pool !== null && pool.ledger.totalShares === 0n && (
+          <p className="muted">
+            The pool is empty: the guarded launch was exited on 7 December 2026, and everything was
+            repaid and withdrawn. What it moved is in the table of transactions below, each with its
+            amount and its receipt.
+          </p>
+        )}
       </section>
 
       {pool !== null && (
@@ -185,21 +197,20 @@ export default async function Judge({
           {owner === null && <p className="error">Not a Solana address.</p>}
           {text === "" && (
             <p className="muted">
-              Shown by default: the account of the guarded launch, {shortAddress(LAUNCH_OWNER)}.
+              Shown by default: the account of the guarded launch, {shortAddress(LAUNCH_OWNER)}. It
+              holds nothing since the exit of 7 December; the transactions below show what it held.
             </p>
           )}
           {owner !== null && <Account owner={owner} night={night} />}
         </section>
       )}
 
-      {DEMO && pool === null && clock.status === "ok" && (
+      {view === "demo" && pool === null && clock.status === "ok" && (
         <section>
           <h2>Look up an account</h2>
           <DemoLookup source={clock} serverNow={Math.floor(Date.now() / 1000)} night={night} />
         </section>
       )}
-
-      {pool !== null && <Transactions />}
 
       <section>
         <h2>Portfolio simulator</h2>

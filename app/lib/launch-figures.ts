@@ -10,7 +10,22 @@ export interface LaunchFigures {
   readonly lent: string;
   readonly borrowed: string;
   readonly escrowed: readonly { readonly token: string; readonly amount: string }[];
+  /** The launch's first lend, deposit and borrow, as their receipts record them. */
+  readonly recorded: RecordedLaunch;
   readonly transactions: readonly MainnetTransaction[];
+}
+
+export interface RecordedLaunch {
+  readonly lent: string | null;
+  readonly posted: string | null;
+  readonly borrowed: string | null;
+}
+
+/** The pool is empty since the exit, so the page also says what the launch moved. Null: no such receipt. */
+export function recordedLaunch(transactions: readonly MainnetTransaction[]): RecordedLaunch {
+  const first = (label: string): string | null =>
+    transactions.find((entry) => entry.label === label)?.amount ?? null;
+  return { lent: first("lend"), posted: first("deposit"), borrowed: first("borrow") };
 }
 
 const WAD = 10n ** 18n;
@@ -40,6 +55,7 @@ export async function loadLaunch(): Promise<LaunchFigures | null> {
               },
             ];
       }),
+      recorded: recordedLaunch(transactions),
       transactions,
     };
   } catch {

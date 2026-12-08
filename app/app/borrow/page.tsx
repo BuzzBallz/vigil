@@ -4,10 +4,10 @@ import type { ReactNode } from "react";
 import { DemoDesk } from "../../components/desk/demo-desk.tsx";
 import { RealDesk } from "../../components/desk/real-desk.tsx";
 import { loadClock } from "../../lib/clock.ts";
-import { DEMO } from "../../lib/demo.ts";
 import { fetchListing } from "../../lib/desk.ts";
 import type { DeskListing } from "../../lib/desk.ts";
 import { riskParams } from "../../lib/risk-params.ts";
+import { currentView } from "../../lib/view-server.ts";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Borrow" };
@@ -27,9 +27,9 @@ async function loadListing(): Promise<DeskListing | null> {
 }
 
 export default async function Borrow(): Promise<ReactNode> {
-  const [clock, listing] = await Promise.all([loadClock(), loadListing()]);
+  const [clock, listing, view] = await Promise.all([loadClock(), loadListing(), currentView()]);
   const serverNow = Math.floor(Date.now() / 1000);
-  if (DEMO && clock.status === "ok") {
+  if (view === "demo" && clock.status === "ok") {
     return <DemoDesk source={clock} listing={listing} serverNow={serverNow} />;
   }
   return (

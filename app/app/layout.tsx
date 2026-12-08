@@ -8,6 +8,7 @@ import { SiteFooter } from "../components/shell/site-footer.tsx";
 import { SiteHeader } from "../components/shell/site-header.tsx";
 import { WalletProvider } from "../components/wallet.tsx";
 import { loadClock, themeAt } from "../lib/clock.ts";
+import { VIEW_COOKIE, viewOf } from "../lib/view.ts";
 import "./globals.css";
 
 const jost = Jost({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-jost" });
@@ -50,7 +51,9 @@ export default async function RootLayout({
 }): Promise<ReactNode> {
   const clock = await loadClock();
   const serverNow = Math.floor(Date.now() / 1000);
-  const saved = (await cookies()).get("vigil-theme")?.value;
+  const jar = await cookies();
+  const saved = jar.get("vigil-theme")?.value;
+  const view = viewOf(jar.get(VIEW_COOKIE)?.value);
   const choice = saved === "light" || saved === "dark" ? saved : "auto";
   const theme = choice === "auto" ? themeAt(clock, serverNow) : choice;
   return (
@@ -63,11 +66,12 @@ export default async function RootLayout({
       <body>
         <WalletProvider>
           <DemoProvider>
-            <SiteHeader choice={choice} />
+            <SiteHeader choice={choice} view={view} />
             <main>{children}</main>
             <SiteFooter
               calendar={clock.status === "ok" ? clock.calendar : null}
               serverNow={serverNow}
+              view={view}
             />
           </DemoProvider>
         </WalletProvider>

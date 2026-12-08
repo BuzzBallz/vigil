@@ -52,7 +52,9 @@ export default async function Landing(): Promise<ReactNode> {
           <p className="lead">{SENTENCE}</p>
           <OpenApp />
           <p>
-            <Link href="/judge">See it without a wallet</Link>
+            <Link href="/borrow">Try the terminal on a demo account</Link>
+            {" · "}
+            <Link href="/judge">Read the launch without a wallet</Link>
           </p>
         </div>
         <div className="land-dial">

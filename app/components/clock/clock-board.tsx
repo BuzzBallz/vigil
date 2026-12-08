@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import { fetchAccountClock } from "../../lib/chain.ts";
 import { themeFor } from "../../lib/clock.ts";
 import type { ClockSource } from "../../lib/clock.ts";
-import { DEMO, demoAccount, startingBook } from "../../lib/demo.ts";
+import { demoAccount, startingBook } from "../../lib/demo.ts";
 import { formatCountdown, formatNewYork, formatUsd } from "../../lib/format.ts";
 import { Mascot } from "../mascot/mascot.tsx";
 import { mascotState } from "../mascot/state.ts";
@@ -50,10 +50,13 @@ export function ClockBoard({
   source,
   serverNow,
   launch,
+  demoView,
 }: {
   readonly source: Ready;
   readonly serverNow: number;
   readonly launch: LaunchFigures | null;
+  /** The visitor is in the demo view: the fictional account stands in until a wallet's own is read. */
+  readonly demoView: boolean;
 }): ReactNode {
   const now = useNow(serverNow);
   const [book] = useDemoBook(startingBook(source.assets[0]?.mint ?? ""));
@@ -95,7 +98,7 @@ export function ClockBoard({
   }
 
   const asset = source.assets.find((candidate) => candidate.mint === mint);
-  const demo = DEMO && showDemo && real === null;
+  const demo = demoView && showDemo && real === null;
   const account = demo ? demoAccount(book, source.assets, state) : real;
   const watched: Watched =
     account === null && read.status !== "done"
@@ -242,7 +245,7 @@ export function ClockBoard({
 
       <section className="t-panel t-ticket" aria-label="Order ticket">
         <h2 className="t-title">Order ticket</h2>
-        {DEMO && real === null && (
+        {demoView && real === null && (
           <div className="switch" role="group" aria-label="What the limits show">
             {[false, true].map((value) => (
               <button

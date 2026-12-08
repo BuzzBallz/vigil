@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { mainnetTransaction, readMainnetTransactions } from "../lib/mainnet-receipts.ts";
+import { recordedLaunch } from "../lib/launch-figures.ts";
+import {
+  amountOf,
+  exactAmount,
+  mainnetTransaction,
+  readMainnetTransactions,
+} from "../lib/mainnet-receipts.ts";
 
 void describe("mainnet receipts", () => {
   void it("keeps confirmed transactions only", () => {
@@ -55,5 +61,34 @@ void describe("mainnet receipts", () => {
     const labels = found.map((entry) => entry.label);
     assert.ok(labels.includes("borrow"));
     assert.ok(labels.indexOf("rebalance hedge") > labels.indexOf("borrow"));
+  });
+
+  void it("reads what a step moved from its arguments, to the last digit", () => {
+    assert.equal(exactAmount(12_000_000n, 6), "12");
+    assert.equal(exactAmount(1_739_753n, 6), "1.739753");
+    assert.equal(exactAmount(2_619_886n, 8), "0.02619886");
+    assert.equal(exactAmount(1_234_500_000n, 6), "1,234.5");
+    assert.equal(amountOf({ amountAtoms: "4000000" }), "4 USDC");
+    assert.equal(amountOf({ amountRaw: "2619886", token: "TSLAx" }), "0.02619886 TSLAx");
+  });
+
+  void it("gives no amount when the arguments name none, or name a token it does not know", () => {
+    assert.equal(amountOf(undefined), null);
+    assert.equal(amountOf({}), null);
+    assert.equal(amountOf({ shares: "12000000000" }), null);
+    assert.equal(amountOf({ amountAtoms: "1e6" }), null);
+    assert.equal(amountOf({ amountAtoms: 4_000_000 }), null);
+    assert.equal(amountOf({ amountRaw: "5", token: "NOPE" }), null);
+    assert.equal(amountOf({ amountRaw: "5" }), null);
+  });
+
+  void it("records the launch's first lend, deposit and borrow from the receipts", async () => {
+    const recorded = recordedLaunch(await readMainnetTransactions());
+    assert.deepEqual(recorded, {
+      lent: "12 USDC",
+      posted: "0.02619886 TSLAx",
+      borrowed: "4 USDC",
+    });
+    assert.deepEqual(recordedLaunch([]), { lent: null, posted: null, borrowed: null });
   });
 });

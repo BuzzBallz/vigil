@@ -1,7 +1,7 @@
 /**
- * The online demo's fictional books, since the pool is empty after the launch. Off unless the deployment sets
- * NEXT_PUBLIC_DEMO_DATA=1; whatever shows them says on screen that they are fictional. Nothing
- * here builds, signs or sends a transaction. Credit uses the real weights.
+ * The demo's fictional books, since the pool is empty after the launch. A page shows them in the demo view
+ * (`view.ts`); whatever shows them says on screen that they are fictional. Nothing here builds, signs or
+ * sends a transaction. Credit uses the real weights.
  */
 
 import { creditForRows } from "@vigil/client";
@@ -14,8 +14,6 @@ import { formatUsd, formatUsdExact } from "./format.ts";
 import { initialMarginOf, marketMaxLeverage } from "./leverage.ts";
 import type { LeverageTier } from "./leverage.ts";
 import { formatLots } from "./phoenix-trader.ts";
-
-export const DEMO = process.env["NEXT_PUBLIC_DEMO_DATA"] === "1";
 
 const USD = 1_000_000n;
 export const DEMO_CAP = 250_000n * USD;
