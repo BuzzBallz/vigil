@@ -192,8 +192,8 @@ export function ClockBoard({
       <section className="t-panel t-watch" aria-label="Watch">
         <p className="product">
           Borrow USDC against tokenized stocks. Your limit follows the market&apos;s clock. When a
-          lower limit would leave the loan short, the program hedges your collateral instead of selling
-          it.
+          lower limit would leave the loan short, the program hedges your collateral instead of
+          selling it.
         </p>
         <header className="t-head">
           <h1>{state.pre ? `${SESSION_COPY[state.nextSession].name} ahead` : copy.title}</h1>
