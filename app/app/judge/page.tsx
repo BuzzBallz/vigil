@@ -148,8 +148,8 @@ export default async function Judge({
         <h2>Live pool</h2>
         {pool === null ? (
           <p className="error">
-            No pool at {shortAddress(poolAddress)}: the program is not deployed on mainnet yet, so
-            there is no live state to show. The simulator below runs on Vigil&apos;s calibration.
+            No pool could be read at {shortAddress(poolAddress)}: the chain read failed, so there is
+            no live state to show. The simulator below runs on Vigil&apos;s calibration.
           </p>
         ) : (
           <dl>

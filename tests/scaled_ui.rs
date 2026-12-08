@@ -13,7 +13,7 @@ use vigil::sessions::{days_from_civil, SECONDS_PER_DAY};
 use vigil::token_ext::{effective_multiplier, parse_mint, ScaledUiAmount};
 use vigil_tests::mints::{load_mint, TOKEN_2022_PROGRAM_ID};
 
-/// When `collateral-tokens.md` read the mints: 2026-12-01 20:40 UTC.
+/// When the mints were first read on mainnet: 2026-12-01 20:40 UTC.
 fn md_read_time() -> i64 {
     days_from_civil(2026, 12, 1) * SECONDS_PER_DAY + 20 * 3_600 + 40 * 60
 }
@@ -29,7 +29,7 @@ struct Expected {
     token_2022: bool,
     /// (multiplier bits, new multiplier timestamp, new multiplier bits), or None.
     scaled: Option<(u64, i64, u64)>,
-    /// Effective multiplier as `collateral-tokens.md` gives it, when it is still recoverable.
+    /// Effective multiplier as read on mainnet on 2026-12-01, when it is still recoverable.
     md_effective: Option<f64>,
     /// `floor(m * 10^12)` at the md's read time and at the fetch time.
     fixed_at_md: u64,

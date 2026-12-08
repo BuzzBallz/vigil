@@ -1,5 +1,5 @@
 /**
- * The online demo's fictional books, since no pool is deployed. Off unless the deployment sets
+ * The online demo's fictional books, since the pool is empty after the launch. Off unless the deployment sets
  * NEXT_PUBLIC_DEMO_DATA=1; whatever shows them says on screen that they are fictional. Nothing
  * here builds, signs or sends a transaction. Credit uses the real weights.
  */

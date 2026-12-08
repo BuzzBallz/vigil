@@ -2,8 +2,8 @@
 
 Receipt of 2026-12-03. Everything here ran on the host, offline: unit tests against a fake chain
 fed with the LiteSVM fixture's account bytes (`docs/contracts/fixtures/litesvm-flow.json`).
-**The Vigil program is not deployed on any cluster. The bot has not run against any RPC endpoint,
-has signed nothing and sent nothing.** Labels: [E] executed here, [R] read on a primary source,
+On 3 Dec 2026, when this page was written, the Vigil program was not deployed on any cluster. The
+bot had not run against any RPC endpoint, had signed nothing and sent nothing. Labels: [E] executed here, [R] read on a primary source,
 [I] inferred, [A] assumption, [D] decision.
 
 **Since then [E].** The program was deployed on mainnet on 4 Dec 2026 (`deploy-4fAngP3K…`). On

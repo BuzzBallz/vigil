@@ -12,7 +12,7 @@
 # Python package (ruff)
 /risk/
 
-# Documents and shell scripts written outside the TypeScript lane
+# Documents and shell scripts written outside the TypeScript packages
 /docs/
 /scripts/*.sh
 

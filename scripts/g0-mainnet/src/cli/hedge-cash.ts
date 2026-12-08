@@ -25,8 +25,9 @@ first to the debt (capped at what is owed), the rest to the owner's USDC
 account. Refused unless the hedge account is flat (no position, no resting
 order) and holds cash; it says what is still open.
 
-THE VIGIL PROGRAM IS NOT DEPLOYED YET (3 Dec 2026): until it is, this command
-stops at the deployment check.
+The Vigil program is deployed on mainnet since 4 Dec 2026 (docs/launch-facts.md).
+This command first checks that the program account exists on the cluster read
+and stops there if it does not.
 
 Without --send (default) this is a DRY RUN: the chain is read, the
 transaction is built and simulated twice, and the split read from the

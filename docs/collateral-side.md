@@ -108,7 +108,7 @@ Escrow accounts: 175 bytes and 2,108,880 lamports for the xStocks (Token-2022: a
 476,500,192, 2026-12-02 08:24 UTC. All seven escrow on LiteSVM (deposit then partial withdrawal)
 [E, `every_t22_fixture_and_the_legacy_one_can_be_escrowed`].
 
-| Mint | Program | Decimals | Effective at the md's read (12-01 20:40 UTC) | At the fetch (12-02 08:25 UTC) | `collateral-tokens.md` |
+| Mint | Program | Decimals | Effective at the first read (12-01 20:40 UTC) | At the fetch (12-02 08:25 UTC) | As read on mainnet on 2026-12-01 |
 |---|---|---|---|---|---|
 | SPYx | Token-2022 | 8 | 1.007474126658 | same | 1.0074741 ✓ |
 | QQQx | Token-2022 | 8 | 1.003456075896 | same | 1.0034561 ✓ |

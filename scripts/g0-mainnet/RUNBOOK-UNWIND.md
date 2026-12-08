@@ -4,7 +4,7 @@ This runbook is for the person who signs. Follow it in order. Labels: **[E]** ex
 tooling was written (2026-12-03), **[R]** read on a primary source, **[I]** inferred, **[A]**
 assumption, **[D]** decision.
 
-**The Vigil program is not deployed.** Nothing in this runbook can run end to end today. `unwind`,
+**On 3 Dec 2026, when this runbook was written, the Vigil program was not deployed.** Nothing in it could run end to end then. `unwind`,
 `lut` (create or extend) and `hedge-cash` check the program account first and stop with
 `ProgramNotDeployedError: the Vigil program BG3x… is not deployed on this cluster` (run read-only
 against mainnet on 3 Dec 2026, exit code 1 for both [E]). Everything after that check has run only

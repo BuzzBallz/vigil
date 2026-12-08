@@ -444,7 +444,8 @@ the body of Phoenix's answer: that body is the result of the check. Keep the who
 - Nothing was spent if the transaction never reached the chain. `status` shows the account `ABSENT`,
   and the wallet balance is unchanged.
 - Do not retry in a loop, and do not edit the tool to make it pass.
-- What to do next is a design decision, not something this runbook settles [D pending]: record the
+- What to do next is a design decision, not something this runbook settles [D pending; the registration of a program-derived
+  trader account did succeed on mainnet on 2 Dec, see `docs/launch-facts.md`]: record the
   refusal, and either ask Phoenix for an onboarding path for program-owned
   authorities, or fall back to the design that does not need this API for the second account.
 
@@ -543,7 +544,8 @@ Save that JSON by hand under `docs/receipts/` with the name the tool would have 
 
 ## 11. What this step did not do
 
-- The Vigil program is **not deployed**. Only its id is used.
+- On 3 Dec 2026, when this was written, the Vigil program was **not deployed**. Only its id was used. It was
+  deployed on 4 Dec 2026; see `docs/launch-facts.md`.
 - No pool exists, no margin account is opened, `link_phoenix` has not been called. The two trader
   accounts are not linked to anything yet.
 - No USDC moved. The accounts hold their rent and no collateral. No order was placed.

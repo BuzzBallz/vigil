@@ -9,7 +9,7 @@ import nbformat as nbf
 CELLS: list[tuple[str, str]] = [
 ("md", """# 01 Gap risk by session
 
-Data foundation of the Vigil risk model (spec section 5). No model here: this notebook builds the empirical
+Data foundation of the Vigil risk model. No model here: this notebook builds the empirical
 distributions the weights will be calibrated on.
 
 * **Universe**: the underlyings of Phoenix's 52 equity and ETF perps (read on 1 Dec 2026) plus TLT, GLD, SGOV, BIL.

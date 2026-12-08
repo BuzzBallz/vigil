@@ -5,9 +5,9 @@
  * `--send` signs and sends them one after the other, reads the table back and
  * writes a receipt.
  *
- * THE PROGRAM IS NOT DEPLOYED (3 Dec 2026): the table needs the pool, the
- * margin account and the assets to exist, so today the command stops at the
- * deployment check.
+ * The program is deployed on mainnet since 4 Dec 2026 (docs/launch-facts.md). The table needs the pool, the
+ * margin account and the assets to exist, so the command stops at the deployment check if the program
+ * account is absent on the cluster read.
  */
 
 import {

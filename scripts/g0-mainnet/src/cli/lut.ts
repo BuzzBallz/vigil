@@ -26,9 +26,10 @@ account of begin_unwind, repay, end_unwind and withdraw_from_hedge except the
 owner and the programs invoked at the top level. An unwind cannot fit 1,232
 bytes without it; the unwind command refuses to build without it.
 
-THE VIGIL PROGRAM IS NOT DEPLOYED YET (3 Dec 2026): the table needs the
-pool, the margin account and the assets to exist, so until then this command
-stops at the deployment check.
+The Vigil program is deployed on mainnet since 4 Dec 2026 (docs/launch-facts.md).
+The table needs the pool, the margin account and the assets to exist, so this
+command first checks that the program account exists on the cluster read and
+stops there if it does not.
 
 Without --send (default) this is a DRY RUN: the addresses and the reason for
 each are printed, with the rent at the live rate and the transactions; the

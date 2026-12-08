@@ -161,7 +161,7 @@ Toolchain: rustc 1.100.0 (0ef1bc386 2026-11-09), cargo 1.100.0, cargo-build-sbf 
 platform-tools v1.57 (its rustc reports 1.95.0-dev, ae660768a 2026-08-17), solana-cli 4.4.2 (Agave),
 LiteSVM 0.16.0, Phoenix SDK rise-public `930d600` (Rust v0.14.0) as a host-only git dependency.
 
-Downloads made by this run: platform-tools v1.57 into `~/.cache/solana` (first use of
+Downloads made for these tests: platform-tools v1.57 into `~/.cache/solana` (first use of
 `cargo build-sbf` on this machine); crates from crates.io (`anchor-spl` 1.2.2 and its dependencies were
 not yet cached); a git fetch of `rise-public` by cargo. No tool was installed.
 
@@ -283,7 +283,7 @@ bytes) was deployed on mainnet on 4 Dec (`docs/launch-facts.md`, sections 2 and 
   Phoenix behaving differently from today; nothing in LiteSVM can make them fire. `NotLinked` is
   unreachable in practice: before the link the recorded trader address is the default key, so the
   address constraint fails first (`MarginAccountMismatch`) [E].
-- **No IDL, no audit, no review** by anyone but the author of this run.
+- **No IDL, no audit, no review** by anyone but its author.
 
 ## Open questions for the design
 
@@ -295,10 +295,3 @@ bytes) was deployed on mainnet on 4 Dec (`docs/launch-facts.md`, sections 2 and 
 3. Hedge collateral has no way back in this first instruction set. Proposal: `move_from_hedge`
    (`TransferCollateral` hedge → trade, signed by the hedge PDA), to become part of `sweep`.
 4. Overflow arenas (defect 9): accept them as remaining accounts now, or wait until Phoenix adds one?
-5. Repository layout. This run wrote no `.gitignore` and ran no git command. At 01:06 CET a `vigil/`
-   directory appeared at the repository root, holding `.git`, `.gitignore` and `risk/` (moved from the
-   root); it was not created by this run and was left untouched. Its `.gitignore` ignores `target/`
-   (3.4 GB, and the place of `target/deploy/vigil-keypair.json`), `*-keypair.json` and
-   `tests/fixtures/phoenix-mainnet/*.so`. If that file ends up governing this tree, a fresh clone has
-   no dumps: run `scripts/fetch-mainnet-programs.sh` (network, read-only) before the tests, which
-   otherwise stop with the path of the missing file and the name of the script.

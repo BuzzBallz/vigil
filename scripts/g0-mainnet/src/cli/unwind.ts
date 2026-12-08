@@ -34,8 +34,9 @@ the proceeds, in ONE transaction: begin_unwind, the route's swap, repay,
 end_unwind. If anything fails (the price, the health check), nothing happens
 and only the network fee is spent.
 
-THE VIGIL PROGRAM IS NOT DEPLOYED YET (3 Dec 2026): until it is, this command
-stops at the deployment check and nothing can be unwound.
+The Vigil program is deployed on mainnet since 4 Dec 2026 (docs/launch-facts.md).
+This command first checks that the program account exists on the cluster read
+and stops there if it does not.
 
 Without --send (default) this is a DRY RUN: the chain is read, a quote is
 asked, the transaction is built, checked and simulated twice, and the plan is

@@ -8,8 +8,8 @@
  *   -> only with --send: load the owner's key -> sign -> send -> confirm
  *   -> read back -> receipt under docs/receipts/
  *
- * THE PROGRAM IS NOT DEPLOYED (3 Dec 2026): today the second step stops the
- * command. Nothing past it has run against mainnet.
+ * The program is deployed on mainnet since 4 Dec 2026 (docs/launch-facts.md); the second step stops the
+ * command if the program account is absent on the cluster read.
  */
 
 import type { Address, KeyPairSigner } from "@solana/kit";
