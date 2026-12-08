@@ -11,14 +11,14 @@ import { loadLaunch } from "../lib/launch-figures.ts";
 export const dynamic = "force-dynamic";
 
 const SENTENCE =
-  "Borrow USDC against tokenized stocks. Your limit follows the market's clock. When a lower limit would leave you short, the program hedges your collateral instead of selling it.";
+  "Borrow USDC against tokenized stocks. Your limit follows the market's clock. When a lower limit would leave the loan short, the program hedges your collateral instead of selling it.";
 
 export const metadata: Metadata = { title: "Vigil", description: SENTENCE };
 
 const STEPS = [
   "Deposit a stock token.",
   "Borrow USDC.",
-  "The limit moves with the session. When a lower limit would leave you short, the program hedges instead of selling.",
+  "The limit moves with the session. When a lower limit would leave the loan short, the program hedges instead of selling.",
 ] as const;
 
 const LIMITS = [
