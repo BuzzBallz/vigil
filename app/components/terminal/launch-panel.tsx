@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import type { LaunchFigures } from "../../lib/launch-figures.ts";
 import { shortAddress } from "../../lib/format.ts";
 
+import { ProgramLine } from "./program-line.tsx";
+
 /**
  * What the launch moved, from its receipts, beside the pool's live books, and the transactions that ran
  * on mainnet, each linked to the explorer.
@@ -16,6 +18,7 @@ export function LaunchPanel({ launch }: { readonly launch: LaunchFigures | null 
     launch.escrowed.map((entry) => `${entry.amount} ${entry.token}`).join(", ") || "none";
   return (
     <>
+      <ProgramLine />
       <div className="table-wrap">
         <table>
           <thead>

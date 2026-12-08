@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { accountFigures, Figures, Freeze } from "../../components/clock/figures.tsx";
 import { DemoLookup } from "../../components/demo/demo-lookup.tsx";
 import { Simulator } from "../../components/judge/simulator.tsx";
+import { ProgramLine } from "../../components/terminal/program-line.tsx";
 import { fetchAccountClock, fetchPool } from "../../lib/chain.ts";
 import { loadClock } from "../../lib/clock.ts";
 import { formatNewYork, formatUsd, shortAddress } from "../../lib/format.ts";
@@ -92,6 +93,7 @@ async function Transactions(): Promise<ReactNode> {
   return (
     <section>
       <h2>What ran on mainnet</h2>
+      <ProgramLine />
       <div className="table-wrap">
         <table>
           <thead>

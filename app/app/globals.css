@@ -3464,3 +3464,8 @@ tr[data-state="failed"] .desk-why {
   color: var(--fg);
   font-size: 0.8125rem;
 }
+
+/* A full address in a sentence: it may break anywhere on a narrow screen. */
+.address-line {
+  overflow-wrap: anywhere;
+}
