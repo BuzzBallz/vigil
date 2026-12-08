@@ -2112,6 +2112,13 @@ main:has(> .term) {
   text-align: right;
 }
 
+/* A detail under a value: it takes the whole row, so a long one never squeezes the labels. */
+.rows .row-sub {
+  grid-column: 1 / -1;
+  margin-top: calc(-1 * var(--s1));
+  color: var(--muted);
+}
+
 .tabs [role="tablist"] {
   display: flex;
   gap: var(--s1);
@@ -3278,9 +3285,14 @@ tr[data-state="failed"] .desk-why {
 }
 
 .desk-form .rows {
+  grid-template-columns: max-content 1fr;
   padding: var(--s2) 0;
   border-block: 1px solid var(--line);
   font-size: 0.8125rem;
+}
+
+.desk-form .rows dt {
+  white-space: nowrap;
 }
 
 .desk-submit {

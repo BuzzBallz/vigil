@@ -82,13 +82,17 @@ export const Reason = ({ text }: { readonly text: string | null }): ReactNode =>
 export const Row = ({
   label,
   value,
+  sub,
 }: {
   readonly label: string;
   readonly value: ReactNode;
+  /** A second line under the value, as wide as the row: a detail too long to sit beside it. */
+  readonly sub?: ReactNode;
 }): ReactNode => (
   <div className="row">
     <dt>{label}</dt>
     <dd>{value}</dd>
+    {sub === undefined || sub === null ? null : <dd className="row-sub">{sub}</dd>}
   </div>
 );
 

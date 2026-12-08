@@ -662,17 +662,14 @@ export function Ticket({
                 <Row
                   label="Initial margin it adds"
                   value={
-                    plan?.marginNeeded == null || plan.initialMarginAfter === null ? (
-                      "—"
-                    ) : (
-                      <>
-                        {formatUsdExact(plan.marginNeeded)}{" "}
-                        <span className="muted">
-                          {formatUsdExact(plan.initialMarginAfter)} in all, of{" "}
-                          {formatUsdExact(trading?.equity ?? 0n)} equity
-                        </span>
-                      </>
-                    )
+                    plan?.marginNeeded == null || plan.initialMarginAfter === null
+                      ? "—"
+                      : formatUsdExact(plan.marginNeeded)
+                  }
+                  sub={
+                    plan?.marginNeeded == null || plan.initialMarginAfter === null
+                      ? null
+                      : `${formatUsdExact(plan.initialMarginAfter)} in all, of ${formatUsdExact(trading?.equity ?? 0n)} equity`
                   }
                 />
                 <Row
@@ -689,17 +686,15 @@ export function Ticket({
                     ) : plan.leverageAfter === null ? (
                       "no equity"
                     ) : (
-                      <>
-                        <strong className="desk-lev" data-over={plan.overLimit || undefined}>
-                          {formatLeverage(plan.leverageAfter)}
-                        </strong>{" "}
-                        <span className="muted">
-                          from{" "}
-                          {plan.leverageBefore === null ? "—" : formatLeverage(plan.leverageBefore)}
-                          {plan.maxLeverage === null ? "" : `, max ${plan.maxLeverage.toString()}x`}
-                        </span>
-                      </>
+                      <strong className="desk-lev" data-over={plan.overLimit || undefined}>
+                        {formatLeverage(plan.leverageAfter)}
+                      </strong>
                     )
+                  }
+                  sub={
+                    plan?.leverageAfter == null
+                      ? null
+                      : `from ${plan.leverageBefore === null ? "—" : formatLeverage(plan.leverageBefore)}${plan.maxLeverage === null ? "" : `, max ${plan.maxLeverage.toString()}x`}`
                   }
                 />
                 <Row
