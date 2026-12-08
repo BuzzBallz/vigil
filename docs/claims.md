@@ -1,6 +1,6 @@
 # Claims ledger
 
-Every claim the README and the two submission videos make, with what backs it. A claim with no row here is not made. Sources: `docs/launch-facts.md` (**LF**, with its section), the receipts in `docs/receipts/`, the paper, and the tests. Status: **mainnet** (receipt), **local chain** (LiteSVM against mainnet's Phoenix binaries), **simulated** (nothing signed), **measured** (read-only data), **stated** (a design decision or a reading, not a result).
+Every claim the README makes, with what backs it. A claim with no row here is not made. Sources: `docs/launch-facts.md` (**LF**, with its section), the receipts in `docs/receipts/`, the paper, and the tests. Status: **mainnet** (receipt), **local chain** (LiteSVM against mainnet's Phoenix binaries), **simulated** (nothing signed), **measured** (read-only data), **stated** (a design decision or a reading, not a result).
 
 | # | Claim | Evidence | Status |
 |---|---|---|---|
@@ -9,7 +9,7 @@ Every claim the README and the two submission videos make, with what backs it. A
 | 3 | 12 USDC were lent, 0.0262 TSLAx posted, 4 USDC borrowed into a Phoenix trader account | `lend-`, `deposit-`, `borrow-` receipts; LF 3 | mainnet |
 | 4 | The program sized and opened the short on the TSLA perp on Friday 4 Dec, for the 50% floor the owner had set; a person sent the transaction | `rebalance-hedge-nrLqsmF5…`; LF 3, LF 6.3 | mainnet |
 | 5 | The same call closed the short on Monday 7 Dec and returned 1.279487 USDC for 0.565799 of margin (+0.713688) | `rebalance-hedge-3BsRvoXL…`; LF 4 | mainnet |
-| 6 | TSLA was about 10% under Friday's mark when the cash session opened, and 12.5% under seven minutes later | LF 4 (the program priced TSLAx at 360.57, Friday's mark 412.03) | mainnet read |
+| 6 | On Monday 7 Dec at 14:37 UTC the program priced TSLAx at 360.57, which is 12.5% under the TSLA perp's mark of Friday (412.03). The two are not the same price, and no file records the mark at the open of the cash session | `liquidate-bot-2FxFC69R…`; LF 4 | mainnet read |
 | 7 | The hedge covered about half of the collateral's fall | LF 4, labelled inferred | stated |
 | 8 | A liquidation was accepted, capped, and paid a 1.64% bonus (1.2 USDC repaid, 0.00338264 TSLAx seized, worth 1.219679) | `liquidate-bot-2FxFC69R…`; LF 4 | mainnet |
 | 9 | The liquidation was staged: the admin lowered the weights for four and a half minutes | `set-weights-5kAhqnqg…`, `set-weights-2p2YZMTa…`; LF 6.2 | mainnet |
@@ -34,9 +34,10 @@ Every claim the README and the two submission videos make, with what backs it. A
 | 28 | The hedge is one transaction of 318 bytes through the account's address lookup table (1,243 without it): the program opens the short and adds its margin to the borrower's debt. It used 405,415 compute units, and its release 420,202 | `rebalance-hedge-nrLqsmF5…`, `rebalance-hedge-3BsRvoXL…`; LF 3, 4 | mainnet |
 | 29 | Each transaction the operator tool sent cost 5,000 lamports with no priority fee, and the 13 transactions of the exit cost 65,000 lamports in all; the browser wallet's transactions cost 80,000 to 155,000 lamports with the priority fee it added | LF 3, 4, 9 | mainnet |
 | 30 | In the published table a TSLAx position under $10,000 backs new borrowing for 86.02% of its value on a weekday, 77.88% over a weekend and 46.08% across an earnings release | `risk/out/risk-params.json` (TSLAx, tier 0, initial level) | measured |
-| 31 | In the backtest the hedge cuts forced sales before a closed period from 1,158 to 78 and costs a borrower who stays at the limit 6.91% of the loan a year; session-aware weights without the hedge lose 0.130% of loans a year | `paper/vigil-paper.pdf`, `paper/generated/numbers.tex` | measured |
+| 31 | In the backtest, against session-aware weights without the hedge, the hedge cuts forced sales before a closed period from 1,158 to 78 and forced sales in all from 2,247 to 284; a flat weight matched to the same average borrowing capacity has 1,400, none before a close. The hedge costs a borrower who stays at the limit 6.91% of the loan a year; session-aware weights without the hedge lose 0.130% of loans a year | `paper/vigil-paper.pdf`, `paper/generated/tab_backtest.tex`, `paper/generated/numbers.tex` | measured |
 | 32 | Any wallet can send `rebalance_hedge`, and the hedge sits in a second Phoenix account, separate from the one the borrower trades | `docs/hedge.md`; `tests/g0_local.rs` (`only_the_owner_borrows_and_sets_the_floor_and_anyone_rebalances`) | local chain |
 | 33 | The order ticket reads a market's leverage tiers from Phoenix's on-chain accounts, shows the leverage of each position and of the account, and blocks an order whose initial margin would exceed the account's equity. No order sized with it has been signed | `app/lib/leverage.ts`; `app/test/leverage.test.ts` (TSLA's tiers as read from mainnet on 6 Dec) | stated |
+| 34 | Phoenix's collateral registry lists USDC and six crypto assets, each at one margin discount of 20% to 35%, and no tokenized stock. Kamino's xStocks market lends 55% against NVDAx and Jupiter Lend 65% | `evidence/phoenix-collateral-20261208` (read 8 Dec 2026); `docs/backtest.md`, regime A (read 1 Dec 2026) | read on a primary source |
 
 ## Claims this project does not make
 

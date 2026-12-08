@@ -2,6 +2,8 @@
 
 Vigil lets a holder of tokenized stocks use them as margin for Phoenix perps on Solana without selling them. A pool lends USDC against the stocks at a weight that follows the market clock. When a lower weight would leave an account short, the program hedges the collateral with a short on the stock's Phoenix perp instead of selling it. At the published weights that happens before an earnings release, and before an ordinary weekend only when the owner has asked for a hedge floor. A hedge the program places on its own adds no borrowing power.
 
+Phoenix settles in USDC, and its collateral registry lists six crypto assets and no tokenized stock (read on 8 December 2026, `evidence/phoenix-collateral-20261208`). Solana's lending markets take stock tokens at one flat weight, whatever the hour.
+
 ## What to look at, in ten minutes
 
 1. `README.md`: what happened on mainnet and what is not proven. `docs/limits.md` gives the limits in full.

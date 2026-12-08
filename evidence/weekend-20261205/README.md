@@ -28,8 +28,8 @@ runners'. `account/` holds 114 readings of the guarded launch's own account over
 - **The oracles keep writing over the weekend**, about 18 writes a minute for each, but they repeat: at most 13
   distinct spot values in a two-minute window against 67 after the reopen.
 
-The band holds the weekend mark within 5% of Friday's index, and TSLA was about 10% under Friday's mark when
-Monday's cash session opened, and 12.5% under seven minutes later (`docs/launch-facts.md`, section 4): the launch account's hedge, a short opened at 412.03, saw a mark between 409 and 415 through the weekend and returned 1.279 USDC for
+The band holds the weekend mark within 5% of Friday's index, and on Monday, seven minutes after the cash
+session opened, the program priced TSLAx 12.5% under Friday's mark (`docs/launch-facts.md`, section 4): the launch account's hedge, a short opened at 412.03, saw a mark between 409 and 415 through the weekend and returned 1.279 USDC for
 0.566 USDC of margin when it was released at the open (`docs/receipts/rebalance-hedge-3BsRvoXL…`). A hedge's
 result over a weekend is known at the reopen, not from the weekend's mark.
 

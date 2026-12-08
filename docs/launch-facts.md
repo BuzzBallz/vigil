@@ -12,8 +12,8 @@ decision. Amounts are USDC unless said otherwise; times are UTC (Paris is UTC+1)
 Vigil's program has been on mainnet since 4 Dec 2026 and has not been upgraded since. From 4 to
 7 Dec it ran one real position end to end: 12 USDC lent to the pool, 0.0262 TSLAx posted as
 collateral, 4 USDC borrowed into a Phoenix trader account, a short opened by the program on the
-TSLA perp on Friday and held over the weekend. When Monday's cash session opened TSLA was about
-10% under Friday's mark, and 12.5% under seven minutes later: the hedge returned 1.279487 to the
+TSLA perp on Friday and held over the weekend. On Monday, seven minutes after the cash session opened, the
+program priced TSLAx 12.5% under the perp's mark of Friday. The hedge, released at the open, returned 1.279487 to the
 pool for 0.565799 of margin, the account was then liquidated once (on weights lowered for the
 demonstration), sold 0.001 TSLAx to repay part of its debt in one transaction, repaid the rest from
 its cash, and was left with no position and no debt (the margin account itself is still open). The

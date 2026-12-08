@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/BuzzBallz/vigil/actions/workflows/ci.yml/badge.svg)](https://github.com/BuzzBallz/vigil/actions/workflows/ci.yml)
 
+[Tour for judges](docs/HACKATHON.md) · [Launch facts and receipts](docs/launch-facts.md) · [Limits](docs/limits.md) · [Paper](paper/vigil-paper.pdf) · [Hosted site](https://vigil-demo-six.vercel.app)
+
 Vigil lets a holder of tokenized stocks use them as margin for Phoenix perps on Solana without selling them. The program escrows the stock tokens and lends USDC from a pool into a Phoenix trading account, which a program address owns and the holder's wallet trades as delegate. The collateral's weight, the share of its value that counts toward the loan, follows the market clock. A weekend or an earnings release, when the stock market is closed, lowers the weight. When the lower weight would leave an account short, the program hedges its collateral with a short on the stock's Phoenix perp instead of selling it. At the published weights, for a borrower at the weekday limit, that happens before an earnings release; before an ordinary weekend it happens only when the owner has asked for a hedge floor, as in the launch. A hedge the program places on its own adds no borrowing power.
 
 The program has been on Solana mainnet since 4 December 2026. A guarded launch ran one real position from 4 to 7 December: it was opened, hedged over the weekend, partly liquidated, sold to repay, and left with no position and no debt. The sizes were tiny on purpose, and one wallet played every role (see below).
@@ -14,9 +16,9 @@ The Borrow page in demo mode. The account shown is fictional, and nothing is sig
 
 ## The problem
 
-Phoenix perps take USDC as margin. A holder of TSLAx or SPYx who wants to trade there has to sell the stock first, or borrow against it.
+Phoenix perps settle in USDC. Besides USDC, Phoenix's collateral registry lists six crypto assets: SOL, cbBTC, wETH, wHYPE, JitoSOL and hSOL. Each has one fixed discount, between 20% and 35%. It lists no tokenized stock (read on 8 December 2026, `evidence/phoenix-collateral-20261208`). A holder of TSLAx or SPYx who wants to trade there has to sell the stock first, or borrow USDC against it on a lending market and move it over.
 
-Tokenized stocks trade around the clock, but the stocks they track trade six and a half hours a weekday. A lender that takes them as collateral at one flat weight lends too little on a weekday afternoon and too much on the eve of an earnings release.
+Solana's lending markets take stock tokens at one weight per asset, whatever the hour. Kamino's xStocks market lends 55% against NVDAx and Jupiter Lend 65% (read on 1 December 2026; the sources are in `docs/backtest.md`). Tokenized stocks trade around the clock, but the stocks they track trade six and a half hours a weekday. One flat weight lends too little on a weekday afternoon and too much on the eve of an earnings release.
 
 ## How it works
 
@@ -28,7 +30,7 @@ A keeper is meant to send that instruction as each close approaches. Ours comput
 
 The program reads an account's health three ways: one decides liquidation, one sizes the hedge, one limits new borrowing. The third gives no credit for a hedge beyond the floor its owner chose, so a hedge the program places on its own cannot be used to borrow more.
 
-The paper's backtest runs from 2016 to 2026, with weights recalibrated every 1 January on earlier data. In it the hedge cuts forced sales before a closed period from 1,158 to 78. It costs a borrower who stays at the limit 6.91% of the loan a year.
+The paper's backtest runs from 2016 to 2026, with weights recalibrated every 1 January on earlier data. Against the same session weights without the hedge, the hedge cuts forced sales before a closed period from 1,158 to 78, and forced sales in all from 2,247 to 284. A flat weight matched to the same average borrowing capacity has 1,400, none of them before a close. The hedge costs a borrower who stays at the limit 6.91% of the loan a year.
 
 The derivation, the calibration and the limits of the evidence are in the working paper, `paper/vigil-paper.pdf`.
 
@@ -37,7 +39,7 @@ The derivation, the calibration and the limits of the evidence are in the workin
 - **The hedge is one transaction.** The program opens the short on Phoenix and adds the margin to the borrower's debt in the same transaction: 405,415 compute units of Solana's 1,400,000, and 318 bytes through the account's address lookup table (1,243 bytes without it, over the 1,232-byte limit) (`rebalance-hedge-nrLqsmF5…`).
 - **Sell to repay is one transaction.** It releases the collateral, swaps it on Jupiter, repays and checks health in 649 bytes and 50 accounts, through two address lookup tables: the account's, of 37 addresses, and a second one the receipt lists. Everything lands or nothing does (`unwind-5Eg4CcwN…`).
 - **The parts are on one chain.** The stock tokens, the USDC pool, Phoenix's perp program and Jupiter's routes are all on Solana, so the collateral, the loan, the trading account and the hedge sit under one program with no bridge.
-- **The fees are small.** Each transaction the operator tool sent cost 5,000 lamports, with no priority fee, and the 13 transactions of the exit cost 65,000 lamports in all. The browser wallet added its own priority fee: 80,000 to 155,000 lamports a transaction.
+- **The fees are small.** Each transaction the operator tool sent cost 5,000 lamports, with no priority fee, and the 13 transactions of the exit cost 65,000 lamports in all. The browser wallet added a priority fee of its own, and its transactions cost 80,000 to 155,000 lamports each.
 
 ## What happened on mainnet
 
@@ -72,7 +74,7 @@ Every line below has a receipt in `docs/receipts/`, and `docs/launch-facts.md` l
 - Later that evening: a lend, a deposit of 0.005 TSLAx, a borrow of 0.4 USDC into the trading account, a buy and a reduce-only sell of 0.001 TSLA on the Phoenix perp, a repay from the wallet, a withdrawal from the trading account and a redeem (`docs/receipts/app-session-20261207-full-flow/`).
 - Morning of 8 Dec, on the rebuilt Borrow page: a lend, a deposit, a borrow, a buy and a reduce-only sell on the perp, a repay from the trading account, a repay from the wallet and a redeem (`docs/receipts/app-session-20261208/`).
 
-**The keeper.** Its weekend simulation on the launch account (4 Dec 21:36 UTC to 7 Dec 10:36 UTC, 723 complete ticks) is in `docs/receipts/launch-keeper-weekend.json`. At 578 ticks its simulated `rebalance_hedge` call succeeded, so the program would have adjusted the hedge, and at 145 the program answered that the hedge was at its target. Nothing in it was signed.
+**The keeper.** Its weekend simulation on the launch account (4 Dec 21:36 UTC to 7 Dec 10:36 UTC, 723 complete ticks) is in `docs/receipts/launch-keeper-weekend.json`. At 578 ticks its simulated `rebalance_hedge` call passed: the program would have resized the short or moved margin between the pool and the hedge account, and the journal does not record which. At 145 the program answered that there was nothing to rebalance. Nothing in it was signed.
 
 ## What is not proven
 
